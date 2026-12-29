@@ -65,6 +65,8 @@
 			"weekday": "Weekday"
 		},
 		"notify": "Webhook notification",
+		"notifyUnsupported": "Automations no longer support outbound notifications. Turn off notifications before saving.",
+		"notifyClawApproval": "Turn off Claw notifications for this task on the Automations page first.",
 		"notifyClaw": "Send via Claw",
 		"notifyClawHint": "After each run, the result goes to Claw's result chat. You can see which chat in Claw settings.",
 		"notifyEndpoints": "Notify",

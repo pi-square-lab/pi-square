@@ -1,7 +1,6 @@
 import type { SelectedSkill } from "@shared/store/atoms";
 import type {
 	AutomationModel,
-	AutomationNotifyWhen,
 	AutomationRunTargetMode,
 	AutomationSchedule,
 	AutomationTaskInput,
@@ -10,7 +9,7 @@ import type {
 } from "../../../shared/automation";
 import { defaultScheduleFor } from "./components/schedule-picker/automation-schedule";
 
-/** 表单编辑态：运行会话策略与通知都拆成扁平字段，切换选项时不丢已填内容。 */
+/** 只记录哪些外发配置尚待用户关闭，不把端点和模板带入表单。 */
 export interface AutomationDraft {
 	readonly name: string;
 	readonly prompt: string;
@@ -22,16 +21,12 @@ export interface AutomationDraft {
 	/** null 即「跟随默认模型」。 */
 	readonly model: AutomationModel | null;
 	readonly notifyEnabled: boolean;
-	readonly webhookIds: readonly string[];
-	readonly notifyWhen: AutomationNotifyWhen;
-	readonly template: string;
 	readonly notifyClaw: boolean;
 	readonly enabled: boolean;
 }
 
 export interface AutomationDraftDefaults {
 	readonly conversationCwd: string;
-	readonly template: string;
 	readonly now: number;
 }
 
@@ -45,9 +40,6 @@ export function emptyAutomationDraft(defaults: AutomationDraftDefaults): Automat
 		sessionPath: null,
 		model: null,
 		notifyEnabled: false,
-		webhookIds: [],
-		notifyWhen: "always",
-		template: defaults.template,
 		notifyClaw: false,
 		enabled: true,
 	};
@@ -69,10 +61,7 @@ export function automationDraftFrom(
 		projectCwd: target?.projectCwd ?? base.projectCwd,
 		sessionPath: target?.mode === "same-session" ? target.sessionPath : null,
 		model: source.model ?? null,
-		notifyEnabled: Boolean(source.notification),
-		webhookIds: source.notification?.webhookIds ?? base.webhookIds,
-		notifyWhen: source.notification?.when ?? base.notifyWhen,
-		template: source.notification?.template ?? base.template,
+		notifyEnabled: source.notification !== undefined,
 		notifyClaw: source.notifyClaw ?? base.notifyClaw,
 		enabled: source.enabled ?? base.enabled,
 	};
@@ -101,11 +90,11 @@ export function canSubmitAutomationDraft(draft: AutomationDraft): boolean {
 	if (draft.schedule.kind === "custom" && draft.schedule.cron.trim().split(/\s+/).length !== 5) return false;
 	if (draft.schedule.kind === "weekly" && draft.schedule.weekdays.length === 0) return false;
 	if (draft.schedule.kind === "monthly" && draft.schedule.days.length === 0) return false;
-	if (draft.notifyEnabled && (draft.webhookIds.length === 0 || !draft.template.trim())) return false;
-	return true;
+	return !draft.notifyEnabled && !draft.notifyClaw;
 }
 
 export function automationDraftToInput(draft: AutomationDraft): AutomationTaskInput {
+	if (draft.notifyEnabled || draft.notifyClaw) throw new Error("Unsupported automation notification");
 	return {
 		name: automationDraftName(draft),
 		prompt: draft.prompt.trim(),
@@ -115,10 +104,6 @@ export function automationDraftToInput(draft: AutomationDraft): AutomationTaskIn
 				? { mode: "new-session", projectCwd: draft.projectCwd }
 				: { mode: "same-session", projectCwd: draft.projectCwd, sessionPath: draft.sessionPath },
 		...(draft.model ? { model: draft.model } : {}),
-		...(draft.notifyEnabled
-			? { notification: { webhookIds: [...draft.webhookIds], when: draft.notifyWhen, template: draft.template } }
-			: {}),
-		...(draft.notifyClaw ? { notifyClaw: true } : {}),
 		enabled: draft.enabled,
 	};
 }
@@ -129,8 +114,8 @@ export function automationDraftToPatch(draft: AutomationDraft): AutomationTaskPa
 	return {
 		...input,
 		model: input.model ?? null,
-		notification: input.notification ?? null,
-		notifyClaw: draft.notifyClaw,
+		notification: null,
+		notifyClaw: false,
 	};
 }
 

@@ -1,17 +1,14 @@
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fromPortablePiSquarePath, getPiSquareHomePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
 import { atomicWriteFileAsync } from "@pi-square/toolkit/atomic-write";
 import type { AutomationSessionLink, ScheduledTask, TaskExecutionRecord } from "../../shared/automation.js";
-import { type LegacyMigrationContext, type LegacyScheduledTask, migrateLegacyTask } from "./automation-migration.js";
 
 export type { ScheduledTask, TaskExecutionRecord } from "../../shared/automation.js";
 
 const CONFIG_DIR = getPiSquareHomePath();
 const TASKS_FILE = join(CONFIG_DIR, "automations.json");
-const LEGACY_TASKS_FILE = join(CONFIG_DIR, "scheduled-tasks.json");
-const LEGACY_BACKUP_FILE = `${LEGACY_TASKS_FILE}.v1.bak`;
 const RECORDS_DIR = join(CONFIG_DIR, "task-records");
 const SCHEDULER_STATE_FILE = join(CONFIG_DIR, "automation-scheduler-state.json");
 
@@ -20,59 +17,6 @@ const STORE_VERSION = 2;
 interface AutomationStoreFile {
 	version: number;
 	tasks: ScheduledTask[];
-}
-
-let migrationContextProvider: (() => Promise<LegacyMigrationContext>) | undefined;
-
-/** 迁移需要项目列表与对话 cwd，由启动流程注入，避免存储层反向依赖配置模块。 */
-export function setLegacyMigrationContextProvider(provider: () => Promise<LegacyMigrationContext>): void {
-	migrationContextProvider = provider;
-}
-
-async function ensureDirectories(): Promise<void> {
-	await mkdir(CONFIG_DIR, { recursive: true });
-	await mkdir(RECORDS_DIR, { recursive: true });
-}
-
-async function writeAtomic(path: string, content: string): Promise<void> {
-	// 写临时文件后 rename：rename 在同一文件系统是原子操作，杜绝半截写入。
-	const tmp = `${path}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-	await writeFile(tmp, content, "utf-8");
-	await rename(tmp, path);
-}
-
-/**
- * 旧 scheduled-tasks.json 只迁移一次：转换后写入新文件，原文件改名为 .v1.bak。
- * 新文件已存在时绝不再读旧文件，避免把用户删掉的任务从备份里复活。
- */
-async function migrateLegacyStore(): Promise<ScheduledTask[] | undefined> {
-	if (!existsSync(LEGACY_TASKS_FILE)) return undefined;
-	let legacy: LegacyScheduledTask[];
-	try {
-		legacy = JSON.parse(await readFile(LEGACY_TASKS_FILE, "utf-8")) as LegacyScheduledTask[];
-		if (!Array.isArray(legacy)) return undefined;
-	} catch {
-		return undefined;
-	}
-	const context = (await migrationContextProvider?.()) ?? {
-		conversationCwd: join(CONFIG_DIR, "conversation"),
-		isKnownProject: () => false,
-		now: Date.now(),
-	};
-	const tasks = legacy.map((task) => migrateLegacyTask(task, context));
-	await writeAtomic(TASKS_FILE, JSON.stringify({ version: STORE_VERSION, tasks }, null, 2));
-	await rename(LEGACY_TASKS_FILE, LEGACY_BACKUP_FILE).catch(() => {});
-	return tasks;
-}
-
-let migrationPromise: Promise<void> | undefined;
-
-/** 进程内只尝试一次迁移；迁移上下文须在首次读取前注入。 */
-function ensureMigrated(): Promise<void> {
-	migrationPromise ??= (async () => {
-		if (!existsSync(TASKS_FILE)) await migrateLegacyStore();
-	})().catch(() => {});
-	return migrationPromise;
 }
 
 function decodeTaskPaths(task: ScheduledTask): ScheduledTask {
@@ -114,13 +58,13 @@ function encodeRecordPaths(record: TaskExecutionRecord): TaskExecutionRecord {
 }
 
 export async function loadTasks(): Promise<ScheduledTask[]> {
-	await ensureDirectories().catch(() => {});
-	await ensureMigrated();
 	let data: string;
 	try {
 		data = await readFile(TASKS_FILE, "utf-8");
-	} catch {
-		return [];
+	} catch (error) {
+		// 临时读取故障不能被视为空列表，否则下一次编辑会覆盖已发布的全部任务。
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+		throw error;
 	}
 	try {
 		const parsed = JSON.parse(data) as AutomationStoreFile;
@@ -136,8 +80,7 @@ export async function loadTasks(): Promise<ScheduledTask[]> {
 let mutationChain: Promise<void> = Promise.resolve();
 
 async function saveTasks(tasks: readonly ScheduledTask[]): Promise<void> {
-	await ensureDirectories();
-	await writeAtomic(
+	await atomicWriteFileAsync(
 		TASKS_FILE,
 		JSON.stringify({ version: STORE_VERSION, tasks: tasks.map(encodeTaskPaths) }, null, 2),
 	);
@@ -295,6 +238,5 @@ export async function readSchedulerState(): Promise<SchedulerState | undefined> 
 }
 
 export async function writeSchedulerState(state: SchedulerState): Promise<void> {
-	await ensureDirectories();
-	await writeAtomic(SCHEDULER_STATE_FILE, JSON.stringify(state));
+	await atomicWriteFileAsync(SCHEDULER_STATE_FILE, JSON.stringify(state));
 }

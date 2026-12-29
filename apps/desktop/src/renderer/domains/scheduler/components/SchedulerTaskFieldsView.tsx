@@ -1,10 +1,7 @@
 import { ModelSelect } from "@shared/components/ModelSelect";
-import { TEXTAREA_FILL_CLASS } from "@pi-square-lab/ui";
-import { cn } from "@pi-square-lab/ui/utils";
 import { Switch } from "@pi-square-lab/ui/switch";
-import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { AutomationNotifyWhen, AutomationRunTargetMode } from "../../../../shared/automation";
+import type { AutomationRunTargetMode } from "../../../../shared/automation";
 import { NEW_SESSION_OPTION, type SchedulerTaskFieldsModel } from "../hooks/useSchedulerTaskFieldsModel";
 import { AutomationPromptField } from "./AutomationPromptField";
 import { FieldGroup, FieldRow, RowSelect } from "./AutomationFieldRows";
@@ -16,7 +13,6 @@ export interface SchedulerTaskFieldsViewProps extends SchedulerTaskFieldsModel {
 }
 
 const RUN_MODES: readonly AutomationRunTargetMode[] = ["new-session", "same-session"];
-const NOTIFY_WHEN: readonly AutomationNotifyWhen[] = ["always", "success", "failure"];
 
 /** 自动化的编辑内容：标题、任务正文，其下按「详情 / 频率 / 通知」分组成设置行。 */
 export function SchedulerTaskFieldsView({
@@ -30,29 +26,13 @@ export function SchedulerTaskFieldsView({
 	sessionsLoading,
 	scheduleKinds,
 	scheduleSummary,
-	webhooks,
-	templateVariables,
 	showEnabled,
 	showClaw,
 	onChange,
 	onPromptChange,
 	onScheduleKindChange,
-	onOpenWebhookSettings,
 }: SchedulerTaskFieldsViewProps): JSX.Element {
 	const { t } = useTranslation("automation");
-	const templateRef = useRef<HTMLTextAreaElement>(null);
-
-	const insertVariable = (key: string): void => {
-		const token = `{{${key}}}`;
-		const element = templateRef.current;
-		const start = element?.selectionStart ?? draft.template.length;
-		const end = element?.selectionEnd ?? draft.template.length;
-		onChange({ template: `${draft.template.slice(0, start)}${token}${draft.template.slice(end)}` });
-		requestAnimationFrame(() => {
-			element?.focus();
-			element?.setSelectionRange(start + token.length, start + token.length);
-		});
-	};
 
 	return (
 		<div className="space-y-5">
@@ -155,102 +135,23 @@ export function SchedulerTaskFieldsView({
 				/>
 			</FieldGroup>
 
-			<FieldGroup title={t("form.sectionNotify")}>
-				<FieldRow label={t("form.notify")}>
-					<Switch
-						checked={draft.notifyEnabled}
-						aria-label={t("form.notify")}
-						onCheckedChange={(notifyEnabled) => onChange({ notifyEnabled })}
-					/>
-				</FieldRow>
-				{draft.notifyEnabled && (
-					<>
-						<FieldRow label={t("form.notifyEndpoints")} stacked={webhooks.length > 0}>
-							{webhooks.length === 0 ? (
-								<button
-									type="button"
-									onClick={onOpenWebhookSettings}
-									className="text-[12px] text-primary hover:underline"
-								>
-									{t("form.notifyGoSettings")}
-								</button>
-							) : (
-								<div className="flex flex-wrap gap-1.5">
-									{webhooks.map((webhook) => {
-										const selected = draft.webhookIds.includes(webhook.id);
-										return (
-											<button
-												key={webhook.id}
-												type="button"
-												aria-pressed={selected}
-												title={webhook.enabled ? undefined : t("form.notifyEndpointDisabled")}
-												onClick={() =>
-													onChange({
-														webhookIds: selected
-															? draft.webhookIds.filter((id) => id !== webhook.id)
-															: [...draft.webhookIds, webhook.id],
-													})
-												}
-												className={cn(
-													"flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12px] transition-colors",
-													selected
-														? "bg-primary/15 text-primary"
-														: "bg-muted text-foreground hover:bg-accent",
-													!webhook.enabled && "opacity-50",
-												)}
-											>
-												<span className="icon-[mdi--webhook] h-3.5 w-3.5" />
-												{webhook.name}
-											</button>
-										);
-									})}
-								</div>
-							)}
+			{(draft.notifyEnabled || draft.notifyClaw) && (
+				<FieldGroup title={t("form.sectionNotify")}>
+					<p className="px-4 py-2.5 text-[12px] text-muted-foreground">
+						{draft.notifyClaw && !showClaw ? t("form.notifyClawApproval") : t("form.notifyUnsupported")}
+					</p>
+					{draft.notifyEnabled && (
+						<FieldRow label={t("form.notify")}>
+							<Switch checked aria-label={t("form.notify")} onCheckedChange={() => onChange({ notifyEnabled: false })} />
 						</FieldRow>
-						<FieldRow label={t("form.notifyWhen")}>
-							<RowSelect
-								ariaLabel={t("form.notifyWhen")}
-								options={NOTIFY_WHEN.map((when) => ({ value: when, label: t(`form.notifyWhenOption.${when}`) }))}
-								value={draft.notifyWhen}
-								onChange={(notifyWhen) => onChange({ notifyWhen: notifyWhen as AutomationNotifyWhen })}
-							/>
+					)}
+					{draft.notifyClaw && showClaw && (
+						<FieldRow label={t("form.notifyClaw")}>
+							<Switch checked aria-label={t("form.notifyClaw")} onCheckedChange={() => onChange({ notifyClaw: false })} />
 						</FieldRow>
-						<FieldRow label={t("form.notifyTemplate")} stacked>
-							<div className="space-y-1.5">
-								<div className="flex flex-wrap items-center gap-1">
-									{templateVariables.map((variable) => (
-										<button
-											key={variable.key}
-											type="button"
-											onClick={() => insertVariable(variable.key)}
-											className="h-6 rounded-md bg-muted px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-										>
-											{variable.label}
-										</button>
-									))}
-								</div>
-								<textarea
-									ref={templateRef}
-									value={draft.template}
-									rows={4}
-									aria-label={t("form.notifyTemplate")}
-									onChange={(event) => onChange({ template: event.target.value })}
-									className={cn(TEXTAREA_FILL_CLASS, "w-full resize-y font-mono")}
-								/>
-							</div>
-						</FieldRow>
-					</>
-				)}
-				{showClaw && (
-					<FieldRow label={t("form.notifyClaw")} hint={t("form.notifyClawHint")}>
-						<Switch
-							checked={draft.notifyClaw}
-							aria-label={t("form.notifyClaw")}
-							onCheckedChange={(notifyClaw) => onChange({ notifyClaw })}
-						/>
-					</FieldRow>
-				)}
-			</FieldGroup>
+					)}
+				</FieldGroup>
+			)}
 		</div>
 	);
 }

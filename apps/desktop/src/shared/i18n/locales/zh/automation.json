@@ -65,6 +65,8 @@
 			"weekday": "星期"
 		},
 		"notify": "Webhook 通知",
+		"notifyUnsupported": "自动化不再支持外发通知。请先关闭通知，再保存任务。",
+		"notifyClawApproval": "请先在自动化页面关闭此任务的 Claw 通知。",
 		"notifyClaw": "通过 Claw 发送",
 		"notifyClawHint": "每次执行完成后，结果发到 Claw 的接收对话，可在 Claw 设置中查看",
 		"notifyEndpoints": "通知到",

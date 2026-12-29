@@ -102,7 +102,6 @@ vi.mock("../config/desktop-config-store.js", async (original) => ({
 vi.mock("../ipc/scheduler.js", () => ({ emitTaskEvent() {} }));
 vi.mock("../notifications/index.js", () => ({ recordSessionAttention() {} }));
 vi.mock("../models/model-settings-host.js", () => ({ getDesktopModelSettingsService: vi.fn() }));
-vi.mock("../scheduler/automation-notifier.js", () => ({ notifyAutomationFinished: async () => undefined }));
 vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
 
 let entries: string;
@@ -3845,7 +3844,7 @@ it("镜像读取隔离历史、跟踪桌面新轮次并中止，重开和 Schedu
 		.toMatchObject([
 			{
 				status: "failed",
-				error: expect.stringMatching(/Unsupported (Desktop session binding|Durable execution mode)/),
+				error: "runtime.automationUnsupported",
 			},
 		]);
 	expect(calls).toHaveLength(1);

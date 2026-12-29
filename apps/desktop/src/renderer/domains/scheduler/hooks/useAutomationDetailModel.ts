@@ -95,7 +95,17 @@ export function useAutomationDetailModel({
 		const next = computeBaseline(task, parseCreateDraft(createDraftKey), defaults);
 		const switched = lastIdentityRef.current !== identity;
 		lastIdentityRef.current = identity;
-		if (switched || sameDraft(draftRef.current, baselineRef.current)) setDraft(next);
+		const previous = baselineRef.current;
+		if (switched || sameDraft(draftRef.current, previous)) {
+			setDraft(next);
+		} else if (next.notifyEnabled !== previous.notifyEnabled || next.notifyClaw !== previous.notifyClaw) {
+			// 保存会提交清除补丁，不能用旧草稿替用户确认刚收到的外发配置。
+			setDraft((current) => ({
+				...current,
+				notifyEnabled: next.notifyEnabled !== previous.notifyEnabled ? next.notifyEnabled : current.notifyEnabled,
+				notifyClaw: next.notifyClaw !== previous.notifyClaw ? next.notifyClaw : current.notifyClaw,
+			}));
+		}
 		if (switched) setError(null);
 		setBaseline(next);
 	}, [createDraftKey, defaults, identity, task]);

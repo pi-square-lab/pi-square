@@ -46,14 +46,12 @@ export class DesktopRuntimeHost extends RuntimeHost {
 	private readonly project?: ReturnType<typeof bindDesktopDurableProject>;
 	readonly knowledgeRecords?: DesktopDurableProject["knowledgeRecords"];
 	readonly batchRecords?: DesktopDurableProject["batchRecords"];
-	readonly managedAutomationOnly: boolean;
 	constructor({ decoratePromptRequest, durable, bindManagedSession, ...options }: DesktopRuntimeHostOptions) {
 		const project = durable && bindDesktopDurableProject(durable, options, bindManagedSession);
 		super(project?.options ?? options);
 		this.project = project;
 		this.knowledgeRecords = durable?.knowledgeRecords;
 		this.batchRecords = durable?.batchRecords;
-		this.managedAutomationOnly = !!durable?.desktopText;
 		this.decoratePromptRequest = decoratePromptRequest;
 	}
 

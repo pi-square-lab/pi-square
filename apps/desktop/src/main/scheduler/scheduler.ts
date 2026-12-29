@@ -114,12 +114,12 @@ export async function recordMissedRuns(
 }
 
 async function runScheduled(taskId: string): Promise<void> {
-	// 以触发时刻的最新配置执行：编辑后的内容从下一次触发开始生效。
-	const task = (await loadTasks()).find((candidate) => candidate.id === taskId);
-	if (!acceptingSchedules || !task?.enabled || !allowed(task)) return;
-	log.info(`Executing task: ${task.name} (${task.id})`);
-	writeHeartbeat();
 	try {
+		// 读取失败时不执行旧配置；由本次调度记录错误，不能变成无人接收的拒绝。
+		const task = (await loadTasks()).find((candidate) => candidate.id === taskId);
+		if (!acceptingSchedules || !task?.enabled || !allowed(task)) return;
+		log.info(`Executing task: ${task.name} (${task.id})`);
+		writeHeartbeat();
 		await executeTask(task, getRuntime(), { trigger: "schedule", onTaskChanged: syncTaskSchedule });
 	} catch (error) {
 		log.error("Task execution failed:", error);

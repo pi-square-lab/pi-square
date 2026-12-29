@@ -1,9 +1,8 @@
-import { defaultConversationCwdAtom, openSettingsModal, projectsAtom, type SelectedSkill } from "@shared/store/atoms";
+import { defaultConversationCwdAtom, projectsAtom, type SelectedSkill } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AutomationScheduleKind, AutomationTemplateVariable } from "../../../../shared/automation";
-import { AUTOMATION_TEMPLATE_VARIABLES } from "../../../../shared/automation";
+import type { AutomationScheduleKind } from "../../../../shared/automation";
 import { type AutomationDraft, joinLeadingSkillToken, splitLeadingSkillToken } from "../automation-draft";
 import { defaultScheduleFor, SCHEDULE_KINDS } from "../components/schedule-picker/automation-schedule";
 import { describeSchedule } from "../components/schedule-picker/describe-schedule";
@@ -11,12 +10,6 @@ import { describeSchedule } from "../components/schedule-picker/describe-schedul
 export interface AutomationOption {
 	readonly value: string;
 	readonly label: string;
-}
-
-export interface AutomationWebhookOption {
-	readonly id: string;
-	readonly name: string;
-	readonly enabled: boolean;
 }
 
 export interface SchedulerTaskFieldsModel {
@@ -30,13 +23,10 @@ export interface SchedulerTaskFieldsModel {
 	readonly sessionsLoading: boolean;
 	readonly scheduleKinds: readonly { readonly kind: AutomationScheduleKind; readonly label: string }[];
 	readonly scheduleSummary: string;
-	readonly webhooks: readonly AutomationWebhookOption[];
-	readonly templateVariables: readonly { readonly key: AutomationTemplateVariable; readonly label: string }[];
 	readonly showEnabled: boolean;
 	readonly onChange: (patch: Partial<AutomationDraft>) => void;
 	readonly onPromptChange: (body: string, skill: SelectedSkill | null) => void;
 	readonly onScheduleKindChange: (kind: AutomationScheduleKind) => void;
-	readonly onOpenWebhookSettings: () => void;
 }
 
 /** 「开启一个新会话」在下拉里的取值；真实会话路径不会是空串。 */
@@ -60,7 +50,6 @@ export function useSchedulerTaskFieldsModel({
 	const conversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const [sessions, setSessions] = useState<readonly AutomationOption[]>([]);
 	const [sessionsLoading, setSessionsLoading] = useState(false);
-	const [webhooks, setWebhooks] = useState<readonly AutomationWebhookOption[]>([]);
 
 	const sameSession = value.runMode === "same-session";
 	const { projectCwd } = value;
@@ -96,17 +85,6 @@ export function useSchedulerTaskFieldsModel({
 		};
 	}, [projectCwd, sameSession]);
 
-	useEffect(() => {
-		void window.piSquare.webhook
-			.list()
-			.then((endpoints) =>
-				setWebhooks(
-					endpoints.map((endpoint) => ({ id: endpoint.id, name: endpoint.name, enabled: endpoint.enabled })),
-				),
-			)
-			.catch(() => setWebhooks([]));
-	}, []);
-
 	return useMemo(() => {
 		const { skill, body } = splitLeadingSkillToken(value.prompt);
 		const projectOptions: AutomationOption[] = [];
@@ -137,8 +115,6 @@ export function useSchedulerTaskFieldsModel({
 			sessionsLoading,
 			scheduleKinds: SCHEDULE_KINDS.map((kind) => ({ kind, label: t(`scheduleMode.${kind}`) })),
 			scheduleSummary: describeSchedule(value.schedule, t),
-			webhooks,
-			templateVariables: AUTOMATION_TEMPLATE_VARIABLES.map((key) => ({ key, label: t(`form.variables.${key}`) })),
 			showEnabled,
 			onChange: (patch) => {
 				const next = { ...value, ...patch };
@@ -155,20 +131,6 @@ export function useSchedulerTaskFieldsModel({
 				if (kind === value.schedule.kind) return;
 				onChange({ ...value, schedule: defaultScheduleFor(kind, Date.now(), value.schedule) });
 			},
-			onOpenWebhookSettings: () => {
-				openSettingsModal({ tab: "webhook" });
-			},
 		};
-	}, [
-		conversationCwd,
-		namePlaceholder,
-		onChange,
-		projects,
-		sessions,
-		sessionsLoading,
-		showEnabled,
-		t,
-		value,
-		webhooks,
-	]);
+	}, [conversationCwd, namePlaceholder, onChange, projects, sessions, sessionsLoading, showEnabled, t, value]);
 }

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScheduledTask } from "../../shared/automation.js";
 
-const stored = vi.hoisted(() => ({ tasks: [] as ScheduledTask[] }));
+const stored = vi.hoisted(() => ({ tasks: [] as ScheduledTask[], errors: [] as unknown[] }));
+vi.mock("../logger.js", () => ({
+	getAppLogger: () => ({ error: (_message: string, error: unknown) => stored.errors.push(error) }),
+}));
 
 vi.mock("../app-monitor/app-monitor-service.js", () => ({ recordAutomationTaskCreated: vi.fn() }));
 vi.mock("./task-executor.js", () => ({
@@ -21,6 +24,7 @@ vi.mock("./task-storage.js", () => ({
 }));
 
 import { SchedulerService } from "./scheduler-service.js";
+import { executeTask } from "./task-executor.js";
 
 function service() {
 	return new SchedulerService({
@@ -36,6 +40,7 @@ function service() {
 describe("SchedulerService", () => {
 	beforeEach(() => {
 		stored.tasks = [];
+		stored.errors = [];
 	});
 
 	it("puts automations without a project into the default conversation", async () => {
@@ -52,6 +57,26 @@ describe("SchedulerService", () => {
 			projectCwd: "C:/home/.pi-square/conversation",
 			sessionPath: null,
 		});
+	});
+
+	it("手动运行受理后落盘失败保留错误，不把请求重新派发", async () => {
+		const scheduler = service();
+		const task = await scheduler.createTask({
+			name: "Daily",
+			prompt: "Summarize",
+			enabled: true,
+			schedule: { kind: "daily", hour: 9, minute: 0 },
+			runTarget: { mode: "new-session" },
+		});
+		const failure = Object.assign(new Error("rename refused"), { code: "ENOSPC" });
+		let attempts = 0;
+		vi.mocked(executeTask).mockImplementation(async () => {
+			attempts++;
+			throw failure;
+		});
+		expect(await scheduler.runNow(task.id)).toEqual({ status: "accepted", taskId: task.id });
+		expect(stored.errors).toEqual([failure]);
+		expect(attempts).toBe(1);
 	});
 
 	it("用表单的间隔计划新建和修改任务，不保存越界或不完整配置", async () => {

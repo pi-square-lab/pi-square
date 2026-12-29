@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import type { RuntimeHost } from "@pi-square/runtime-core";
 import {
 	type AutomationSessionLink,
@@ -14,6 +13,8 @@ import {
 	type TaskExecutionRecord,
 } from "../../shared/automation.js";
 import { recordAutomationTaskCreated } from "../app-monitor/app-monitor-service.js";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
+import { getAppLogger } from "../logger.js";
 import { isValidSchedule } from "./cron.js";
 import { AutomationAlreadyRunningError, abortTask, executeTask, isTaskRunning } from "./task-executor.js";
 import {
@@ -253,7 +254,7 @@ export class SchedulerService {
 		return await this.updateTask(taskId, { enabled: !task.enabled });
 	}
 
-	/** 「立即运行」：遵守同一时刻只跑一次，也会按配置发通知。 */
+	/** 「立即运行」仅登记请求，是否获得单轮授权及其结果以运行记录为准。 */
 	async runNow(taskId: string): Promise<SchedulerCommandResult> {
 		const task = await this.requireTask(taskId);
 		if (isTaskRunning(taskId)) {
@@ -263,7 +264,8 @@ export class SchedulerService {
 			trigger: "manual",
 			onTaskChanged: (changed) => this.dependencies.syncTask(changed),
 		}).catch((error) => {
-			if (!(error instanceof AutomationAlreadyRunningError)) throw error;
+			if (!(error instanceof AutomationAlreadyRunningError))
+				getAppLogger("scheduler").error(`Manual task execution failed: ${taskId}`, error);
 		});
 		return { status: "accepted", taskId };
 	}
@@ -325,7 +327,7 @@ export class SchedulerService {
 			});
 		}
 		if (task.enabled && task.runTarget.mode === "same-session" && task.runTarget.sessionPath) {
-			if (!existsSync(task.runTarget.sessionPath)) {
+			if (typeof (await inspectSessionPath(task.runTarget.sessionPath, "file")) === "string") {
 				throw new SchedulerServiceError("SCHEDULER_SESSION_INVALID", "绑定的会话不存在。", {
 					sessionPath: task.runTarget.sessionPath,
 				});
