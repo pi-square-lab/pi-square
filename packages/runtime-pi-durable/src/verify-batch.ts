@@ -22,8 +22,8 @@ export async function registeredOperations(storage: Storage, root: ConversationI
 	const saved = link && (await storage.document(link.id, "current", ctx));
 	if (!saved || saved.version !== controls.definition.version) blocked();
 	const state = saved.value;
-	if (state.operations !== undefined && state.operation !== undefined) blocked();
-	const keys = state.operations ?? (state.operation ? [state.operation] : []);
+	if ("operation" in state) blocked();
+	const keys = state.operations === undefined ? [] : state.operations;
 	if (!Array.isArray(keys) || !keys.every(isKey) || new Set(keys.map((k) => k.taskId)).size !== keys.length) blocked();
 	return keys;
 }

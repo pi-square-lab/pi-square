@@ -37,7 +37,7 @@ export interface CopyOptions {
 	maxBytes?: number;
 }
 
-// 装配回滚没有可供宿主重试的会话句柄。只保留关闭未确认的原租约，直到同族重试或进程退出。
+// 装配回滚和离线访问没有可供宿主重试的会话句柄。保留关闭未确认的原租约，直到同族重试或进程退出。
 const pendingRollbacks = new Map<string, () => Promise<void>>();
 
 async function ensureDirectory(directory: string, create: boolean): Promise<void> {
@@ -375,7 +375,7 @@ async function manifests(path: string, key: string) {
 		lock: control.identity,
 	};
 	return {
-		legacy: JSON.stringify({ format: FORMAT, ...identity }),
+		ordinary: JSON.stringify({ format: FORMAT, ...identity }),
 		context: JSON.stringify({ format: CONTEXT_FORMAT, ...identity }),
 		ledger: JSON.stringify({ format: LEDGER_FORMAT, ...identity }),
 		identity,
@@ -400,7 +400,10 @@ async function reserveFamily(family: string, key: string, ledger: boolean) {
 	const handle = await open(reservation, "wx", 0o600);
 	let reserved: string;
 	try {
-		reserved = pendingMarker(fileIdentity(await handle.stat({ bigint: true })), ledger ? proof.ledger : proof.legacy);
+		reserved = pendingMarker(
+			fileIdentity(await handle.stat({ bigint: true })),
+			ledger ? proof.ledger : proof.ordinary,
+		);
 		await handle.writeFile(reserved);
 		await handle.sync();
 	} finally {
@@ -421,7 +424,7 @@ export async function isPendingFamily(path: string, key: string) {
 	if (await occupied(published)) return false;
 	try {
 		const info = await fileInfo(marker);
-		const expected = pendingMarker(info.identity, (await manifests(path, key)).legacy);
+		const expected = pendingMarker(info.identity, (await manifests(path, key)).ordinary);
 		if (info.size !== BigInt(Buffer.byteLength(expected)) || (await readFile(marker, "utf8")) !== expected)
 			throw new Error("Unverified Durable reservation");
 	} catch (error) {
@@ -430,6 +433,15 @@ export async function isPendingFamily(path: string, key: string) {
 		throw error;
 	}
 	return !(await occupied(published));
+}
+
+async function releaseAfterFailure(release: () => Promise<void>, error: unknown): Promise<never> {
+	try {
+		await release();
+	} catch (cleanup) {
+		throw new AggregateError([error, cleanup], "Durable family rollback failed");
+	}
+	throw error;
 }
 
 /** 只负责 Host 排他。调用方在根提交后发布，在 Harness 和存储都已关闭后交还租约。 */
@@ -460,8 +472,7 @@ export async function acquireFamily(
 		await lease.offline((copy) => verifyOwner(copy, lease.path, lease.contextDelivery));
 		return lease;
 	} catch (error) {
-		await lease.release();
-		throw error;
+		return releaseAfterFailure(lease.release, error);
 	}
 }
 
@@ -474,11 +485,14 @@ export async function readFamily<T>(
 ) {
 	options.signal?.throwIfAborted();
 	const lease = await acquire(directory, key, false, options);
+	let result: T;
 	try {
-		return await lease.offline((copy, restore) => read(copy, restore, lease.contextDelivery));
-	} finally {
-		await lease.release();
+		result = await lease.offline((copy, restore) => read(copy, restore, lease.contextDelivery));
+	} catch (error) {
+		return releaseAfterFailure(lease.release, error);
 	}
+	await lease.release();
+	return result;
 }
 
 // 先拒绝旧产品路径，再检查物理目录。未签认的根不能用于扫描、预留或创建旁挂文件。
@@ -486,7 +500,11 @@ function validateRoot(root: string) {
 	const retired = root
 		.replaceAll("\\", "/")
 		.split("/")
-		.some((name) => /^\.?tengen2?(?:-dev|-debug)?[. ]*$/i.test(name));
+		.some(
+			(name) =>
+				/^\.?tengen2?(?:data)?(?:[._-]|$)/i.test(name.trimEnd()) ||
+				(process.platform === "win32" && (/[. ]$/.test(name) || /~\d+(?:\.|$)/.test(name))),
+		);
 	if (resolve(root) !== root || dirname(root) === root || retired) throw new Error("Invalid pi-square Durable root");
 }
 
@@ -560,7 +578,7 @@ async function acquire(
 	let original = fresh ? undefined : await fileInfo(marker);
 	const proof = created?.proof ?? (await manifests(path, key));
 	if (original && original.size > 4096n) throw new Error("Unsupported or unowned Durable format");
-	const base = ledger ? proof.ledger : proof.legacy;
+	const base = ledger ? proof.ledger : proof.ordinary;
 	const expected = original ? await readFile(marker, "utf8") : base;
 	const contextDelivery = !ledger && expected === proof.context;
 	if (!contextDelivery && expected !== base) throw new Error("Unsupported or unowned Durable format");
@@ -575,7 +593,7 @@ async function acquire(
 			current.stamp !== original?.stamp ||
 			current.size !== BigInt(Buffer.byteLength(expected)) ||
 			(await readFile(marker, "utf8")) !== expected ||
-			(await manifests(path, key)).legacy !== proof.legacy
+			(await manifests(path, key)).ordinary !== proof.ordinary
 		)
 			throw new Error("Unsupported or unowned Durable format");
 	}
@@ -593,9 +611,27 @@ async function acquire(
 		}
 		throw error;
 	}
+	let sealed = false;
+	let releasing: Promise<void> | undefined;
+	let active: Promise<unknown> | undefined;
+	function release() {
+		// 封存不可逆。关闭失败只允许重试原句柄的关闭，不恢复该租约的读写能力。
+		sealed = true;
+		releasing ??= Promise.allSettled([active]).then(() => {
+			try {
+				if (control.isOpen) control.close();
+			} catch (error) {
+				releasing = undefined;
+				pendingRollbacks.set(path, release);
+				throw error;
+			}
+			pendingRollbacks.delete(path);
+		});
+		return releasing;
+	}
 	try {
 		if (created) {
-			if ((await manifests(path, key)).legacy !== proof.legacy) throw new Error("Changed Durable reservation");
+			if ((await manifests(path, key)).ordinary !== proof.ordinary) throw new Error("Changed Durable reservation");
 		} else {
 			await verify();
 			await reclaimScratch(scratch, expected, verifyHeld);
@@ -605,18 +641,15 @@ async function acquire(
 			}
 		}
 	} catch (error) {
-		control.close();
-		throw error;
+		return releaseAfterFailure(release, error);
 	}
 
 	async function verifyHeld() {
 		await verify();
 		if (!control.isOpen || !control.isTransaction) throw new Error("Lost Durable scratch lease");
 	}
-	let releasing: Promise<void> | undefined;
-	let active: Promise<unknown> | undefined;
 	async function use<T>(operation: () => Promise<T>): Promise<T> {
-		if (releasing || active) throw new Error("Durable lease released or in use");
+		if (sealed || active) throw new Error("Durable lease released or in use");
 		try {
 			const result = operation();
 			active = result;
@@ -635,7 +668,7 @@ async function acquire(
 			if (
 				!ledger ||
 				!original ||
-				releasing ||
+				sealed ||
 				!control.isOpen ||
 				!control.isTransaction ||
 				realpathSync(family) !== family ||
@@ -654,7 +687,7 @@ async function acquire(
 					!created ||
 					(ledger && withContext) ||
 					pendingMarker((await fileInfo(reservation)).identity, base) !== created.reserved ||
-					(await manifests(path, key)).legacy !== proof.legacy ||
+					(await manifests(path, key)).ordinary !== proof.ordinary ||
 					(await readFile(reservation, "utf8")) !== created.reserved ||
 					!(await lstat(path)).size
 				) {
@@ -674,7 +707,7 @@ async function acquire(
 				}
 				await requireVacant(marker);
 				if (
-					(await manifests(path, key)).legacy !== proof.legacy ||
+					(await manifests(path, key)).ordinary !== proof.ordinary ||
 					(await fileInfo(staged)).identity !== identity ||
 					(await readFile(staged, "utf8")) !== published
 				)
@@ -711,12 +744,6 @@ async function acquire(
 		retainRollback(dispose: () => Promise<void>) {
 			pendingRollbacks.set(path, dispose);
 		},
-		release() {
-			releasing ??= Promise.allSettled([active]).then(() => {
-				control.close();
-				pendingRollbacks.delete(path);
-			});
-			return releasing;
-		},
+		release,
 	};
 }

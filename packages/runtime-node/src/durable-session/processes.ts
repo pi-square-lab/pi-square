@@ -28,6 +28,8 @@ interface Binding {
 	readonly index: number;
 	readonly storage: string;
 	readonly epoch: number;
+	readonly workerExited: Promise<void>;
+	rollbackPending: boolean;
 	host: Peer;
 	readonly scope: Scope;
 	worker: Peer;
@@ -57,6 +59,10 @@ export function createDurableProcesses(options: {
 }) {
 	const ledger = options.ledger === true ? true : undefined;
 	const sessions = new Map<string, Binding>();
+	function forget(binding: Binding) {
+		const { family } = binding.scope;
+		if (sessions.get(family) === binding) sessions.delete(family);
+	}
 	let nextLease = 0;
 	let host: Endpoint | undefined;
 	const workerCount = options.workerCount ?? 1;
@@ -88,8 +94,14 @@ export function createDurableProcesses(options: {
 				required: ["worker.attach", "worker.retire"],
 			});
 			const endpoint = { pipe, epoch, root, exited };
-			if (role === "host") host = endpoint;
-			else {
+			if (role === "host") {
+				host = endpoint;
+				// Worker 失联时 Host 可能未能确认释放。两端都已退出才可丢弃残留归属，不能仅看断连。
+				void exited.then(() => {
+					if (host !== endpoint) return;
+					for (const binding of sessions.values()) void binding.workerExited.then(() => forget(binding));
+				});
+			} else {
 				// 异常退出先通过唯一 Host 退休此槽的旧绑定；不可证明时只封住本槽，不关闭共享 Host。
 				await cleanup.get(index);
 				signal.throwIfAborted();
@@ -128,6 +140,10 @@ export function createDurableProcesses(options: {
 			const { storage, index } = route(family);
 			const executor = workers.get(index);
 			const mode = request.sessionPath === undefined ? "create" : "resume";
+			// 只有装配失败且未交付句柄的绑定由进程组接管清理。并发重开共用原租约的释放，
+			// 确认后再检查进程代次、槽位与授权，不重发上次的打开请求。
+			const rollback = [...sessions.values()].find((item) => item.storage === storage && item.rollbackPending);
+			if (rollback) await rollback.retire();
 			if (
 				!owner ||
 				!executor ||
@@ -227,6 +243,7 @@ export function createDurableProcesses(options: {
 				return (
 					!signal?.aborted &&
 					!closing &&
+					!binding.rollbackPending &&
 					sessions.get(scope.family) === binding &&
 					supervisor.current("worker", index)?.epoch === epoch &&
 					supervisor.current("host")?.epoch === owner?.epoch &&
@@ -243,14 +260,14 @@ export function createDurableProcesses(options: {
 				interactions.close();
 				// IPC 断开时 Worker 可能仍持有 SQLite 写锁。先让 Host 封住能力，再等待真实退出。
 				if (workerRoot.signal.aborted) await exited;
-				if (sessions.get(scope.family) === binding) {
-					sessions.delete(scope.family);
-				}
+				forget(binding);
 			}
 			const binding: Binding = {
 				index,
 				storage,
 				epoch,
+				workerExited: exited,
+				rollbackPending: false,
 				host: interactions,
 				scope,
 				worker: session,
@@ -340,6 +357,7 @@ export function createDurableProcesses(options: {
 				try {
 					await binding.retire();
 				} catch (failure) {
+					binding.rollbackPending = true;
 					throw new AggregateError([error, failure], "Session rollback failed");
 				}
 				throw error;

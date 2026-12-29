@@ -1,5 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
@@ -8,7 +9,7 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import { type Api, createAssistantMessage, createAssistantMessageEventStream, type Model, Type } from "@pi-square/ai";
 import { RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { owner } from "../src/admission.js";
+import { controls, owner } from "../src/admission.js";
 import { createDurableSessionBackend, readDurableHistory } from "../src/index.js";
 import { acquireFamily } from "../src/storage/lease.js";
 
@@ -124,32 +125,42 @@ it("重开不把上一轮临时模型当作会话默认值，历史保留实际�
 	expect(run.calls).toEqual([second.id, first.id]);
 });
 
-it("旧隔离库没有默认模型字段时沿用宿主初始值，不猜测最后一条回复", async () => {
-	const run = await fixture();
-	const { session, host, path } = await run.open();
-	await session.prompt({ text: "one", modelKey: "offline/b/2" });
-	await host.close();
-	const lease = await acquireFamily(run.directory, sessionId, path);
-	try {
-		const harness = await Harness.open(
-			await openNodeSqliteStorage(lease.path),
-			{ registry: createRegistry(), models: createModels() },
-			ctx,
-		);
+it.each(["missing-model", "single-operation", "null-operations"])(
+	"拒绝旧隔离库 %s，不从宿主补齐或迁移旧收据",
+	async (format) => {
+		const run = await fixture();
+		const { session, host, path } = await run.open();
+		await session.prompt({ text: "one", modelKey: "offline/b/2" });
+		await host.close();
+		const lease = await acquireFamily(run.directory, sessionId, path);
 		try {
-			await harness.commit(async (tx) => {
-				delete (await tx.doc(owner, ROOT_CONVERSATION_ID)).defaultModelKey;
-			}, ctx);
+			const harness = await Harness.open(
+				await openNodeSqliteStorage(lease.path),
+				{ registry: createRegistry(), models: createModels() },
+				ctx,
+			);
+			try {
+				await harness.commit(async (tx) => {
+					if (format === "missing-model")
+						Reflect.deleteProperty(await tx.doc(owner, ROOT_CONVERSATION_ID), "defaultModelKey");
+					else
+						Object.assign(
+							await tx.doc(controls, ROOT_CONVERSATION_ID),
+							format === "single-operation" ? { operation: null } : { operations: null },
+						);
+				}, ctx);
+			} finally {
+				await harness.close(ctx);
+			}
 		} finally {
-			await harness.close(ctx);
+			await lease.release();
 		}
-	} finally {
-		await lease.release();
-	}
-	const restored = await run.open(path);
-	await restored.session.prompt("two");
-	expect(run.calls).toEqual([second.id, first.id]);
-});
+		await expect(readDurableHistory(run.directory, sessionId, path)).rejects.toThrow(/model|operation/i);
+		await expect(run.open(path)).rejects.toThrow(/model|operation/i);
+		await expect(run.open(path, first)).rejects.toThrow(/model|operation/i);
+		expect(run.calls).toEqual([second.id]);
+	},
+);
 
 it("恢复模型时凭证端异常不外发原文，重试仍恢复之前的选择", async () => {
 	let unavailable = false;
@@ -259,6 +270,37 @@ it.each([1, 3])("模型恢复失败且关闭拒绝 %i 次，同族后续打开�
 	const restored = await run.open(path, first);
 	expect(run.releases()).toBe(2);
 	expect(restored.session.readState().model?.id).toBe(first.id);
+});
+
+it("SQLite 物理关闭连续失败时只重试原句柄，确认关闭前不交权", async () => {
+	const run = await fixture();
+	const { host, path } = await run.open();
+	await host.prompt(sessionId, { text: "committed" });
+	const close = DatabaseSync.prototype.close;
+	let handle: DatabaseSync | undefined;
+	let failures = 2;
+	const spy = vi.spyOn(DatabaseSync.prototype, "close").mockImplementation(function (this: DatabaseSync) {
+		if (this.location() === path && failures-- > 0) {
+			handle ??= this;
+			throw new Error("driver busy");
+		}
+		close.call(this);
+	});
+	try {
+		for (let attempt = 0; attempt < 2; attempt++) {
+			await expect(host.disposeSession(sessionId)).rejects.toThrow("driver busy");
+			expect(handle?.isOpen).toBe(true);
+			expect(run.releases()).toBe(0);
+			await expect(run.open(path)).rejects.toThrow(/already has a writer/);
+		}
+		await host.disposeSession(sessionId);
+		expect(handle?.isOpen).toBe(false);
+		expect(run.releases()).toBe(1);
+		expect((await run.open(path)).session.readHistory()).toHaveLength(2);
+	} finally {
+		spy.mockRestore();
+		if (handle?.isOpen) handle.close();
+	}
 });
 
 it.each([false, true])("存储关闭首次拒绝，确认后才交锁（此前写入失败=%s）", async (writeFailure) => {

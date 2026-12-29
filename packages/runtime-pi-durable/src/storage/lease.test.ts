@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { link, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { expect, it, onTestFinished } from "vitest";
-import { acquireFamily } from "./lease.js";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { acquireFamily, familyKey, readFamily } from "./lease.js";
 
 const sessionId = "isolated";
 
@@ -128,6 +128,71 @@ it("离线回调仍在使用副本时延迟交还租约，回调异常清理副�
 	expect((await readdir(family.root)).sort()).toEqual([".pi-square-root", basename(dirname(family.path))]);
 	expect(await files(dirname(family.path))).toEqual(before);
 	await (await family.open()).release();
+});
+
+function failLockClose() {
+	const nativeClose = DatabaseSync.prototype.close;
+	let blocked: DatabaseSync | undefined;
+	const close = vi.spyOn(DatabaseSync.prototype, "close").mockImplementation(function (this: DatabaseSync) {
+		if (!blocked && basename(this.location() ?? "") === "writer.lock") {
+			blocked = this;
+			throw new Error("lock close failed");
+		}
+		return nativeClose.call(this);
+	});
+	onTestFinished(() => {
+		close.mockRestore();
+		if (blocked?.isOpen) blocked.close();
+	});
+	return () => blocked;
+}
+
+it.each([false, true])("控制锁关闭失败只重试原锁，不再开放旧租约或重复读取（离线=%s）", async (offline) => {
+	const family = await trial();
+	await family.close();
+	const before = await files(dirname(family.path));
+	const lease = offline ? undefined : await family.open();
+	const blocked = failLockClose();
+	let reads = 0;
+	const operation = lease ? lease.release() : readFamily(family.root, familyKey(sessionId), {}, async () => ++reads);
+	await expect(operation).rejects.toThrow("lock close failed");
+	expect(blocked()?.isTransaction).toBe(true);
+	if (lease) {
+		await expect(lease.offline(async () => ++reads)).rejects.toThrow(/released/);
+		await expect(Promise.all([lease.release(), lease.release()])).resolves.toEqual([undefined, undefined]);
+	}
+	const next = await family.open();
+	onTestFinished(() => next.release());
+	expect(blocked()?.isOpen).toBe(false);
+	await expect(family.open()).rejects.toThrow(/already has a writer/);
+	await next.release();
+	expect(reads).toBe(offline ? 1 : 0);
+	expect(await files(dirname(family.path))).toEqual(before);
+});
+
+it.each(["acquire", "owner", "offline"])("%s 与交锁均失败时保留两个错误，下次只回收原锁", async (stage) => {
+	const family = await trial();
+	await family.close();
+	const scratch = join(family.root, `.offline-${familyKey(sessionId)}`);
+	if (stage === "acquire") await mkdir(scratch);
+	const blocked = failLockClose();
+	const refuse = async () => {
+		throw new Error("read failed");
+	};
+	const operation =
+		stage === "offline"
+			? readFamily(family.root, familyKey(sessionId), {}, refuse)
+			: acquireFamily(family.root, sessionId, family.path, refuse);
+	await expect(operation).rejects.toMatchObject({
+		errors: [
+			{ message: stage === "acquire" ? "Unverified Durable scratch directory" : "read failed" },
+			{ message: "lock close failed" },
+		],
+	});
+	expect(blocked()?.isTransaction).toBe(true);
+	if (stage === "acquire") await rmdir(scratch);
+	await (await family.open()).release();
+	expect(blocked()?.isOpen).toBe(false);
 });
 
 it("拒绝重建、跨会话路径、别名、旧格式与未发布库", async () => {

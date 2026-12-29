@@ -171,7 +171,6 @@ async function mutate(session: DurableSession, operation: Operation) {
 			session.busy ||
 			live.run ||
 			state.operations?.length ||
-			state.operation ||
 			state.barrier ||
 			state.compact ||
 			state.clearing ||

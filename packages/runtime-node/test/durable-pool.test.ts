@@ -282,6 +282,94 @@ it("Host 首次释放失败后按原租约重试，确认后新绑定可使用�
 	await group.close();
 }, 15000);
 
+it("打开路径不匹配且 Host 回滚失败，下次显式打开同族先确认原绑定释放", async () => {
+	const { group, config, runtime, cwd } = fixture(1, true, "host-retry");
+	await group.start();
+	const worker = group.current("worker");
+	const path = join(cwd, "first", "session.sqlite");
+	await expect(runtime.createConversation(config("first", join(cwd, "wrong.sqlite")))).rejects.toThrow(
+		"Session rollback failed",
+	);
+	expect(group.workerStatus()[0].bindings).toBe(1);
+	expect(group.hostConnection("first")).toBeUndefined();
+	expect(existsSync(join(cwd, "first-worker-closed"))).toBe(true);
+	expect(existsSync(join(cwd, "first-host-closed"))).toBe(false);
+	const session = await runtime.createConversation(config("first", path));
+	expect(existsSync(join(cwd, "first-host-closed"))).toBe(true);
+	expect(group.current("worker")).toBe(worker);
+	expect(session.sessionPath).toBe(path);
+	await expect(group.backend.createAssembly(config("first", join(cwd, "wrong.sqlite")))).rejects.toThrow(
+		"slot unavailable",
+	);
+	expect((await session.prompt("after rollback")).status).toBe("completed");
+	await runtime.close();
+	expect(group.workerStatus()[0].bindings).toBe(0);
+	await group.close();
+}, 15000);
+
+it("同族并发重开共用未交付租约的清理，只有一个请求可获得写者", async () => {
+	const { group, config, cwd } = fixture(1, true, "host-retry");
+	await group.start();
+	const open = (path: string) => group.backend.createAssembly(config("first", path));
+	await expect(open(join(cwd, "wrong.sqlite"))).rejects.toThrow("Session rollback failed");
+	const path = join(cwd, "first", "session.sqlite");
+	const results = await Promise.allSettled([open(path), open(path)]);
+	const live = results.filter((result) => result.status === "fulfilled");
+	expect(live).toHaveLength(1);
+	expect(results.find((result) => result.status === "rejected")?.reason).toMatchObject({
+		message: "Session slot unavailable",
+	});
+	expect(group.workerStatus()[0].bindings).toBe(1);
+	await live[0].value.lifecycle.dispose();
+	expect(group.workerStatus()[0].bindings).toBe(0);
+	await group.close();
+}, 15000);
+
+it("Host 先退出时，仍持 SQLite 写锁的 Worker 必须保留脱敏归属直到退出", async () => {
+	const { group, config, runtime, cwd } = fixture(1, true, "hold-lock");
+	await group.start();
+	const worker = group.current("worker")!;
+	const session = await runtime.createConversation(config("family"));
+	await kill(group.current("host")!);
+	await expect.poll(() => existsSync(join(cwd, "family-disconnect"))).toBe(true);
+	const db = new DatabaseSync(session.sessionPath!);
+	try {
+		expect(() => db.exec("BEGIN IMMEDIATE")).toThrow(/locked/);
+		expect(group.activeFamilies()[0].rows[0]).toMatchObject({ id: "family", firstMessage: "" });
+		expect(group.workerStatus()[0]).toMatchObject({ ready: false, bindings: 1 });
+		await kill(worker);
+		await group.close();
+		expect(group.activeFamilies()).toEqual([]);
+		db.exec("PRAGMA busy_timeout = 1000; BEGIN IMMEDIATE; ROLLBACK");
+	} finally {
+		db.close();
+	}
+	await runtime.close();
+}, 15000);
+
+it.each(["close", "terminate"] as const)(
+	"Worker 异常退出且 Host 首次释放失败，%s 确认两端退出后不得残留旧绑定",
+	async (shutdown) => {
+		const { group, config, runtime, cwd } = fixture(1, true, "host-retry");
+		await group.start();
+		const host = group.current("host")!;
+		const worker = group.current("worker")!;
+		const session = await runtime.createConversation(config("first"));
+		expect((await session.prompt("before exit")).status).toBe("completed");
+		await kill(worker);
+		await expect.poll(() => existsSync(join(cwd, "first-host-release-failed"))).toBe(true);
+		expect(group.workerStatus()[0].bindings).toBe(1);
+		expect(group.activeFamilies()[0].available()).toBe(false);
+		await group[shutdown]();
+		expect([worker, host].every(exited)).toBe(true);
+		if (shutdown === "close") expect(existsSync(join(cwd, "first-host-closed"))).toBe(true);
+		expect(group.workerStatus()[0].bindings).toBe(0);
+		expect(group.activeFamilies()).toEqual([]);
+		await runtime.close();
+	},
+	15000,
+);
+
 it("熔断与重启只影响目标 Worker，Host 退出退休全池", async () => {
 	const { group } = fixture();
 	await group.start();

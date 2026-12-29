@@ -29,8 +29,8 @@ export const owner = defineDoc<{
 	cwd: string;
 	revision: string;
 	createdAt: number;
-	/** 仅记录会话选择。旧隔离库缺失此字段时使用受信宿主初始值。 */
-	defaultModelKey?: string;
+	/** 仅记录会话选择，不能从最后一次临时选模推断。 */
+	defaultModelKey: string;
 	historyTree?: 1;
 	forkPoint?: { marker: EntryId; entryId: string };
 	internalInput?: 1;
@@ -42,7 +42,7 @@ export const owner = defineDoc<{
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",
-	initial: () => ({ sessionId: "", agentId: "", cwd: "", revision: "", createdAt: 0 }),
+	initial: () => ({ sessionId: "", agentId: "", cwd: "", revision: "", createdAt: 0, defaultModelKey: "" }),
 	checkpointWhen: () => true,
 });
 
@@ -56,8 +56,6 @@ export const controls = defineDoc<{
 	clearing?: SubmissionId[];
 	/** 仅保留待认领的物理身份。Pi 的终态会删除 memo，不能把 aborted 当作物理取消。 */
 	operations?: OperationKey[];
-	/** 早期隔离库只允许一个未决键，读取后归入同一集合。 */
-	operation?: OperationKey;
 	resumedFailure?: number;
 	editedFailure?: number;
 	historyChanged?: true;
@@ -266,11 +264,7 @@ export async function inspectInbox(tx: Tx, id: ConversationId) {
 	const state = await tx.doc(controls, id);
 	const live = await tx.doc(LiveDoc, id);
 	const inbox = await tx.doc(InboxDoc, id);
-	if (state.operation) {
-		if (state.operations) throw new Error("Conflicting operation references");
-		state.operations = [state.operation];
-		delete state.operation;
-	}
+	if ("operation" in state) throw new Error("Unsupported Durable operation format");
 	if (!live.run && state.operations?.length) {
 		const remaining: OperationKey[] = [];
 		for (const key of state.operations) if (!(await committedOperation(tx, id, key))) remaining.push({ ...key });

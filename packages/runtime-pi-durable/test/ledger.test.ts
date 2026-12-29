@@ -3,13 +3,14 @@ import { dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { copyJson } from "@earendil-works/chord/json";
 import { createSession } from "@earendil-works/pi-durable";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
+import { NodeSqliteDatabase, openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createAssistantMessage } from "@pi-square/ai";
 import type {
 	ConversationAgentMessageRecord,
 	ConversationUserMessageRecord,
 } from "@pi-square/runtime-core/conversation";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { createDurableLedgerBackend, durableFamilyPath, readDurableLedgerDocument } from "../src/index.js";
 import { acquireFamily } from "../src/storage/lease.js";
 import { openQueue, sessionId } from "./queue-fixture.js";
@@ -121,6 +122,41 @@ it("用户消息、路由元数据、成员回复经 Pi 事务确认，冷开和
 	const preview = await readDurableLedgerDocument(binding, path);
 	expect(preview.revision).toBe(4);
 	expect(preview.entries.at(-1)).toMatchObject({ parentId: agent.id, type: "custom", customType: "completion" });
+});
+
+it.each([false, true])("账本关闭失败时保留写权，确认关闭后只恢复原提交（写入失败=%s）", async (writeFailure) => {
+	const { open, path, binding } = await fixture();
+	const first = await open();
+	await first.conversationController!.appendMessage(user);
+	const committed = first.conversationView!.readDocument();
+	const close = vi
+		.spyOn(NodeSqliteDatabase.prototype, "close")
+		.mockRejectedValueOnce(new Error("ledger close failed"));
+	try {
+		if (writeFailure) {
+			const commit = vi.spyOn(SqliteStorage.prototype, "commit").mockRejectedValueOnce(new Error("write failed"));
+			try {
+				await expect(first.conversationController!.appendMessage(agent)).rejects.toThrow("write failed");
+			} finally {
+				commit.mockRestore();
+			}
+		}
+		await expect(first.lifecycle.dispose()).rejects.toThrow("ledger close failed");
+		await expect(open(path)).rejects.toThrow(/writer/);
+		await expect(readDurableLedgerDocument(binding, path)).rejects.toThrow(/writer/);
+		await expect(first.conversationController!.appendMessage(agent)).rejects.toThrow(/closed/);
+		await expect(Promise.all([first.lifecycle.dispose(), first.lifecycle.dispose()])).resolves.toEqual([
+			undefined,
+			undefined,
+		]);
+	} finally {
+		close.mockRestore();
+	}
+	const next = await open(path);
+	expect(next.conversationView!.readDocument()).toEqual(committed);
+	await next.conversationController!.appendMessage(agent);
+	await next.lifecycle.dispose();
+	expect((await readDurableLedgerDocument(binding, path)).revision).toBe(2);
 });
 
 it("撤权阻止在途、后续、读取及重开，释放之后新授权只见原提交", async () => {

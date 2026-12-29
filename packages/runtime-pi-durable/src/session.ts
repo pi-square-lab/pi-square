@@ -6,12 +6,10 @@ import {
 	ConversationBusy,
 	Harness,
 	ROOT_CONVERSATION_ID,
-	type Storage,
 	type SubmissionId,
 	type TaskId,
 	type Tx,
 } from "@earendil-works/pi-durable";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import {
 	type RuntimeModelSelectionStrategy,
 	type RuntimeSessionContextDeliveryMode,
@@ -39,6 +37,7 @@ import { Queue } from "./queue.js";
 import { finishClear } from "./queue-commands.js";
 import { forceStop } from "./queue-control.js";
 import { preflight, verifyRecovery } from "./recovery.js";
+import { WriterStorage } from "./storage/close.js";
 import { checkBranchPath } from "./storage/lease.js";
 import { type DurableSessionInfo, ownershipRows } from "./storage/offline.js";
 import { sessionRegistry } from "./tool.js";
@@ -53,12 +52,11 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	projection!: Projection;
 	root!: Conversation;
 	harness!: Harness;
-	private storage?: Storage;
+	private storage?: WriterStorage;
 	private observer?: CommitObservation;
 	private subscriptions = new AbortController();
 	private internalAdmission?: AbortController;
 	private closing = false;
-	private retryStorageClose = false;
 	private failure?: Error;
 	private idlePriority?: SubmissionId;
 
@@ -83,8 +81,8 @@ export class DurableSession implements RuntimeSessionTurnControl {
 
 	async open(existing: boolean, requestedModel?: string) {
 		const { binding, bridge } = this;
-		const storage = await openNodeSqliteStorage(this.path);
-		this.storage = storage;
+		this.storage = new WriterStorage(this.path);
+		const storage = await this.storage.open();
 		const { records, recover, selected, verified } = existing
 			? await preflight(storage, binding, this.branchPath)
 			: { records: [], recover: undefined, selected: ROOT_CONVERSATION_ID, verified: undefined };
@@ -174,7 +172,8 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			await this.selectModel(requestedModel, "if-changed");
 		} else if (existing) {
 			const saved = await this.harness.snapshot(owner, this.root.id, ctx);
-			if (saved?.defaultModelKey !== undefined && saved.defaultModelKey !== this.currentModelKey()) {
+			if (!saved?.defaultModelKey) throw new Error("Missing Durable default model");
+			if (saved.defaultModelKey !== this.currentModelKey()) {
 				await this.applyModel(saved.defaultModelKey, "if-changed");
 			}
 		}
@@ -244,7 +243,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		if (selected !== row.conversationId || selected === this.root.id) throw new Error("Unverified preview owner");
 		const conversation = await harness.conversation(selected, ctx);
 		if (!conversation) throw new Error("Missing preview conversation");
-		const records = await submissions(storage, selected, link?.at);
+		const records = await submissions(storage.sqlite, selected, link?.at);
 		const projection = await restoreProjection(harness, conversation, records, row.id, binding);
 		this.assertOpen();
 		return projection.document;
@@ -357,19 +356,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	}
 
 	async closeStorage() {
-		if (!this.harness || this.retryStorageClose) return this.storage?.close(ctx);
-		try {
-			await this.harness.close(ctx);
-			await this.harness.closed;
-		} catch (error) {
-			// Pi 缓存首次 close 的拒绝。只有 Harness 确已终止，下一次清理才可直接
-			// 请求原 Storage 确认关闭；它若仍拒绝，写者锁继续保留。
-			void this.harness.closed.then((end) => {
-				// Pi 保留首次故障，早于关闭的写入错误可能遮住后续关闭错误。
-				this.retryStorageClose = end.kind === "failed";
-			});
-			throw error;
-		}
+		await this.storage?.close(this.harness);
 	}
 
 	// 命令回执不等待下一轮执行，后续准入失败不能吞掉已取回的草稿。

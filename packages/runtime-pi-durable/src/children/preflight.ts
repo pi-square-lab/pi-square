@@ -153,12 +153,6 @@ export async function preflightChildren(
 			if (!group || !isRound(task, group.owner)) invalid();
 			const { origin, parent, revision } = task.input;
 			if (policy.manual) {
-				// 只读旧审阅终态：验权时沿用原修订，后续 proof 仍由未改写的原始 input 计算。
-				const oldReview =
-					policy.revision === "manual-team-v1" &&
-					revision === "manual-review-v1" &&
-					task.state.status === "terminal" &&
-					task.input.type === "reviewer";
 				if (
 					(origin !== undefined &&
 						(revision !== "manual-team-v1" ||
@@ -171,7 +165,7 @@ export async function preflightChildren(
 					task.input.prompt.length > 4096 ||
 					task.input.summary.length > 120 ||
 					task.input.batch !== undefined ||
-					!check(oldReview ? { ...policy, revision } : policy, task.input)
+					!check(policy, task.input)
 				)
 					invalid();
 			} else if (revision !== policy.revision) invalid();

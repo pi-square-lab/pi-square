@@ -387,7 +387,7 @@ it("三个角色逐项审批，只发本项指令和输入；原支重开可查�
 	expect(run.approvals).toHaveLength(3);
 });
 
-it("旧审阅终态按原派发证明读取，三角色下另批新任务，混合历史重开不复用许可", async () => {
+it("单审阅终态不向三角色策略移交；原策略可重开、读取和同键去重", async () => {
 	const issued: string[] = [];
 	const run = await fixture(async ({ role }) => () => {
 		issued.push(role);
@@ -397,24 +397,20 @@ it("旧审阅终态按原派发证明读取，三角色下另批新任务，混�
 	await old.send(dispatch("reviewer"), "original");
 	await expect.poll(() => run.rows()).toMatchObject([{ role: "reviewer", status: "completed" }]);
 	const [original] = run.rows();
+	const calls = run.calls.length;
 	await old.close();
-	const next = await run.open(old.path);
+	await expect(run.open(old.path, team).then((opened) => opened.path)).rejects.toThrow(/Unverified Durable child/);
+	const next = await run.open(old.path, team.reviewer);
 	await next.send(dispatch("reviewer"), "original");
+	expect(run.calls).toHaveLength(calls);
 	expect(run.rows()).toEqual([original]);
 	expect(await run.read(original.id)).toBe("answer: reviewer");
 	expect(await next.send({ action: "append", id: original.id, prompt: "more" })).toContain("CHILD_DENIED");
-	await next.send(dispatch("planner"), "new");
-	await expect.poll(() => run.rows().at(-1)).toMatchObject({ role: "planner", status: "completed" });
-	const rows = run.rows();
-	await next.close();
-	await run.open(old.path);
-	expect(run.rows()).toEqual(rows);
-	expect(await run.read(original.id)).toBe("answer: reviewer");
-	expect(issued).toEqual(["reviewer", "planner"]);
+	expect(issued).toEqual(["reviewer"]);
 	expect(run.approvals.map((a) => a.role)).toEqual(issued);
 });
 
-it("旧审阅回答已落盘、任务仍待结算时，三角色策略不能接管旧任务", async () => {
+it("单审阅回答已落盘、任务仍待结算时，仅原策略可认领收据", async () => {
 	const waiting = createAssistantMessageEventStream();
 	const run = await fixture(async () => () => waiting);
 	const old = await run.open(undefined, team.reviewer);
@@ -437,18 +433,21 @@ it("旧审阅回答已落盘、任务仍待结算时，三角色策略不能接�
 			});
 		// 只还原最后一个子任务检查点，不改写原派发证明、模型结果和提交收据。
 		const scan = vi.spyOn(storage, "scanTasks");
+		const background = new Set<Round["id"]>();
 		scan.mockResolvedValueOnce({ items: [pending] });
-		await expect(preflightChildren(storage, policy(team.reviewer), undefined, new Set())).resolves.toEqual(
+		await expect(preflightChildren(storage, policy(team), undefined, background)).rejects.toThrow(/child/);
+		expect(background.size).toBe(0);
+		scan.mockResolvedValueOnce({ items: [pending] });
+		await expect(preflightChildren(storage, policy(team.reviewer), undefined, background)).resolves.toEqual(
 			new Set([pending.child]),
 		);
-		scan.mockResolvedValueOnce({ items: [pending] });
-		await expect(preflightChildren(storage, policy(team), undefined, new Set())).rejects.toThrow(/child/);
+		expect(background).toEqual(new Set([pending.id]));
 	} finally {
 		await storage.close(ctx);
 	}
 });
 
-it("旧审阅不授予其他角色；拒绝、追加、批量或越权参数不会消费额外许可", async () => {
+it("单审阅不授予其他角色；拒绝、追加、批量或越权参数不会消费额外许可", async () => {
 	const run = await fixture(async () => undefined);
 	const old = await run.open(undefined, team.reviewer);
 	for (const role of ["analyst", "planner"]) expect(await old.send(dispatch(role))).toContain("CHILD_DENIED");

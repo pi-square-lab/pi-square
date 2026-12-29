@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { copyJson } from "@earendil-works/chord/json";
 import { createSession, type Session } from "@earendil-works/pi-durable";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type {
 	ConversationDocument,
 	RuntimeHostSessionAssembly,
@@ -12,6 +11,7 @@ import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
 } from "@pi-square/runtime-core/conversation";
+import { WriterStorage } from "../storage/close.js";
 import {
 	type Append,
 	appendKind,
@@ -121,6 +121,7 @@ export function createDurableLedgerBackend(options: DurableLedgerOptions): Runti
 			)
 				throw new Error("Invalid Durable ledger request");
 			const { lease, restored } = await openLedger(binding, request.sessionPath);
+			let storage: WriterStorage | undefined;
 			let session: Session | undefined;
 			let closed = false;
 			let revoked = false;
@@ -138,7 +139,8 @@ export function createDurableLedgerBackend(options: DurableLedgerOptions): Runti
 			async function close() {
 				closed = true;
 				await draining;
-				await session?.close(ctx);
+				await storage?.close(session);
+				storage = undefined;
 				session = undefined;
 				await lease.release();
 			}
@@ -152,7 +154,8 @@ export function createDurableLedgerBackend(options: DurableLedgerOptions): Runti
 			try {
 				signal.throwIfAborted();
 				if (restored) check();
-				const writer = createSession(await openNodeSqliteStorage(lease.path));
+				storage = new WriterStorage(lease.path);
+				const writer = createSession(await storage.open());
 				session = writer;
 				writer.subscribeClose(() => {
 					revoked = true;

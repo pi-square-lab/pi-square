@@ -98,6 +98,7 @@ if (import.meta.main) {
 					close() {
 						if (failRelease) {
 							failRelease = false;
+							marker(family, "host-release-failed");
 							throw new Error("Simulated host release failure");
 						}
 						marker(family, "host-closed");

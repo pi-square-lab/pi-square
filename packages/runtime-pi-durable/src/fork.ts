@@ -18,6 +18,7 @@ import { historyKind, selectedTurnTip } from "./history-tree.js";
 import { hash, object, receiptIdentity } from "./operation.js";
 import type { DurableSession } from "./session.js";
 import { checkBranchPath, OwnershipConflictError, pathIdentity } from "./storage/lease.js";
+import { registeredOperations } from "./verify-batch.js";
 
 /** 公开路径由控制面的可信会话目录解释。它只是路由，不是第二个数据库。 */
 export interface DurableForkDirectory {
@@ -75,7 +76,6 @@ export async function forkSession(session: DurableSession, entryId: string) {
 			session.busy ||
 			(binding.children && !binding.children.manual?.settled()) ||
 			state.operations?.length ||
-			state.operation ||
 			state.barrier ||
 			state.compact ||
 			state.clearing ||
@@ -158,6 +158,12 @@ async function readOwner(storage: Storage, conversationId: ConversationId) {
 	const descriptor = await storage.findDocument({ scope, kind: owner.definition.kind }, "current", ctx);
 	const saved = descriptor && (await storage.document(descriptor.id, "current", ctx));
 	if (saved && saved.version !== owner.definition.version) throw new Error("Unsupported Durable owner version");
+	if (saved) {
+		const key = saved.value.defaultModelKey;
+		if (typeof key !== "string" || key.indexOf("/") < 1 || key.endsWith("/"))
+			throw new Error("Invalid Durable default model");
+		await registeredOperations(storage, conversationId);
+	}
 	return saved?.value;
 }
 

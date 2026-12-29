@@ -1,12 +1,12 @@
 # @pi-square/runtime-pi-durable
 
-这是 [S2](../../docs/agent/durable-runtime/03-durable-backend.md) 建立、[S3](../../docs/agent/durable-runtime/04-product-compatibility.md) 和 [S4](../../docs/agent/durable-runtime/05-operation-protocol.md) 扩展的私有 Node 会话后端，只用于显式装配的隔离会话。它不是默认后端、通用文件打开器或迁移工具。包不依赖 Coding Agent、应用或 Electron；没有产品路由、入口开关或环境变量自动启用它。
+这是 [S2](../../docs/agent/durable-runtime/03-durable-backend.md) 建立、[S3](../../docs/agent/durable-runtime/04-product-compatibility.md) 和 [S4](../../docs/agent/durable-runtime/05-operation-protocol.md) 扩展的私有 Node 会话后端，是 pi-square 受管会话的唯一执行后端。宿主须显式装配；缺少绑定时拒绝，不另选执行器。它不是通用文件打开器或迁移工具。包不依赖 Coding Agent、应用或 Electron；没有产品路由、入口开关或环境变量自动启用它。
 
 ## 产品会话装配
 
 [M4-A](../../docs/agent/durable-runtime/11-m4.md) 的 `createDurableProductRuntime({ directory, revision, stream })` 成对交付 `createConversationPersistence` 和 `createBackend`。前者作为产品选项，后者作为 `createCodingAgentRuntimeComposition` 的第二个参数。只使用当前已验证写者的文档视图，不允许旧仓储写入。产品定义、配置、模型和扩展由原 Agent 会话租约激活；每轮从唯一快照源取得工具，`bindProduct` 只供受信组合根收窄授权和恢复原操作。不要在 Worker 注入 Node 直连工具或真实凭据。普通产品可以不再提供 S2 的 `read`，未提供产品绑定的只读装配仍必须提供它。
 
-`manualChildren` 仅供按项确认的独立子任务。`instructions` 为字符串时选 `manualChildTool`（仅 `reviewer`）；三个角色的固定指令表选 `manualTeamTool`（`reviewer`、`analyst`、`planner`）。不是 Team 共享会话。Pi 原生 ToolTask 持有派发证明；`approve` 收到 `role`，在事务外取得一次性子模型流，不持久化。`manual-team-v1` 只按原证明读取旧 `manual-review-v1` 的终态，不接管未决任务。一次一项、同模型、无工具、无排队、每次许可最多一次请求，恢复不会重建许可。仅三角色策略允许同支 `append`，审批前后核实全链可见、全部已完成、同角色和同模型。`prior` 最多 4 轮、24 KiB；隐藏后缀不计入可见用量，不进入审批或后续请求。`resultCount` 按成功数累计，之后失败或取消不会清除最近一次成功正文。
+`manualChildren` 仅供按项确认的独立子任务。`instructions` 为字符串时选 `manualChildTool`（仅 `reviewer`）；三个角色的固定指令表选 `manualTeamTool`（`reviewer`、`analyst`、`planner`）。不是 Team 共享会话。Pi 原生 ToolTask 持有派发证明；`approve` 收到 `role`，在事务外取得一次性子模型流，不持久化。`manual-team-v1` 和 `manual-review-v1` 各自恢复，不能跨策略读取终态或接管未决任务。一次一项、同模型、无工具、无排队、每次许可最多一次请求，恢复不会重建许可。仅三角色策略允许同支 `append`，审批前后核实全链可见、全部已完成、同角色和同模型。`prior` 最多 4 轮、24 KiB；隐藏后缀不计入可见用量，不进入审批或后续请求。`resultCount` 按成功数累计，之后失败或取消不会清除最近一次成功正文。
 
 `changed(rows, stop, readResult, settled)` 按当前分支已提交的证明投影角色、状态和用量。`settled` 包含编辑历史后不可见的任务，全部终态才允许分叉和交锁。子支可以单独申请新任务；派发、停止和结果按逻辑 Conversation 隔离，继承前缀无派发权限。`readResult(id)` 仅从原会话读取可见且成功的结果，读取前后复核分支、关闭和撤权，不启动模型或把正文写入父会话。不调用 `onNotify` 自动交付正文。
 
@@ -16,10 +16,10 @@
 
 ## 宿主合同
 
-- 以 `createDurableSessionBackend({ directory, bind })` 构造 `RuntimeHost` 的 `sessionBackend`。参考[隔离组合根](../coding-agent/test/durable-backend/isolated-host.ts)。不装配旧 Repository 或 Host 自动重试。即使宿主为其他会话配置 `queueSidecarStore`，本后端也只使用 Pi Inbox，宿主不为该会话读写或删除队列旁路。每次传稳定的 `sessionId`、沙箱模式与工作目录。仅首次省略 `sessionPath`；重开必须传回原路径和同一身份。宿主应为会话分配不与其他活动会话重复的 ID，隔离目录须为本机、可信且只有宿主管理。
+- 以 `createDurableSessionBackend({ directory, bind })` 构造 `RuntimeHost` 的 `sessionBackend`。参考[隔离组合根](../coding-agent/test/durable-backend/isolated-host.ts)。不装配旧 Repository 或 Host 自动重试。待发只使用 Pi Inbox，不读写或删除旁挂文件。每次传稳定的 `sessionId`、沙箱模式与工作目录。仅首次省略 `sessionPath`；重开必须传回原路径和同一身份。宿主应为会话分配不与其他活动会话重复的 ID，隔离目录须为本机、可信且只有宿主管理。
 - `bind` 在取得排他后返回该会话的宿主租约。`revision` 是可信策略与实现的不可变标识，覆盖模型服务、端点/账号、工具和权限上限；不能用密钥、来自请求的版本或路径代替。`read` 必须是已经绑定本会话、拥有独立撤权检查的 S1 沙箱工具。`model` 负责目录、认证与 Turn 快照；`stream` 是宿主 pi-square AI 边界，须使用绑定的凭证和取消信号，不得回退环境凭证、绕过网络策略或重发。凭证不传给 Pi。模型输出和文件内容本身是会话数据，不保证其中没有用户敏感内容。
 - 发送时为每个新输入给出唯一的 `messageId`，保留 `pi:` 前缀供后端使用。断连重提应原样携带该 ID 和请求字段。缺失时会分配随机 ID，不能按文本去重。会话级 `selectModel` 更新下一轮默认选择，消息上的模型和推理覆盖只供本轮。按 `conversation.turn.*` 与 `conversation.message.appended` 消费提交事实，流式片段不是存储确认。
-- 会话默认模型只保存 `provider/modelId`，不保存端点或凭证。重开时，显式传入的模型优先并成为新的默认选择；否则按 `pi-square.owner.defaultModelKey` 恢复。已保存模型无法解析时拒绝静默替换；旧隔离库没有该字段时沿用受信宿主初始值，不从历史助手消息反推。
+- 会话默认模型只保存 `provider/modelId`，不保存端点或凭证。重开时，显式传入的模型优先并成为新的默认选择；否则按 `pi-square.owner.defaultModelKey` 恢复。默认模型键缺失、旧单操作 `operation`、`operations: null` 或操作身份无效时，根与分支均拒绝离线读取及重开。不能由当前模型、历史助手消息或显式选模修补。
 - 在线从会话读历史。关闭后可调用 `readDurableHistory(directory, sessionId, sessionPath, forks?)`。分支需传入受信的 `forks.resolve`；解析后仍核验原登记、路径、所有者与父切点。读取取得相同排他、在隔离副本执行 SQLite 一致备份，再用逻辑只读 Harness 分页。存储或版本异常不得以可写方式在原目录探测。离线读取需要可用临时空间；不支持复制、改名、共享盘或手工删除锁文件后继续打开。
 
 产品租约的 `catalog` 可为有界的用户交互结果声明 `preserveInteraction: true`，按 1 MiB、230000 行登记，纳入原策略摘要。普通工具仍用 Pi 默认值，物理操作保持原 Host 限制，不从外部工具或输入参数读取此选项。
@@ -61,11 +61,11 @@ pi-square 的宿主须先 `await prepareDurableDirectory(directory, create)`。�
 - 临时目录与受信根同域，每次按完整主库、WAL、SHM、journal 文件集总量的三倍加 1 MiB 预检磁盘，离线默认预算 512 MiB；写者重开按实际余量预检。核对复制前后及交付前的源身份、大小和修改时间，支持协作式取消；SQLite 同步检查不可抢占。复制前在唯一暂存目录排他预留空文件、登记凭据和文件身份，再原子晋级到固定恢复目录。正常返回、异常和取消时按身份清理；进程强退后由下一次同族排他获取核对凭据后回收。删除全部数据后将目录原子移出恢复位置，再注销凭据。登记或注销中断仅可能在旁边留下空占位文件、空目录或凭据，不阻塞原族；不自动删除这些无凭据残留。固定恢复位置内若凭据缺失、出现未知文件或物理身份不符则保留并拒绝。仅支持可信本机目录、合作写者和可写的控制锁，不抵抗恶意进程并发替换文件。
 - 临时槽晋级或退休遇到 Windows `EPERM`、`EBUSY`、`EACCES` 时，仅对该次改名额外尝试至多四次（依次等待 10、20、30、40 ms）。每次须重新确认控制事务和族身份、原目录、凭据和空占位文件集、目标空缺；晋级还须确认取消状态和源文件集。退休后再次核验源文件集，才可交付结果。持续失败时晋级旁只留空预留及元数据，退休时固定槽保留凭据供下次排他读取核对。不重放备份、读取回调、模型请求或正式族发布。
 - `verifyDurableFamilyBackup(directory, familyId, familyPath, { signal?, maxBytes? })` 把一致备份还原到另一份不可路由的全新库，比较 SQLite 完整性、两份全库字节摘要及全部可见分支目录。源副本、备份和还原目标写入前均复核原空文件和相邻文件身份，损坏或目标被替换时拒绝。返回还原验证后的列表，随后回收两份副本；不是持久备份、原地回滚或外部收据、插件制品的迁移工具。见[真实 SQLite 与故障注入](test/scratch-recovery.test.ts)。
-- [S6](../../docs/agent/durable-runtime/07-session-migration.md) 的无损转换不开放。Pi 1.10.0 的 `EntryDraft` 不允许指定 `id`、`conversationId`、`byTaskId`，`Conversation.submit` 不提供完整历史树与任务归属导入合同。不得以复制正文、重提模型请求或改写内部表模拟迁移。旧会话继续走原归属，停用新建入口不改变已有 Durable 会话的格式；无兼容写者时保持只读，保留族目录、标记、库及全部相邻文件与外部收据。
+- [S6](../../docs/agent/durable-runtime/07-session-migration.md) 的无损转换不开放。Pi 1.10.0 的 `EntryDraft` 不允许指定 `id`、`conversationId`、`byTaskId`，`Conversation.submit` 不提供完整历史树与任务归属导入合同。不得以复制正文、重提模型请求或改写内部表模拟迁移。不接管旧会话。停发时保留本产品族目录、标记、库及全部相邻文件与外部收据；无授权读取器时也不开放只读。
 
 ## 失败与恢复
 
-关闭时即使取消报错也会尝试关闭存储，只有确认关闭才交锁。关闭报错后由宿主重试 `disposeSession` 完成清理，不要重发输入。装配失败且未交付会话时，若关闭重试仍失败，同进程再次取得该族租约前会先重试原清理。底层 SQLite 持续拒绝关闭时不能安全交接，必须保留现场，不能强制接管。
+关闭时即使取消报错也会尝试关闭存储，只有确认关闭才交锁。Pi 1.10.0 会缓存关闭拒绝；[写者连接](src/storage/close.ts)保留原生句柄，只有写者已终止且适配器关闭失败，才直接重试原句柄。会话与协调账本均须确认 `isOpen` 为假。关闭报错后由宿主重试 `disposeSession` 完成清理，不要重发输入。装配失败且未交付会话时，若关闭重试仍失败，同进程再次取得该族租约前会先重试原清理。底层 SQLite 持续拒绝关闭时不能安全交接，必须保留现场，不能强制接管。
 
 Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个版本单元。每个会话族只开一个执行库和一个 Harness。Inbox、Task 和 Entry 由 Pi 独占，零内容锁文件与格式标记不存执行事实。未声明产品与受管操作时保留 S2 沙箱入口。重开不会自动发起新的父轮推理；失败、取消和重开时遗留的用户输入应显式 `resumeQueue()`。已派发、尚未发出请求且归属与授权均可验证的后台子任务可按原 Task 继续。未核实的操作不得交给旧内核或重发。
 
@@ -75,7 +75,7 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 - `product.acceptsPrompt` 可选，在持久准入前同步检查，不得启动工具、请求模型或执行异步授权。`true` 和 `false` 保持原语义；`"direct"` 表示仅可在本次事务立即取得产品租约，若因忙碌、暂停、压缩或已有队列需要排队则拒绝，不占原请求键。`promptWhenAvailable` 仍先等待空闲。已提交输入仍按原 ID 和摘要核实回执。`"direct"` 限制当前输入的放置，`isolateInput` 则防止其他输入合并到本轮。
 - 带 `modelKey` 的排队消息仅在 `product.acceptsPrompt` 显式返回 `true` 时接纳。产品须验证完整 `provider/modelId` 在允许目录内；另行声明 `product.queuedReasoning: true` 才可随模型键排队覆盖 `reasoning`，且仅限匹配 `/^[a-z][a-z0-9_-]{0,31}$/` 的已授权级别。模型键和推理级别只随原 `pi-square.user` 的 `data` 持久化；`pi-square.inbox.modelInputs` 只标记需独立绑定的提交 ID。`steer`、立即发送及 `all` 也不能把指定模型的消息合并到另一轮。普通输入仍遵循原放置策略。
 - 召回返回原模型键及可选推理级别；释放时重新核验产品开关、请求授权和租约模型。显式推理覆盖必须匹配产品实际绑定（`off` 等价于未启用，`none` 按原值核对），不允许静默降级。撤权或绑定不符时保留原排队提交，不发起模型调用。
-- 新读者兼容不含模型键或推理覆盖的旧记录。旧读者拒绝不认识的用户元数据；启用时宿主须以新 `revision` 绑定授权目录及可选级别。停止签发后仍应保留配套读写者，不允许旧构建接管或重投队列。
+- 普通输入可以省略逐条模型键或推理覆盖；这不允许省略会话的默认模型键。启用时宿主须以新 `revision` 绑定授权目录及可选级别。停止签发后仍应保留配套读写者，不允许旧构建接管或重投队列。
 - `product.restorePromptContext?(request)` 仅用于显式继续失败轮。它是按原绑定从首条已提交用户输入投影静态 `SessionContextRecord[]` 的同步纯函数，不得调用输入或运行 Hook、读取新资源或执行工具。后端使用 Pi `runFailure.first` 及原用户提交核对身份，按上一失败轮核对 Snapshot、策略与模型，定位原消息后才在模型帧插入可见上下文。原输入缺失、位置不唯一或版本不匹配均拒绝，不补写用户消息。未装配该函数时保留原继续语义。
 - `product.acquire` 原子取得当前 Snapshot 和模型租约，`catalog` 只是声明上限；产品在请求帧内提供真正的执行者和权限。`committedTool` 只在原 Task 成功提交后应用已校验的效果。`takeContinuationKey` 给出产品决定的幂等键，后端仅存摘要。`restore` 须重建原版，不能用当前配置按名代替。宿主只应传入已校验、可持久化的消息附件和产品 metadata，不得放入凭证或授权票据。
 - 通过 `RuntimeHost` 的 `removeQueuedMessageAsync`、`recallQueuedMessageAsync`、`reorderQueuedMessagesAsync`、`queueSessionContextCompactionAsync`、`clearQueueAsync` 等待提交。可传读取的 `revision`；过期或失败不得改走同步入口。`attachControl` 向受信宿主提供 `read/change/forceStop/reconcile`。清空中断只核销原 ID 集合。摘要拒绝不产生压缩记录，排队压缩失败回执不阻止后续输入；核销或存储故障不能按摘要拒绝处理。
