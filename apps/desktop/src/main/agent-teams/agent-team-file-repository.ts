@@ -1,5 +1,5 @@
 import type { Dirent } from "node:fs";
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type {
@@ -9,28 +9,29 @@ import type {
 	TeamDefinition,
 	TeamMember,
 } from "@pi-square/agent-team";
-import { DEFAULT_AGENT_TEAM_EXTENSIONS, parseAgentTeamDocument } from "@pi-square/agent-team";
+import { DEFAULT_AGENT_TEAM_EXTENSIONS, parseAgentTeamDocument, parsePluginBlueprintId } from "@pi-square/agent-team";
 import { atomicWriteFileAsync, atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import { getAppLogger } from "../logger.js";
-import { agentBlueprintRegistry, resolveAgentBlueprint } from "./agent-blueprint-registry.js";
+import { agentBlueprintRegistry } from "./agent-blueprint-registry.js";
 import {
-	AGENT_TEAM_STORAGE_LAYOUT_VERSION,
 	type AgentTeamStorageIndex,
 	agentDefinitionPath,
 	agentTeamAgentsRoot,
 	agentTeamDefinitionsRoot,
+	assertTeamResourceId,
+	checkTeamDirectory,
 	createAgentTeamStorageKey,
 	memberAssignmentFileName,
-	migrateAgentTeamStorage,
+	openAgentTeamStorage,
+	readTeamStorageFile,
+	readTeamStorageJson,
 	teamDefinitionPath,
 } from "./agent-team-storage-layout.js";
 import { reconcilePluginAgentPresets } from "./plugin-agent-preset-reconcile.js";
-import { dropRetiredHostPresets } from "./retired-host-presets.js";
 
 const log = getAppLogger("agent-teams");
 
 const TEAMS_DIR = join(getPiSquareHomePath(), "agent-teams");
-const INITIALIZED_MARKER = ".initialized";
 const INDEX_FILE = "index.json";
 /** 团队目录下存放成员任务书长文本的位置，一名成员一个 Markdown 文件。 */
 const MEMBERS_DIR = "members";
@@ -59,7 +60,6 @@ class DirectoryAgentTeamRepository implements AgentTeamFileRepository {
 	 * 读不出来只说明这一份数据坏了，不代表用户删除了这个 Agent。
 	 */
 	private unreadableAgentIds: ReadonlySet<string> = new Set();
-	private storageIndex: AgentTeamStorageIndex | undefined;
 
 	constructor(
 		private readonly root: string,
@@ -67,16 +67,15 @@ class DirectoryAgentTeamRepository implements AgentTeamFileRepository {
 	) {}
 
 	async read(): Promise<AgentTeamDocument> {
-		await mkdir(this.root, { recursive: true });
-		const { index } = await migrateAgentTeamStorage(this.root);
-		this.storageIndex = index;
+		const index = await openAgentTeamStorage(this.root);
 		const agents = await this.readAgents(index);
 		const teams: TeamDefinition[] = [];
 		for (const [teamId, directory] of Object.entries(index.teams).sort((left, right) =>
 			left[1].localeCompare(right[1]),
 		)) {
 			const root = teamDefinitionPath(this.root, directory);
-			const manifest = await readJson(join(root, "team.json"));
+			await checkTeamDirectory(join(root, MEMBERS_DIR));
+			const manifest = await readTeamStorageJson(join(root, "team.json"));
 			if (manifest.id !== teamId) throw new Error(`Agent Team directory index mismatch: ${teamId}`);
 			const team = await parseTeamManifest(manifest, root);
 			teams.push(team);
@@ -90,64 +89,57 @@ class DirectoryAgentTeamRepository implements AgentTeamFileRepository {
 			},
 			this.extensions,
 		);
+		assertCurrentIdentities(document);
 		try {
-			return await this.installPresets(document, index);
+			return await this.installPresets(document);
 		} catch (error) {
 			// 已存的配置刚刚完整通过了校验，预设对齐失败只说明这一轮重铺不成立。为它让整份配置
 			// 读废，用户失去的就是全部智能体、团队和团队对话；退回已存的那一份，下次启动再对齐。
 			log.error("agent preset reconcile failed; using stored configuration", {
 				error: error instanceof Error ? error.message : String(error),
 			});
-			this.storageIndex = index;
 			return document;
 		}
 	}
 
-	/**
-	 * 把配置里属于扩展的那一部分对齐到清单此刻的样子，并清掉宿主留下的装机残骸。
-	 *
-	 * 宿主不带装机资源：用户第一次打开时看到的智能体与团队全部来自这一步。放在解析之后而不是
-	 * 索引层，是因为预设是现造的，走完整的 parse + write 才能保证它们和用户自建的资源满足同一
-	 * 套不变量。
-	 *
-	 * 清理排在对齐之后：被扩展接管的角色那时才盖上提供方的戳，据此才放得过它们。
-	 */
-	private async installPresets(document: AgentTeamDocument, index: AgentTeamStorageIndex): Promise<AgentTeamDocument> {
+	/** 预设与用户自建的资源走同一套文档校验和写入流程。 */
+	private async installPresets(document: AgentTeamDocument): Promise<AgentTeamDocument> {
 		const reconciled = reconcilePluginAgentPresets({
 			document,
 			agents: agentBlueprintRegistry.listPluginAgents(),
 			teams: agentBlueprintRegistry.listPluginTeams(),
 			declarations: agentBlueprintRegistry.listPluginPresetDeclarations(),
 		});
-		const retired = index.hostPresetsRetired ? undefined : dropRetiredHostPresets(reconciled?.document ?? document);
-		if (!reconciled && !retired && index.hostPresetsRetired) return document;
-
-		this.storageIndex = { ...index, hostPresetsRetired: true };
-		const next = retired ?? reconciled?.document;
-		if (!next) {
-			// 只需要记下「清理过了」这一笔，文档本身没变。
-			await atomicWriteJSONAsync(join(this.root, INDEX_FILE), this.storageIndex);
-			return document;
-		}
-		const parsed = parseAgentTeamDocument(next, this.extensions);
+		if (!reconciled) return document;
+		const parsed = parseAgentTeamDocument(reconciled.document, this.extensions);
 		await this.write(parsed);
 		log.info("agent presets installed", {
-			agents: reconciled?.installedAgentIds.length ?? 0,
-			teams: reconciled?.installedTeamIds.length ?? 0,
-			removedAgents: reconciled?.removedAgentIds.length ?? 0,
-			removedTeams: reconciled?.removedTeamIds.length ?? 0,
-			retiredHostPresets: retired !== undefined,
+			agents: reconciled.installedAgentIds.length,
+			teams: reconciled.installedTeamIds.length,
+			removedAgents: reconciled.removedAgentIds.length,
+			removedTeams: reconciled.removedTeamIds.length,
 		});
 		return parsed;
 	}
 
 	async write(document: AgentTeamDocument): Promise<void> {
-		await mkdir(this.root, { recursive: true });
-		const currentIndex = this.storageIndex ?? (await migrateAgentTeamStorage(this.root)).index;
-		const agentDirectories: Record<string, string> = {};
+		assertCurrentIdentities(document);
+		const currentIndex = await openAgentTeamStorage(this.root);
+		const agentDirectories = await planDirectories(
+			agentTeamAgentsRoot(this.root),
+			currentIndex.agents,
+			document.agents,
+		);
+		const teamDirectories = await planDirectories(
+			agentTeamDefinitionsRoot(this.root),
+			currentIndex.teams,
+			document.teams,
+		);
+		for (const directory of Object.values(teamDirectories)) {
+			await checkTeamDirectory(join(teamDefinitionPath(this.root, directory), MEMBERS_DIR));
+		}
 		for (const agent of document.agents) {
-			const directory = currentIndex.agents[agent.id] ?? createAgentTeamStorageKey(agent.name, agent.id);
-			agentDirectories[agent.id] = directory;
+			const directory = agentDirectories[agent.id]!;
 			const agentRoot = agentDefinitionPath(this.root, directory);
 			await atomicWriteJSONAsync(join(agentRoot, "agent.json"), serializeAgent(agent));
 			await atomicWriteFileAsync(join(agentRoot, "description.md"), agent.description);
@@ -163,10 +155,8 @@ class DirectoryAgentTeamRepository implements AgentTeamFileRepository {
 		}
 		await removeDeletedMappedDirectories(agentTeamAgentsRoot(this.root), currentIndex.agents, agentDirectories);
 
-		const teamDirectories: Record<string, string> = {};
 		for (const team of document.teams) {
-			const directory = currentIndex.teams[team.id] ?? createAgentTeamStorageKey(team.name, team.id);
-			teamDirectories[team.id] = directory;
+			const directory = teamDirectories[team.id]!;
 			const teamRoot = teamDefinitionPath(this.root, directory);
 			await atomicWriteJSONAsync(join(teamRoot, "team.json"), serializeTeam(team));
 			await atomicWriteFileAsync(join(teamRoot, "description.md"), team.description);
@@ -174,21 +164,16 @@ class DirectoryAgentTeamRepository implements AgentTeamFileRepository {
 		}
 		await removeDeletedMappedDirectories(agentTeamDefinitionsRoot(this.root), currentIndex.teams, teamDirectories);
 		const nextIndex: AgentTeamStorageIndex = {
-			schemaVersion: document.schemaVersion,
+			...currentIndex,
 			revision: document.revision,
-			layoutVersion: AGENT_TEAM_STORAGE_LAYOUT_VERSION,
-			// 一次性开关必须原样带过去：写丢了下次启动会把用户之后自建的同 id 资源当成残骸再清一遍。
-			...(currentIndex.hostPresetsRetired ? { hostPresetsRetired: true } : {}),
 			teams: teamDirectories,
 			agents: agentDirectories,
 		};
 		await atomicWriteJSONAsync(join(this.root, INDEX_FILE), nextIndex);
-		await atomicWriteFileAsync(join(this.root, INITIALIZED_MARKER), "1\n");
-		this.storageIndex = nextIndex;
 	}
 
 	/**
-	 * 逐个目录读取，坏掉的那个跳过并记入 {@link unreadableAgentDirectories}。
+	 * 逐个目录读取，损坏的目录跳过并记入 {@link unreadableAgentIds}。
 	 *
 	 * 这里刻意不做批量 try/catch：任何一个目录缺 `agent.json` / `description.md` 都会让整批读取
 	 * 抛 ENOENT，若把它当成「一个 Agent 都没有」，随后的 write() 会按空集合清理，
@@ -219,33 +204,45 @@ class DirectoryAgentTeamRepository implements AgentTeamFileRepository {
 	}
 }
 
-/** 已下线的档案字段。留在磁盘上会让 `additionalProperties: false` 的校验把整份配置判废。 */
-const RETIRED_AGENT_FIELDS = ["avatarBackground"] as const;
-
 async function readAgentDirectory(root: string): Promise<AgentProfile> {
-	const value = await readJson(join(root, "agent.json"));
-	for (const field of RETIRED_AGENT_FIELDS) delete value[field];
-	const description = await readFile(join(root, "description.md"), "utf8");
-	const systemPrompt = resolveStoredSystemPrompt(await readOptionalFile(join(root, "system-prompt.md")), value);
+	await checkTeamDirectory(root);
+	const value = await readTeamStorageJson(join(root, "agent.json"));
+	const description = await readTeamStorageFile(join(root, "description.md"));
+	const systemPrompt = await readOptionalFile(join(root, "system-prompt.md"));
 	return {
 		...value,
 		description,
-		...(systemPrompt !== undefined ? { systemPrompt } : {}),
+		...(systemPrompt?.trim() ? { systemPrompt } : {}),
 	} as AgentProfile;
 }
 
-/**
- * 判定磁盘上的 `system-prompt.md` 是不是一份**显式覆盖**。
- *
- * 空文件视为未覆盖；内容与 blueprint 默认逐字相同同样视为未覆盖——旧实现会把默认提示词
- * 物化成文件，读回来就成了显式覆盖，导致 blueprint 的后续修订永远到不了存量安装。
- * 这里顺带自愈这批数据：下一次写回时该文件会被删掉。
- */
-function resolveStoredSystemPrompt(content: string | undefined, metadata: Record<string, unknown>): string | undefined {
-	if (content === undefined || content.trim().length === 0) return undefined;
-	const blueprintId = metadata.blueprintId;
-	const fallback = typeof blueprintId === "string" ? resolveAgentBlueprint(blueprintId)?.systemPrompt : undefined;
-	return fallback !== undefined && content.trimEnd() === fallback.trimEnd() ? undefined : content;
+function assertCurrentIdentities(document: AgentTeamDocument): void {
+	for (const agent of document.agents) {
+		assertTeamResourceId(agent.id);
+		if (!parsePluginBlueprintId(agent.blueprintId)) throw new Error("Invalid Agent Team storage blueprint");
+	}
+	for (const team of document.teams) {
+		assertTeamResourceId(team.id);
+		for (const member of team.members) assertTeamResourceId(member.id);
+	}
+}
+
+/** 写入和删除只限索引拥有的目录。新资源不能覆盖磁盘上的同名孤立目录。 */
+async function planDirectories(
+	root: string,
+	current: Readonly<Record<string, string>>,
+	resources: readonly { id: string; name: string }[],
+): Promise<Record<string, string>> {
+	const next: Record<string, string> = {};
+	for (const directory of Object.values(current)) await checkTeamDirectory(join(root, directory));
+	for (const { id, name } of resources) {
+		const directory = current[id] ?? createAgentTeamStorageKey(name, id);
+		if (!current[id] && (await checkTeamDirectory(join(root, directory)))) {
+			throw new Error("Unowned Agent Team storage directory");
+		}
+		next[id] = directory;
+	}
+	return next;
 }
 
 function serializeAgent(agent: AgentProfile): Omit<AgentProfile, "description" | "systemPrompt"> {
@@ -289,14 +286,19 @@ async function removeStaleAssignmentFiles(membersRoot: string, expected: Readonl
 	}
 	await Promise.all(
 		entries
-			.filter((entry) => entry.isFile() && entry.name.endsWith(".md") && !expected.has(entry.name))
+			.filter(
+				(entry) =>
+					entry.isFile() &&
+					/^[\p{L}\p{M}\p{N}-]{1,48}--[a-f0-9]{10}\.md$/u.test(entry.name) &&
+					!expected.has(entry.name),
+			)
 			.map((entry) => rm(join(membersRoot, entry.name), { force: true })),
 	);
 }
 
 async function parseTeamManifest(value: unknown, root: string): Promise<TeamDefinition> {
 	if (!isRecord(value)) throw new Error(`Invalid Agent Team manifest: ${root}`);
-	const description = await readFile(join(root, "description.md"), "utf8");
+	const description = await readTeamStorageFile(join(root, "description.md"));
 	const members = Array.isArray(value.members)
 		? await Promise.all(value.members.map((member: unknown) => readMemberAssignment(member, root)))
 		: value.members;
@@ -306,6 +308,7 @@ async function parseTeamManifest(value: unknown, root: string): Promise<TeamDefi
 async function readMemberAssignment(value: unknown, teamRoot: string): Promise<unknown> {
 	if (!isRecord(value) || typeof value.id !== "string") return value;
 	if (typeof value.handle !== "string") return value;
+	assertTeamResourceId(value.id);
 	const instructions = await readOptionalFile(
 		join(teamRoot, MEMBERS_DIR, memberAssignmentFileName(value.id, value.handle)),
 	);
@@ -314,15 +317,9 @@ async function readMemberAssignment(value: unknown, teamRoot: string): Promise<u
 	return { ...value, assignment: { ...assignment, instructions } };
 }
 
-async function readJson(path: string): Promise<Record<string, unknown>> {
-	const value: unknown = JSON.parse(await readFile(path, "utf8"));
-	if (!isRecord(value)) throw new Error(`Invalid Agent Team metadata: ${path}`);
-	return value;
-}
-
 async function readOptionalFile(path: string): Promise<string | undefined> {
 	try {
-		return await readFile(path, "utf8");
+		return await readTeamStorageFile(path);
 	} catch (error) {
 		if (isMissingFile(error)) return undefined;
 		throw error;

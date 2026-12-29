@@ -84,8 +84,6 @@ export interface PluginTeamPreset {
 	readonly members: readonly PluginTeamPresetMember[];
 	/** 队长的团队任务书。 */
 	readonly workflow: string;
-	/** 本团队接管的历史团队 id，用于认领用户已有的同一支团队。 */
-	readonly legacyTeamIds: readonly string[];
 }
 
 export interface PluginAgentPreset {
@@ -98,8 +96,6 @@ export interface PluginAgentPreset {
 	readonly profileDescription: string;
 	readonly profileTextKeys: PluginPresetTextKeys;
 	readonly mentionHandle: string;
-	/** 本智能体接管的历史 blueprint id，用于折算老档案与认领同角色档案。 */
-	readonly legacyBlueprintIds: readonly string[];
 	/** 本智能体对外供货的角色 slug；别的插件按它引用到这里。 */
 	readonly roles: readonly string[];
 }
@@ -243,7 +239,6 @@ function buildAgentPreset(
 		profileDescription: rawDescription ? resolvePluginText(rawDescription, plugin.locales ?? {}, defaultLocale) : "",
 		profileTextKeys: presetTextKeys(rawName, rawDescription),
 		mentionHandle: declared.mentionHandle ?? declared.id,
-		legacyBlueprintIds: declared.legacyIds ?? [],
 		roles: declared.roles ?? [],
 	};
 }
@@ -346,7 +341,6 @@ function buildTeamPreset(
 		textKeys: presetTextKeys(declared.name, declared.description),
 		members,
 		workflow: workflow?.trimEnd() ?? "",
-		legacyTeamIds: declared.legacyIds ?? [],
 	};
 }
 

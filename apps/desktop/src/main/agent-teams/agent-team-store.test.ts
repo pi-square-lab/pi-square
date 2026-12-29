@@ -1,4 +1,9 @@
-import { type AgentTeamDocument, createAgentTeamFixture, INITIAL_AGENT_PROFILES } from "@pi-square/agent-team";
+import {
+	type AgentTeamDocument,
+	createAgentTeamFixture,
+	INITIAL_AGENT_PROFILES,
+	pluginBlueprintId,
+} from "@pi-square/agent-team";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTeamConfigRepository } from "./agent-team-config-repository.js";
 import { AgentTeamStore, PROVIDED_RESOURCE_WRITE_ERROR } from "./agent-team-store.js";
@@ -37,13 +42,22 @@ function agentInput(name: string) {
 	return {
 		name,
 		mentionHandle: name.toLocaleLowerCase("en-US"),
-		blueprintId: "builder",
+		blueprintId: pluginBlueprintId("preset-agent", "developer"),
 		abilities: { skills: [], mcpServers: [], plugins: [] },
 	};
 }
 
 describe("AgentTeamStore plugin preset sync", () => {
 	beforeEach(() => registerPresetPluginBlueprints());
+
+	it("refuses a short blueprint id without writing a profile", async () => {
+		const repository = new MemoryRepository();
+		const store = new AgentTeamStore({ repository });
+		await expect(store.createAgent({ ...agentInput("Sample"), blueprintId: "builder" })).rejects.toThrow(
+			"Unknown agent blueprint",
+		);
+		expect(repository.writes).toBe(0);
+	});
 
 	it("applies the plugin presets to the loaded configuration and tells subscribers", async () => {
 		const repository = new MemoryRepository();
@@ -124,7 +138,7 @@ describe("AgentTeamStore transaction boundary", () => {
 		const created = await store.createAgent({
 			name: "Default",
 			mentionHandle: "default",
-			blueprintId: "builder",
+			blueprintId: pluginBlueprintId("preset-agent", "developer"),
 		});
 
 		expect(created.abilities.selectionMode).toBe("all");

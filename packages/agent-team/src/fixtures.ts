@@ -1,16 +1,11 @@
+import { pluginBlueprintId } from "./blueprints.js";
 import type { AgentProfile, AgentTeamDocument, TeamDefinition, TeamMember } from "./contracts.js";
 import { AGENT_TEAM_SCHEMA_VERSION } from "./contracts.js";
 
-/** 夹具 id 刻意与宿主当年下发的装机 id 不同：那批 id 会被退役清理扫掉。 */
+/** 测试专用团队身份，不作为产品初始数据。 */
 export const INITIAL_AGENT_TEAM_ID = "7a1f5c20-8d31-4a6e-9b42-1c0d5e7f8a91";
 
-/**
- * 一份「八个智能体 + 四支团队」的完整 Agent 配置，仅供测试与开发夹具使用。
- *
- * 产品里的预设智能体全部由扩展提供、由扩展回填（见 desktop 的 plugin-agent-preset-backfill），
- * 宿主不带装机资源。这里的 blueprintId 刻意保持历史短 id：它同时是「提供方声明历史 id 后
- * 老档案还能被认领」这条路径的样本。
- */
+/** 用户自建档案引用当前随包蓝图，不模拟历史角色认领。 */
 const INITIAL_PROFILE_DEFINITIONS = [
 	{
 		id: "3c9b7d14-62a8-4f05-8e73-2d4a1b6c9e07",
@@ -18,7 +13,6 @@ const INITIAL_PROFILE_DEFINITIONS = [
 		name: "Master",
 		description: "Owns the goal end to end: plans the workflow, delegates each step, accepts or reworks results.",
 		handle: "master",
-		blueprintId: "master",
 	},
 	{
 		id: "5e2a8f36-91c4-4d70-b18a-6f3c0d92a5b8",
@@ -26,8 +20,6 @@ const INITIAL_PROFILE_DEFINITIONS = [
 		name: "Developer",
 		description: "Produces the core asset: code, a substantive draft, or a worked analysis.",
 		handle: "developer",
-		// 历史短 id：这一份正是「executor 改名 developer 后仍要被认领」的样本。
-		blueprintId: "executor",
 	},
 	{
 		id: "6d0f4b81-3c27-4e95-a760-2b8d14f9c063",
@@ -35,7 +27,6 @@ const INITIAL_PROFILE_DEFINITIONS = [
 		name: "Auditor",
 		description: "Red-teams the work for correctness, safety, edge cases, and unsupported claims.",
 		handle: "auditor",
-		blueprintId: "auditor",
 	},
 	{
 		id: "9b4c1e58-7a02-4836-95df-8c1e6a30b742",
@@ -43,7 +34,6 @@ const INITIAL_PROFILE_DEFINITIONS = [
 		name: "Researcher",
 		description: "Collects facts, documentation, prior art, and market signals, and verifies them.",
 		handle: "researcher",
-		blueprintId: "researcher",
 	},
 ] as const;
 
@@ -57,7 +47,7 @@ export const INITIAL_AGENT_PROFILES: readonly AgentProfile[] = Object.freeze(
 			name: profile.name,
 			description: profile.description,
 			mentionHandle: profile.handle,
-			blueprintId: profile.blueprintId,
+			blueprintId: pluginBlueprintId("preset-agent", profile.key),
 			abilities: Object.freeze({
 				selectionMode: "all" as const,
 				skills: Object.freeze([]),

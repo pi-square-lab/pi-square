@@ -80,26 +80,25 @@ describe("Agent Team file repository", () => {
 		expect(index.agents[firstAgent.id]).toBe(createAgentTeamStorageKey(firstAgent.name, firstAgent.id));
 	});
 
-	it("drops a stored prompt that merely repeats the blueprint default", async () => {
+	it("keeps explicit prompt overrides even when identical to a blueprint default", async () => {
 		const { repository, root } = await createRepository();
 		const document = createAgentTeamFixture();
 		const firstAgent = document.agents[0];
 		if (!firstAgent) throw new Error("Expected an initial agent");
-		// 人设由提供方给：注册预设插件后，夹具里的历史 id 才解析得到 blueprint。
 		registerPresetPluginBlueprints();
 		const blueprint = resolveAgentBlueprint(firstAgent.blueprintId);
 		if (!blueprint) throw new Error("Expected the profile blueprint");
 
 		await repository.write(document);
 		const agentRoot = storedAgentRoot(root, firstAgent);
-		// 旧实现把 blueprint 默认提示词物化成了文件，读回来会变成显式覆盖并冻结后续修订。
-		await writeFile(join(agentRoot, "system-prompt.md"), `${blueprint.systemPrompt}\n`, "utf8");
+		const prompt = `${blueprint.systemPrompt}\n`;
+		await writeFile(join(agentRoot, "system-prompt.md"), prompt, "utf8");
 
 		const loaded = await repository.read();
-		expect(loaded.agents.find((agent) => agent.id === firstAgent.id)?.systemPrompt).toBeUndefined();
+		expect(loaded.agents.find((agent) => agent.id === firstAgent.id)?.systemPrompt).toBe(prompt);
 
 		await repository.write(loaded);
-		expect(await readdir(agentRoot)).not.toContain("system-prompt.md");
+		expect(await readFile(join(agentRoot, "system-prompt.md"), "utf8")).toBe(prompt);
 	});
 
 	it("treats an emptied prompt file as no override", async () => {
@@ -230,7 +229,7 @@ describe("Agent Team file repository", () => {
 		expect((await repository.read()).teams[0]?.members[0]?.assignment).toBeUndefined();
 	});
 
-	it("drops a retired profile field instead of failing the whole configuration", async () => {
+	it("rejects a retired profile field instead of rewriting the original", async () => {
 		const { repository, root } = await createRepository();
 		const document = createAgentTeamFixture();
 		await repository.write(document);
@@ -240,14 +239,13 @@ describe("Agent Team file repository", () => {
 		const stored = JSON.parse(await readFile(agentFile, "utf8")) as Record<string, unknown>;
 		await writeFile(agentFile, JSON.stringify({ ...stored, avatarBackground: "tint:coral" }), "utf8");
 
-		const loaded = await repository.read();
-
-		expect(loaded.agents).toHaveLength(document.agents.length);
-		expect(loaded.agents[0]).not.toHaveProperty("avatarBackground");
+		await expect(repository.read()).rejects.toThrow();
+		expect(JSON.parse(await readFile(agentFile, "utf8"))).toHaveProperty("avatarBackground", "tint:coral");
 	});
 
 	it("preserves extension-owned directories beside team resources", async () => {
 		const { repository, root } = await createRepository();
+		await repository.read();
 		await mkdir(join(root, "assets"), { recursive: true });
 		await writeFile(join(root, "assets", "README.md"), "owned by an extension", "utf8");
 
@@ -269,6 +267,23 @@ describe("Agent Team file repository", () => {
 		expect(loaded.agents.every((agent) => !agent.id.includes(":"))).toBe(true);
 		expect(await readFile(join(root, "index.json"), "utf8")).toContain('"revision"');
 		expect(await readdir(join(root, "legacy-team-workspace", "workspace"))).toEqual([]);
+	});
+
+	it("installs current plugin presets once and preserves user profiles on cold reopen", async () => {
+		const { repository, root } = await createRepository();
+		const profile = { ...createAgentTeamFixture().agents[0]!, id: "be72a2d2-5463-4d20-9ac2-3fd78e9fbb2e" };
+		await repository.write({ schemaVersion: 1, revision: 1, agents: [profile], teams: [] });
+		registerPresetPluginBlueprints();
+		const installed = await repository.read();
+		expect(installed.agents).toContainEqual(profile);
+		expect(installed.agents.filter((agent) => agent.source?.pluginId === "preset-agent")).toHaveLength(5);
+		expect(installed.teams).toHaveLength(2);
+		const reopened = await createAgentTeamFileRepository({ root }).read();
+		expect(reopened.revision).toBe(installed.revision);
+		expect(reopened.agents).toHaveLength(installed.agents.length);
+		expect(reopened.agents).toEqual(expect.arrayContaining([...installed.agents]));
+		expect(reopened.teams).toHaveLength(installed.teams.length);
+		expect(reopened.teams).toEqual(expect.arrayContaining([...installed.teams]));
 	});
 
 	it("starts empty and lets providers lay down what the user sees first", async () => {

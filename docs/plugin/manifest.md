@@ -160,9 +160,7 @@ Plugin API 1.6.0 移除（ADR-0105）。Plugin API 2.0 的存储改为文件合�
 | 普通配置值 | `ctx.storage.readFile/writeFile("settings.json", ..., "utf8")`（插件私有存储，按 plugin id 隔离） |
 | API Key 等密钥 | `ctx.secrets`（宿主加密凭据库），需要 `secrets.read` / `secrets.write` 权限 |
 
-`settings.json` 是宿主迁移旧 `contributes.settings` 值时的落点：升级时宿主会把
-`plugin-settings.json` 里该插件的非密钥字段一次性写进去，插件读回后自行归一化。密钥的凭据库命名空间
-未变，无需迁移。
+`settings.json` 由插件在当前命名空间主动创建。宿主不读取旧设置、散文件或旧图片目录，不迁入历史凭据。市场版本需重新授权并配置密钥。
 
 存储 API 不推断格式或扩展名：插件负责 `JSON.stringify/parse`，路径就是实际逻辑文件名。需要把多个
 数据源拆成独立文件又保持一致时，用一次 `ctx.storage.commit()` 发布，并用 `readSnapshot()` 从同一
@@ -302,7 +300,6 @@ revision 读取；不要依次调用多次 `writeFile()` 冒充多文件事务�
 | `avatar` | ❌ | 插件包内相对路径，`.webp` / `.png` / `.jpg` / `.gif` / `.svg`，**单张 ≤ 512 KB**（要过一次 IPC）。 |
 | `systemPromptPath` / `systemPrompt` | ✅（二选一） | 人设提示词。推荐用 `systemPromptPath` 指向 Markdown：提示词值得单独 diff。内联上限 64 000 字符。 |
 | `abilities` | ❌ | `all`（默认）继承宿主全部已启用能力；`own` 只用本插件的能力。两种模式下**本插件的能力都强制激活，用户在能力面板里关不掉**——这个智能体存在的意义就是操作它自己的插件。 |
-| `legacyIds` | ❌ | 本智能体**接管**的历史 blueprint id（≤ 16 个）。见下方「接管与升级」。 |
 | `roles` | ❌ | 本智能体能顶的**角色 slug**（≤ 8 个）。声明了就能被别的插件按角色引用，见下方「被别人引用」。 |
 
 ### teams[] 字段
@@ -313,7 +310,6 @@ revision 读取；不要依次调用多次 `writeFile()` 冒充多文件事务�
 | `name` / `description` | `name` ✅ | 同样支持 `%key%` 占位。 |
 | `members` | ✅ | 1–32 个成员，每个写 `{ agent \| role, responsibility, optional? }`。见下方「members[] 的两种引用」。 |
 | `workflow` / `workflowPath` | ❌ | 队长的团队任务书，把这支团队的固定流水线写死。 |
-| `legacyIds` | ❌ | 本团队接管的历史团队 id。 |
 
 **第一个成员即队长**，也是用户在团队会话里唯一的对话入口。因此**队长只能是本插件自己的智能体**（写不带斜杠的 `agent`）：让它落在别的插件上，那个插件一卸载这支团队就成了打不开的壳。
 
@@ -419,11 +415,9 @@ revision 读取；不要依次调用多次 `writeFile()` 冒充多文件事务�
 - **跨插件引用的能力面**：别的插件的智能体自带 `pinnedPlugins`，进了你的团队就等于隐式拉起那个插件的能力，用户在能力面板里关不掉。引用之前想清楚这一点。
 - **贡献出错**：单个智能体/团队解析失败（提示词读不到、头像超限、成员引用非法）只跳过它自己并打 warn，不影响同插件的其它贡献。
 
-### 接管与升级（legacyIds）
+### 预设身份
 
-`legacyIds` 用于「人设从别处迁进插件」：宿主解析不到这些历史 id 时折算到本智能体，铺档案时也据此**认领**用户已有的同角色档案，而不是再铺一份新的。认领只保留**身份**（档案 id 与团队绑定），内容按你的清单重铺。
-
-装机自带人设迁进 `preset-agent` 走的正是这条路径（`executor` → `developer` 等）。宿主自己不需要知道是哪个插件接管了哪个老角色。
+智能体与团队只能由当前提供方和清单内的稳定 ID 标识。`agent.agents[]` 和 `agent.teams[]` 均不接受 `legacyIds`；更名不认领旧档案、同名用户资源或原会话授权。
 
 ### 配套：新会话上下文区
 

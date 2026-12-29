@@ -1,19 +1,29 @@
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import fs, { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
-import { afterEach, describe, expect, it } from "vitest";
-import {
-	createAgentTeamStorageKey,
-	memberAssignmentFileName,
-	migrateAgentTeamStorage,
-	readAgentTeamStorageIndex,
-} from "./agent-team-storage-layout.js";
+import { createAgentTeamFixture } from "@pi-square/agent-team";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAgentTeamFileRepository } from "./agent-team-file-repository.js";
+import { createAgentTeamStorageKey } from "./agent-team-storage-layout.js";
+
+vi.mock("../logger.js", () => ({
+	getAppLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+}));
 
 const temporaryDirectories: string[] = [];
 
+async function fixture() {
+	const home = await mkdtemp(join(tmpdir(), "pi-square-team-"));
+	temporaryDirectories.push(home);
+	const root = join(home, "agent-teams");
+	await mkdir(root);
+	return { root, home, repository: createAgentTeamFileRepository({ root }) };
+}
+
 afterEach(async () => {
+	vi.restoreAllMocks();
+	syncBuiltinESMExports();
 	for (const directory of temporaryDirectories.splice(0)) await rm(directory, { recursive: true, force: true });
 });
 
@@ -26,173 +36,111 @@ describe("Agent Team storage layout", () => {
 		);
 	});
 
-	it("moves legacy definitions, workspaces and session references into layout v2", async () => {
-		const piSquareHome = await mkdtemp(join(tmpdir(), "pi-square-agent-team-migration-"));
-		temporaryDirectories.push(piSquareHome);
-		const root = join(piSquareHome, "agent-teams");
-		const teamId = "builtin:team:dev";
-		const migratedTeamId = "2f631500-0d58-4458-a595-9e403affa08e";
-		const teamName = "研发团队";
-		const agentId = "builtin:agent:architect";
-		const migratedAgentId = "934d1f05-1093-4d56-94a1-00642d7eaab6";
-		const agentName = "Architect";
-		const memberId = "builtin:member:dev:master";
-		const migratedMemberId = "5331fb94-0f3a-45c5-9ba1-32048a5067d3";
-		const memberHandle = "master";
-		const legacyTeamRoot = join(root, encodeURIComponent(teamId).replace(/%/gu, "_"));
-		const legacyAgentRoot = join(root, "agents", encodeURIComponent(agentId).replace(/%/gu, "_"));
-		const legacyWorkspaceRoot = join(root, Buffer.from(teamId, "utf8").toString("base64url"));
-		const oldCwd = join(legacyWorkspaceRoot, "workspace");
-
-		await mkdir(join(legacyTeamRoot, "members"), { recursive: true });
-		await mkdir(legacyAgentRoot, { recursive: true });
-		await mkdir(oldCwd, { recursive: true });
-		await writeFile(join(root, "index.json"), JSON.stringify({ schemaVersion: 1, revision: 4 }), "utf8");
-		await writeFile(join(root, ".initialized"), "1\n", "utf8");
-		await writeFile(
-			join(legacyTeamRoot, "team.json"),
-			JSON.stringify({
-				id: teamId,
-				name: teamName,
-				leaderMemberId: memberId,
-				members: [{ id: memberId, handle: memberHandle, binding: { agentProfileId: agentId, kind: "reference" } }],
-			}),
-			"utf8",
-		);
-		await writeFile(join(legacyTeamRoot, "description.md"), "Team description", "utf8");
-		await writeFile(
-			join(legacyTeamRoot, "members", `${encodeURIComponent(memberId).replace(/%/gu, "_")}.md`),
-			"Member brief",
-			"utf8",
-		);
-		await writeFile(
-			join(legacyAgentRoot, "agent.json"),
-			JSON.stringify({ id: agentId, name: agentName, presetId: "architect" }),
-			"utf8",
-		);
-		await writeFile(join(legacyAgentRoot, "description.md"), "Agent description", "utf8");
-		await writeFile(join(oldCwd, "artifact.txt"), "workspace data", "utf8");
-
-		const agentDir = join(piSquareHome, "agent");
-		const oldShard = codingAgentSessionShardPath(oldCwd, agentDir);
-		const oldSessionPath = join(oldShard, "session.conversation.jsonl");
-		await mkdir(oldShard, { recursive: true });
-		await writeFile(
-			oldSessionPath,
-			`${[
-				JSON.stringify({ recordType: "conversation.header", cwd: oldCwd }),
-				JSON.stringify({
-					recordType: "conversation.document.operation",
-					command: {
-						data: {
-							session: {
-								teamId,
-								workspaceId: `agent-team:${teamId}`,
-								requestId: `request:${teamId}:${memberId}`,
-								leaderMemberId: memberId,
-								memberHandles: { [memberId]: memberHandle },
-								cwd: oldCwd,
-								coordinationRuntime: { sessionPath: oldSessionPath },
-							},
-						},
-					},
-				}),
-				JSON.stringify({ recordType: "conversation.event", event: { message: { content: oldCwd } } }),
-				JSON.stringify({ recordType: "conversation.event", event: { message: { content: teamId } } }),
-			].join("\n")}\n`,
-			"utf8",
-		);
-		await writeFile(
-			join(piSquareHome, "conversation-ownership.v1.json"),
-			JSON.stringify({ records: [{ sessionPath: oldSessionPath }] }),
-			"utf8",
-		);
-
-		const result = await migrateAgentTeamStorage(root);
-		const teamDirectory = createAgentTeamStorageKey(teamName, migratedTeamId);
-		const agentDirectory = createAgentTeamStorageKey(agentName, migratedAgentId);
-		const newCwd = join(root, "workspaces", teamDirectory);
-		const newShard = codingAgentSessionShardPath(newCwd, agentDir);
-		const newSessionPath = join(newShard, "session.conversation.jsonl");
-
-		expect(result.migrated).toBe(true);
-		expect(existsSync(legacyTeamRoot)).toBe(false);
-		expect(existsSync(legacyWorkspaceRoot)).toBe(false);
-		expect(existsSync(oldShard)).toBe(false);
-		const migratedTeam = await readFile(join(root, "teams", teamDirectory, "team.json"), "utf8");
-		expect(migratedTeam).toContain(migratedTeamId);
-		expect(migratedTeam).toContain(migratedAgentId);
-		expect(migratedTeam).not.toContain("builtin:");
-		const migratedAgent = await readFile(join(root, "agents", agentDirectory, "agent.json"), "utf8");
-		expect(migratedAgent).toContain(migratedAgentId);
-		expect(migratedAgent).not.toContain("presetId");
-		expect(
-			await readFile(
-				join(root, "teams", teamDirectory, "members", memberAssignmentFileName(migratedMemberId, memberHandle)),
-				"utf8",
-			),
-		).toBe("Member brief");
-		expect(await readFile(join(newCwd, "artifact.txt"), "utf8")).toBe("workspace data");
-
-		const lines = (await readFile(newSessionPath, "utf8"))
-			.trim()
-			.split("\n")
-			.map((line) => JSON.parse(line) as Record<string, unknown>);
-		expect(lines[0]).toMatchObject({ cwd: newCwd });
-		expect(lines[1]).toMatchObject({
-			command: {
-				data: {
-					session: {
-						teamId: migratedTeamId,
-						workspaceId: `agent-team:${migratedTeamId}`,
-						requestId: `request:${migratedTeamId}:${migratedMemberId}`,
-						leaderMemberId: migratedMemberId,
-						memberHandles: { [migratedMemberId]: memberHandle },
-						cwd: newCwd,
-						coordinationRuntime: { sessionPath: newSessionPath },
-					},
-				},
-			},
-		});
-		// Free-form historical message text is not rewritten merely because it mentions the old path.
-		expect(lines[2]).toMatchObject({ event: { message: { content: oldCwd } } });
-		// An exact retired id in message content is still user text, not a structured identity reference.
-		expect(lines[3]).toMatchObject({ event: { message: { content: teamId } } });
-		expect(JSON.parse(await readFile(join(piSquareHome, "conversation-ownership.v1.json"), "utf8"))).toEqual({
-			records: [{ sessionPath: newSessionPath }],
-		});
-
-		const index = await readAgentTeamStorageIndex(root);
-		expect(index).toMatchObject({
-			layoutVersion: 2,
-			revision: 4,
-			teams: { [migratedTeamId]: teamDirectory },
-			agents: { [migratedAgentId]: agentDirectory },
-		});
-		expect(await readdir(root)).not.toContain(".storage-migration-v2.json");
-		await expect(migrateAgentTeamStorage(root)).resolves.toMatchObject({ migrated: false });
+	it("initializes an empty directory without searching or rewriting sibling sessions", async () => {
+		const { home, root, repository } = await fixture();
+		const sessions = join(home, "desktop-app", "agent-teams", "sessions");
+		await mkdir(sessions, { recursive: true });
+		const path = join(sessions, "history.jsonl");
+		const content = '{"teamId":"builtin:team:dev"}\n';
+		await writeFile(path, content);
+		const reads = vi.spyOn(fs, "readFile");
+		const opens = vi.spyOn(fs, "open");
+		syncBuiltinESMExports();
+		const first = await repository.read();
+		expect(await createAgentTeamFileRepository({ root }).read()).toEqual(first);
+		expect([...reads.mock.calls, ...opens.mock.calls].some(([file]) => file === path)).toBe(false);
+		expect(await readFile(path, "utf8")).toBe(content);
+		expect(await readdir(root)).toEqual(["index.json"]);
 	});
 
-	it("keeps a deleted Team workspace as an explicit orphan", async () => {
-		const piSquareHome = await mkdtemp(join(tmpdir(), "pi-square-agent-team-orphan-"));
-		temporaryDirectories.push(piSquareHome);
-		const root = join(piSquareHome, "agent-teams");
-		const teamId = "builtin:team:pi-square";
-		const legacyRoot = join(root, encodeURIComponent(teamId));
-		await mkdir(join(legacyRoot, "workspace"), { recursive: true });
-		await writeFile(join(root, "index.json"), JSON.stringify({ schemaVersion: 1, revision: 1 }), "utf8");
-		await writeFile(join(legacyRoot, "workspace", "kept.txt"), "keep", "utf8");
+	it.each(["missing", "v1", "unmarked", "journal"])("rejects %s storage without reading definitions", async (kind) => {
+		const { root, repository } = await fixture();
+		const index = { schemaVersion: 1, revision: 1, layoutVersion: 2, teams: {}, agents: {} };
+		const file = join(root, "index.json");
+		if (kind === "v1") await writeFile(file, JSON.stringify({ schemaVersion: 1, revision: 1 }));
+		if (kind === "unmarked") await writeFile(file, JSON.stringify(index));
+		if (kind === "journal") {
+			await writeFile(
+				join(root, ".storage-migration-v2.json"),
+				JSON.stringify({
+					layoutVersion: 2,
+					index,
+					moves: [],
+					pathMappings: [],
+					idMappings: {},
+				}),
+			);
+		}
+		const directory = join(root, "agents", "old");
+		await mkdir(directory, { recursive: true });
+		const metadata = join(directory, "agent.json");
+		const content = JSON.stringify({ id: "builtin:agent:master", name: "Sample" });
+		await writeFile(metadata, content);
+		const before = await readdir(root);
+		const reads = vi.spyOn(fs, "readFile");
+		const opens = vi.spyOn(fs, "open");
+		syncBuiltinESMExports();
+		await expect(repository.read()).rejects.toThrow(/Agent Team storage/);
+		await expect(repository.write(createAgentTeamFixture())).rejects.toThrow(/Agent Team storage/);
+		expect(
+			[...reads.mock.calls, ...opens.mock.calls].filter(([path]) => String(path).startsWith(root) && path !== file),
+		).toEqual([]);
+		expect(await readdir(root)).toEqual(before);
+		expect(await readFile(metadata, "utf8")).toBe(content);
+	});
 
-		await migrateAgentTeamStorage(root);
-		const migratedTeamId = "7d8383c0-c0da-47cc-8952-bb28e6d3af54";
+	it("rejects an old root name before creating anything", async () => {
+		const { home } = await fixture();
+		const repository = createAgentTeamFileRepository({ root: join(home, ".tengen2", "agent-teams") });
+		await expect(repository.read()).rejects.toThrow();
+		expect(await readdir(home)).toEqual(["agent-teams"]);
+	});
 
-		const orphanRoot = join(
-			root,
-			".orphaned",
-			"workspaces",
-			`${createAgentTeamStorageKey("pi-square Team", migratedTeamId)}--percent`,
-		);
-		expect(await readFile(join(orphanRoot, "kept.txt"), "utf8")).toBe("keep");
-		expect(existsSync(legacyRoot)).toBe(false);
+	it("rechecks index ownership on write and never claims a foreign directory", async () => {
+		const { root, repository } = await fixture();
+		await repository.read();
+		const file = join(root, "index.json");
+		const index = JSON.parse(await readFile(file, "utf8"));
+		const old = join(root, "agents", "other");
+		await mkdir(old, { recursive: true });
+		await writeFile(join(old, "keep"), "unchanged");
+		for (const agents of [
+			{ profile: "other" },
+			{ "builtin:agent:master": createAgentTeamStorageKey("master", "builtin:agent:master") },
+		]) {
+			const content = JSON.stringify({ ...index, agents });
+			await writeFile(file, content);
+			await expect(repository.write(createAgentTeamFixture())).rejects.toThrow();
+			expect(await readFile(file, "utf8")).toBe(content);
+			expect(await readdir(join(root, "agents"))).toEqual(["other"]);
+			expect(await readFile(join(old, "keep"), "utf8")).toBe("unchanged");
+		}
+	});
+
+	it("does not overwrite an unindexed directory with the same generated key", async () => {
+		const { root, repository } = await fixture();
+		await repository.read();
+		const document = createAgentTeamFixture();
+		const agent = document.agents[0]!;
+		const target = join(root, "agents", createAgentTeamStorageKey(agent.name, agent.id));
+		await mkdir(target, { recursive: true });
+		await writeFile(join(target, "agent.json"), "unchanged");
+		await expect(repository.write(document)).rejects.toThrow("Unowned Agent Team storage directory");
+		expect(await readFile(join(target, "agent.json"), "utf8")).toBe("unchanged");
+		expect(await repository.read()).toMatchObject({ agents: [], teams: [] });
+	});
+
+	it("does not follow linked indexes or definition directories", async () => {
+		const { root, home, repository } = await fixture();
+		await repository.read();
+		const alias = join(home, "copy.json");
+		await link(join(root, "index.json"), alias);
+		await expect(repository.read()).rejects.toThrow();
+		await rm(alias);
+		const target = join(home, ".tengen");
+		await mkdir(target);
+		await symlink(target, join(root, "agents"), "junction");
+		await expect(repository.write(createAgentTeamFixture())).rejects.toThrow();
+		expect(await readdir(target)).toEqual([]);
 	});
 });

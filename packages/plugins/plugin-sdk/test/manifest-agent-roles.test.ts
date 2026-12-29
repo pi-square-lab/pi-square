@@ -50,6 +50,14 @@ describe("plugin manifest agent roles", () => {
 		expect(members[2]?.agent).toBe("preset-agent/auditor");
 	});
 
+	it.each(["agents", "teams"] as const)("rejects historical identity claims in agent.%s", (section) => {
+		for (const legacyIds of [["previous-id"], []]) {
+			const manifest = withTeam([leader]);
+			Object.assign(manifest.agent[section][0], { legacyIds });
+			expect(() => parsePluginManifest(manifest)).toThrow(`manifest.agent.${section}[0].legacyIds`);
+		}
+	});
+
 	it("rejects a member that writes neither agent nor role", () => {
 		expect(() => parsePluginManifest(withTeam([leader, { responsibility: "Does something." }]))).toThrow(
 			/exactly one of "agent" or "role"/,

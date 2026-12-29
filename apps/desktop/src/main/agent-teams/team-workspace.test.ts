@@ -7,7 +7,6 @@ import {
 	createTeamSessionWorkspace,
 	removeTeamSessionWorkspace,
 	resolveTeamSessionWorkspace,
-	resolveTeamWorkspacePath,
 } from "./team-workspace.js";
 
 const temporaryDirectories: string[] = [];
@@ -24,6 +23,7 @@ async function createStorageIndex(teamId: string, teamName: string): Promise<str
 	await writeFile(
 		resolve(storageRoot, "index.json"),
 		JSON.stringify({
+			product: "pi-square",
 			schemaVersion: 1,
 			revision: 1,
 			layoutVersion: 2,
@@ -34,22 +34,6 @@ async function createStorageIndex(teamId: string, teamName: string): Promise<str
 	);
 	return root;
 }
-
-describe("resolveTeamWorkspacePath", () => {
-	it("resolves the readable directory recorded in the v2 storage index", async () => {
-		const root = await createStorageIndex("team-a", "研发团队");
-		const path = await resolveTeamWorkspacePath("team-a", root);
-		const relativePath = relative(resolve(root, "agent-teams"), path);
-
-		expect(relativePath.startsWith("..")).toBe(false);
-		expect(relativePath).toBe(join("workspaces", createAgentTeamStorageKey("研发团队", "team-a")));
-	});
-
-	it("rejects a Team id that is absent from the storage index", async () => {
-		const root = await createStorageIndex("team-a", "Team A");
-		await expect(resolveTeamWorkspacePath("team-b", root)).rejects.toThrow("storage directory not found");
-	});
-});
 
 describe("resolveTeamSessionWorkspace", () => {
 	const dependencies = {
@@ -87,6 +71,13 @@ describe("resolveTeamSessionWorkspace", () => {
 });
 
 describe("createTeamSessionWorkspace", () => {
+	it("rejects a Team id that is absent from the storage index", async () => {
+		const root = await createStorageIndex("team-a", "Team A");
+		await expect(createTeamSessionWorkspace("team-b", "session", root)).rejects.toThrow(
+			"storage directory not found",
+		);
+	});
+
 	it("creates isolated directories for separate Team sessions", async () => {
 		const root = await createStorageIndex("team-a", "Team A");
 		const first = await createTeamSessionWorkspace("team-a", "session-a", root);

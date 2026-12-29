@@ -1,10 +1,11 @@
 # Changelog
 
-All notable changes to `@tengen-agent/plugin-sdk` are documented in this file.
+All notable changes to `@pi-square-lab/plugin-sdk` are documented in this file.
 
 ## [Unreleased]
 
-- 插件可以通过 `agent.subagents` 贡献普通子代理职责，无需创建团队或注册可执行调度逻辑。SDK 提供类型、严格的职责 Schema 和数组校验入口，避免把重复 ID、未知字段或主控工具传给宿主。新字段需要 Plugin API `^2.18.0`；原有智能体和团队声明不变。
+- **破坏性变更**：为避免接管历史档案或团队，`agent.agents[]` 与 `agent.teams[]` 不再接受 `legacyIds`，即使值为空数组也会拒绝整份清单。请删除该字段，使用当前插件的 `id` 和成员引用重新构建；旧身份及其授权不迁移。
+- 插件可以通过 `agent.subagents` 贡献普通子代理职责，无需创建团队或注册可执行调度逻辑。SDK 提供类型、严格的职责 Schema 和数组校验入口，避免把重复 ID、未知字段或主控工具传给宿主。新字段需要 Plugin API `^2.18.0`。
 
 ## [0.1.1] — @tengen-agent
 

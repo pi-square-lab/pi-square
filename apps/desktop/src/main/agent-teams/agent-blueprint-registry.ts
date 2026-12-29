@@ -13,7 +13,6 @@ class AgentBlueprintRegistry {
 	private pluginAgents: readonly PluginAgentPreset[] = [];
 	private pluginTeams: readonly PluginTeamPreset[] = [];
 	private byId: ReadonlyMap<string, AgentBlueprint> = new Map();
-	private byLegacyId: ReadonlyMap<string, AgentBlueprint> = new Map();
 	private enabledPlugins: readonly string[] = [];
 	private declarations: PluginPresetDeclarations | undefined;
 
@@ -29,9 +28,6 @@ class AgentBlueprintRegistry {
 		this.enabledPlugins = enabledPlugins;
 		this.declarations = declarations;
 		this.byId = new Map(agents.map((preset) => [preset.blueprint.id, preset.blueprint]));
-		this.byLegacyId = new Map(
-			agents.flatMap((preset) => preset.legacyBlueprintIds.map((legacy) => [legacy, preset.blueprint] as const)),
-		);
 	}
 
 	/**
@@ -44,14 +40,8 @@ class AgentBlueprintRegistry {
 		return this.enabledPlugins;
 	}
 
-	/**
-	 * 先按 blueprint id 查，再按提供方声明的历史 id 折算。
-	 *
-	 * 后一档是给存量档案的：人设换了提供方之后，老档案里写的还是老 id。映射由提供方在自己的
-	 * manifest 里声明，宿主因此不必知道谁接管了哪个角色。
-	 */
 	resolve(id: string): AgentBlueprint | undefined {
-		return this.byId.get(id) ?? this.byLegacyId.get(id);
+		return this.byId.get(id);
 	}
 
 	list(): readonly AgentBlueprint[] {

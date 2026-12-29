@@ -1,9 +1,13 @@
-import { mkdir, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type { TeamSessionWorkspaceKind, TeamSessionWorkspaceSelection } from "@pi-square/agent-team";
 import { sameProjectPath } from "../projects/project-path.js";
-import { readAgentTeamStorageIndex, teamSessionWorkspacePath, teamWorkspacePath } from "./agent-team-storage-layout.js";
+import {
+	checkTeamDirectory,
+	readAgentTeamStorageIndex,
+	teamSessionWorkspacePath,
+} from "./agent-team-storage-layout.js";
 import { selectedTeamWorkspace } from "./managed-team-project.js";
 
 export interface TeamSessionWorkspace {
@@ -20,15 +24,6 @@ export interface TeamWorkspaceDependencies {
 	readonly listProjectPaths: () => Promise<readonly string[]>;
 }
 
-/** Legacy Team-owned workspace retained for existing session and storage migration compatibility. */
-export async function resolveTeamWorkspacePath(teamId: string, rootDirectory = getPiSquareHomePath()): Promise<string> {
-	const root = join(rootDirectory, "agent-teams");
-	const index = await readAgentTeamStorageIndex(root);
-	const directory = index.teams[teamId];
-	if (!directory) throw new Error(`Agent Team storage directory not found: ${teamId}`);
-	return teamWorkspacePath(root, directory);
-}
-
 export async function createTeamSessionWorkspace(
 	teamId: string,
 	sessionId: string,
@@ -39,7 +34,7 @@ export async function createTeamSessionWorkspace(
 	const teamDirectory = index.teams[teamId];
 	if (!teamDirectory) throw new Error(`Agent Team storage directory not found: ${teamId}`);
 	const cwd = teamSessionWorkspacePath(root, teamDirectory, sessionId);
-	await mkdir(cwd, { recursive: true });
+	await checkTeamDirectory(cwd, true);
 	return { id: `agent-team:${teamId}:session:${sessionId}`, cwd };
 }
 
@@ -55,6 +50,7 @@ export async function removeTeamSessionWorkspace(
 	if (!teamDirectory) throw new Error(`Agent Team storage directory not found: ${teamId}`);
 	const dedicatedPath = teamSessionWorkspacePath(root, teamDirectory, sessionId);
 	if (!sameProjectPath(cwd, dedicatedPath)) throw new Error("Invalid Agent Team session workspace");
+	await checkTeamDirectory(dedicatedPath);
 	await rm(dedicatedPath, { recursive: true, force: true });
 }
 

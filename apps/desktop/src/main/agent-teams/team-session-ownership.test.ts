@@ -14,6 +14,8 @@ function teamSession(): TeamSessionDocument {
 		teamId: "team",
 		name: "Team session",
 		cwd: "C:/workspace",
+		workspaceKind: "project",
+		workspaceId: "C:/workspace",
 		leaderMemberId: "leader",
 		activeMemberIds: ["leader"],
 		memberHandles: { leader: "leader" },
@@ -42,6 +44,18 @@ function catalog(register: ConversationOwnershipCatalogPort["register"]): Conver
 }
 
 describe("Team ownership", () => {
+	it("拒绝给缺失或已退役的工作区补造所有权", () => {
+		for (const workspace of [
+			{ workspaceId: undefined },
+			{ workspaceKind: undefined },
+			{ workspaceKind: "team-default" as const },
+		]) {
+			expect(() => agentTeamConversationOwnershipRecords({ ...teamSession(), ...workspace })).toThrow(
+				"Unbound Team workspace",
+			);
+		}
+	});
+
 	it("projects generated session titles without falling back to the Team name", () => {
 		const session = teamSession();
 		expect(agentTeamConversationOwnershipRecords(session)[0]).toMatchObject({

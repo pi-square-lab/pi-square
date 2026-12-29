@@ -57,6 +57,7 @@ import { TeamPublicationWorkflow } from "./team-publication-workflow.js";
 import { TeamRuntimeManager } from "./team-runtime-manager.js";
 import { TeamSessionDisplayService } from "./team-session-display-service.js";
 import { TeamSessionEventHub } from "./team-session-event-hub.js";
+import { requireTeamWorkspaceIdentity } from "./team-session-ownership.js";
 import { ensureTeamConversationBinding, TeamSessionStateRepository } from "./team-session-state-repository.js";
 import { TeamSharedContextService } from "./team-shared-context-service.js";
 import { TeamTurnCoordinator } from "./team-turn-coordinator.js";
@@ -920,18 +921,13 @@ export class AgentTeamSessionService {
 		try {
 			if (!coordinationSessionPath) throw new Error("Team ledger path required");
 			const persisted = await this.readConversationSessionState(id, coordinationSessionPath);
+			requireTeamWorkspaceIdentity(persisted);
 			const document = await this.readDocument();
 			const team = document.teams.find((candidate) => candidate.id === persisted.teamId);
 			if (!team) throw new Error(`Agent team not found: ${persisted.teamId}`);
 			const desiredMemberIds = new Set(team.members.map((member) => member.id));
 			const prepared: TeamSessionDocument = {
 				...persisted,
-				workspaceId: persisted.workspaceId ?? `agent-team:${persisted.teamId}`,
-				workspaceKind:
-					persisted.workspaceKind ??
-					(persisted.workspaceId && persisted.workspaceId !== `agent-team:${persisted.teamId}`
-						? "project"
-						: "team-default"),
 				memberRuntime: Object.fromEntries(
 					Object.entries(persisted.memberRuntime).filter(([memberId]) => desiredMemberIds.has(memberId)),
 				),

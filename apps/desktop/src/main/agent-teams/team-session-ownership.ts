@@ -3,6 +3,15 @@ import type {
 	ConversationOwnershipCatalogPort,
 	ConversationOwnershipRecord,
 } from "../conversations/conversation-ownership-catalog.js";
+
+/** 缺少工作区身份时不能根据 Team id 或路径推导归属。 */
+export function requireTeamWorkspaceIdentity({ workspaceId, workspaceKind }: TeamSessionDocument) {
+	if (!workspaceId?.trim() || (workspaceKind !== "project" && workspaceKind !== "session")) {
+		throw new Error("Unbound Team workspace");
+	}
+	return { workspaceId, workspaceKind } as const;
+}
+
 export function agentTeamConversationOwnershipRecords(
 	session: TeamSessionDocument,
 ): readonly ConversationOwnershipRecord[] {
@@ -10,12 +19,7 @@ export function agentTeamConversationOwnershipRecords(
 		title: session.title ?? "",
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
-		workspaceKind:
-			session.workspaceKind ??
-			(session.workspaceId && session.workspaceId !== `agent-team:${session.teamId}`
-				? ("project" as const)
-				: ("team-default" as const)),
-		workspaceId: session.workspaceId ?? `agent-team:${session.teamId}`,
+		...requireTeamWorkspaceIdentity(session),
 		cwd: session.cwd,
 	};
 	return [

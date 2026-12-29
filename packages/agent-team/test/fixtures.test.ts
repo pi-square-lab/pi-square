@@ -28,7 +28,13 @@ describe("Agent Team fixtures", () => {
 	});
 
 	it("assembles every team as one Master leading at least two workers", () => {
-		const masterId = INITIAL_AGENT_PROFILES.find((agent) => agent.blueprintId === "master")?.id;
+		expect(INITIAL_AGENT_PROFILES.map((agent) => agent.blueprintId)).toEqual([
+			"plugin:preset-agent:master",
+			"plugin:preset-agent:developer",
+			"plugin:preset-agent:auditor",
+			"plugin:preset-agent:researcher",
+		]);
+		const masterId = INITIAL_AGENT_PROFILES.find((agent) => agent.blueprintId === "plugin:preset-agent:master")?.id;
 		expect(masterId).toBeDefined();
 		for (const team of INITIAL_AGENT_TEAMS) {
 			const leader = team.members.find((member) => member.id === team.leaderMemberId);

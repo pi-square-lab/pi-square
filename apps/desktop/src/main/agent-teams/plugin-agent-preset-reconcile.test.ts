@@ -34,7 +34,6 @@ const agentPreset: PluginAgentPreset = {
 	profileDescription: "画布设计",
 	profileTextKeys: { nameKey: "agent.designer.name" },
 	mentionHandle: "designer",
-	legacyBlueprintIds: [],
 	roles: ["designer"],
 };
 
@@ -46,7 +45,6 @@ const developerPreset: PluginAgentPreset = {
 	profileDescription: "写代码的",
 	profileTextKeys: {},
 	mentionHandle: "developer",
-	legacyBlueprintIds: [],
 	roles: ["developer"],
 };
 
@@ -65,7 +63,6 @@ const teamPreset: PluginTeamPreset = {
 		},
 	],
 	workflow: "Run this team as a design loop.",
-	legacyTeamIds: [],
 };
 
 /** 同一支团队的下一版：改了名、换了任务书、加了一名由别的插件供货的成员。 */
@@ -96,10 +93,8 @@ function declarationsOf(
 	teams: readonly PluginTeamPreset[],
 ): PluginPresetDeclarations {
 	return {
-		agentBlueprintIds: new Set(agents.flatMap((preset) => [preset.blueprint.id, ...preset.legacyBlueprintIds])),
-		teamIds: new Set(
-			teams.flatMap((preset) => [pluginTeamId(preset.pluginId, preset.teamId), ...preset.legacyTeamIds]),
-		),
+		agentBlueprintIds: new Set(agents.map((preset) => preset.blueprint.id)),
+		teamIds: new Set(teams.map((preset) => pluginTeamId(preset.pluginId, preset.teamId))),
 	};
 }
 
@@ -252,7 +247,9 @@ describe("plugin agent preset reconcile", () => {
 		});
 		if (!installed) throw new Error("expected a reconcile result");
 		const designer = installed.document.agents.find((agent) => agent.blueprintId === BLUEPRINT_ID)!;
-		const developer = installed.document.agents.find((agent) => agent.blueprintId === DEVELOPER_BLUEPRINT)!;
+		const developer = installed.document.agents.find(
+			(agent) => agent.blueprintId === DEVELOPER_BLUEPRINT && agent.source?.pluginId === PROVIDER_ID,
+		)!;
 		// 用户把两位插件智能体拉进了自己的团队。
 		const userTeam: TeamDefinition = {
 			id: "user-team",
@@ -312,25 +309,29 @@ describe("plugin agent preset reconcile", () => {
 		expect(result).toBeUndefined();
 	});
 
-	it("claims an existing profile by its legacy blueprint id instead of laying down a duplicate", () => {
+	it("does not claim profiles or teams by provider-supplied aliases", () => {
 		const document = baseDocument();
-		// 夹具里的 Developer 仍写着历史 id `executor`，正是存量安装的形状。
-		const legacy = document.agents.find((agent) => agent.blueprintId === "executor");
-		expect(legacy).toBeDefined();
+		const original = document.agents[0]!;
+		const team = document.teams[0]!;
+		const agentAlias = { ...agentPreset, legacyBlueprintIds: [original.blueprintId] };
+		const teamAlias = { ...teamPreset, legacyTeamIds: [team.id] };
+		const result = reconcilePluginAgentPresets({ document, agents: [agentAlias], teams: [teamAlias] });
+		expect(result?.document.agents).toContainEqual(original);
+		expect(result?.document.teams).toContainEqual(team);
+		expect(result?.installedAgentIds).toEqual([pluginAgentProfileId(PLUGIN_ID, "designer")]);
+		expect(result?.installedTeamIds).toEqual([pluginTeamId(PLUGIN_ID, "design-team")]);
+	});
 
-		const result = reconcilePluginAgentPresets({
-			document,
-			agents: [{ ...agentPreset, legacyBlueprintIds: ["executor"] }],
-			teams: [],
-		});
-
-		if (!result) throw new Error("expected a reconcile result");
-		expect(result.document.agents).toHaveLength(document.agents.length);
-		const claimed = result.document.agents.find((agent) => agent.id === legacy?.id);
-		// 档案 id 保住了（用户的团队与会话都挂在它上面），内容换成清单这一份。
-		expect(claimed?.blueprintId).toBe(BLUEPRINT_ID);
-		expect(claimed?.source).toEqual({ kind: "plugin", pluginId: PLUGIN_ID, nameKey: "agent.designer.name" });
-		expect(claimed?.name).toBe("设计师");
+	it("does not reuse a retired slot identity when the same agent fills a new slot", () => {
+		const first = reconcilePluginAgentPresets({
+			document: baseDocument(),
+			agents: [agentPreset],
+			teams: [teamPreset],
+		})!;
+		const team = { ...teamPreset, members: [{ ...teamPreset.members[0]!, slotKey: "new-role" }] };
+		const next = reconcilePluginAgentPresets({ document: first.document, agents: [agentPreset], teams: [team] });
+		expect(next).toBeDefined();
+		expect(designTeam(next!.document)?.leaderMemberId).not.toBe(designTeam(first.document)?.leaderMemberId);
 	});
 
 	it("skips a team whose member profiles cannot be resolved", () => {
@@ -403,7 +404,7 @@ describe("plugin agent preset reconcile", () => {
 
 		const result = reconcilePluginAgentPresets({
 			document,
-			agents: [{ ...agentPreset, legacyBlueprintIds: ["executor"] }],
+			agents: [agentPreset],
 			teams: [],
 		});
 

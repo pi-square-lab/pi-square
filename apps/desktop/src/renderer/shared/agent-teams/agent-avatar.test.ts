@@ -39,10 +39,10 @@ describe("Agent avatar options", () => {
 		);
 
 		expect(teamMemberAvatarUrls(team, agentsById, blueprints)).toEqual([
-			"provided:master",
-			"provided:executor",
-			"provided:researcher",
-			"provided:auditor",
+			"provided:plugin:preset-agent:master",
+			"provided:plugin:preset-agent:developer",
+			"provided:plugin:preset-agent:researcher",
+			"provided:plugin:preset-agent:auditor",
 		]);
 	});
 });

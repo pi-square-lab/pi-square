@@ -6,7 +6,7 @@ import type {
 	TeamMember,
 	TeamMemberAssignment,
 } from "@pi-square/agent-team";
-import { normalizeMentionHandle } from "@pi-square/agent-team";
+import { normalizeMentionHandle, parsePluginBlueprintId } from "@pi-square/agent-team";
 import type { PluginAgentPreset, PluginTeamPreset, PluginTeamPresetMember } from "./plugin-agent-presets.js";
 
 /**
@@ -16,9 +16,7 @@ import type { PluginAgentPreset, PluginTeamPreset, PluginTeamPresetMember } from
  * 预设整体不解析，照后者会把用户只是临时关掉的插件资产一次清光。
  */
 export interface PluginPresetDeclarations {
-	/** 智能体的 blueprint id，含提供方声明的历史 id。 */
 	readonly agentBlueprintIds: ReadonlySet<string>;
-	/** 团队 id，含历史 id。 */
 	readonly teamIds: ReadonlySet<string>;
 }
 
@@ -78,10 +76,8 @@ function declarationsOf(
 	teams: readonly PluginTeamPreset[],
 ): PluginPresetDeclarations {
 	return {
-		agentBlueprintIds: new Set(agents.flatMap((preset) => [preset.blueprint.id, ...preset.legacyBlueprintIds])),
-		teamIds: new Set(
-			teams.flatMap((preset) => [pluginTeamId(preset.pluginId, preset.teamId), ...preset.legacyTeamIds]),
-		),
+		agentBlueprintIds: new Set(agents.map((preset) => preset.blueprint.id)),
+		teamIds: new Set(teams.map((preset) => pluginTeamId(preset.pluginId, preset.teamId))),
 	};
 }
 
@@ -170,16 +166,23 @@ function applyPluginPresets(
 	const installedTeamIds: string[] = [];
 	let changed = false;
 
-	// 先定下每份预设认领哪一份档案，再分 @handle：只有这一轮真的会被重铺的档案才让出号，
-	// 其余档案（含同 blueprint 的用户自建档案）手里的号原样占着，不然重铺出来的号会和它们撞。
+	// 只更新由该插件拥有的规范档案；使用同一人设的用户档案仍占用原来的 @handle。
+	const indexes = new Map(agents.map((agent, index) => [agent.id, index]));
 	const claims = new Map<PluginAgentPreset, number>();
-	const claimed = new Set<number>();
 	for (const preset of agentPresets) {
-		const index = findPresetAgent(agents, preset, claimed);
-		if (index < 0) continue;
+		const index = indexes.get(pluginAgentProfileId(preset.pluginId, preset.agentId));
+		if (index === undefined) continue;
+		const agent = agents[index]!;
+		if (
+			agent.scope.kind !== "library" ||
+			agent.source?.pluginId !== preset.pluginId ||
+			agent.blueprintId !== preset.blueprint.id
+		) {
+			throw new Error("Conflicting plugin agent identity");
+		}
 		claims.set(preset, index);
-		claimed.add(index);
 	}
+	const claimed = new Set(claims.values());
 	// @handle 要在整个智能体库里唯一。先占掉不被重铺的那些，插件档案再按清单里的短名让号。
 	const handles = new Set(
 		agents
@@ -204,8 +207,10 @@ function applyPluginPresets(
 
 	const teams = [...document.teams];
 	for (const preset of teamPresets) {
-		const index = findPresetTeam(teams, preset);
+		const id = pluginTeamId(preset.pluginId, preset.teamId);
+		const index = teams.findIndex((team) => team.id === id);
 		const current = index >= 0 ? teams[index]! : undefined;
+		if (current && current.source?.pluginId !== preset.pluginId) throw new Error("Conflicting plugin team identity");
 		const next = presetTeam(preset, current, agents, now);
 		if (!next) {
 			// 成员的档案还没到位（多半是跨插件引用的提供方没装）。这支队这一轮不发；提供方到位后
@@ -225,45 +230,6 @@ function applyPluginPresets(
 
 	if (!changed) return undefined;
 	return { document: { ...document, agents, teams }, installedAgentIds, installedTeamIds };
-}
-
-/**
- * 找到这份预设对应的既有档案，按可信度从高到低：规范 id、同一提供方盖过戳的档案、宿主年代
- * 留下的历史 blueprint 档案。
- *
- * 认领而不是新铺一份，是为了保住档案 id：用户自建的团队、会话里的引用都挂在它上面，换 id
- * 等于把这些引用全部作废。
- *
- * 没盖提供方戳、blueprint 又是现行 id 的档案是**用户基于这个人设自建的**，永远不认领：
- * 认领会把它整份改写成预设，用户起的名字、@handle 和能力一并丢掉，而它原本那份 @handle
- * 还会和真正的预设档案撞号，让整份配置读不出来。
- */
-function findPresetAgent(
-	agents: readonly AgentProfile[],
-	preset: PluginAgentPreset,
-	taken: ReadonlySet<number>,
-): number {
-	const canonicalId = pluginAgentProfileId(preset.pluginId, preset.agentId);
-	const candidates = [
-		(agent: AgentProfile) => agent.id === canonicalId,
-		(agent: AgentProfile) =>
-			agent.source?.kind === "plugin" &&
-			agent.source.pluginId === preset.pluginId &&
-			(agent.blueprintId === preset.blueprint.id || preset.legacyBlueprintIds.includes(agent.blueprintId)),
-		(agent: AgentProfile) => agent.source === undefined && preset.legacyBlueprintIds.includes(agent.blueprintId),
-	];
-	for (const matches of candidates) {
-		const index = agents.findIndex(
-			(agent, position) => !taken.has(position) && agent.scope.kind === "library" && matches(agent),
-		);
-		if (index >= 0) return index;
-	}
-	return -1;
-}
-
-function findPresetTeam(teams: readonly TeamDefinition[], preset: PluginTeamPreset): number {
-	const claimable = new Set<string>([pluginTeamId(preset.pluginId, preset.teamId), ...preset.legacyTeamIds]);
-	return teams.findIndex((team) => claimable.has(team.id));
 }
 
 /**
@@ -308,7 +274,7 @@ function presetTeam(
 	agents: readonly AgentProfile[],
 	now: number,
 ): TeamDefinition | undefined {
-	const members = presetTeamMembers(preset, current, agents);
+	const members = presetTeamMembers(preset, agents);
 	if (!members) return undefined;
 	const id = current?.id ?? pluginTeamId(preset.pluginId, preset.teamId);
 	return {
@@ -326,29 +292,17 @@ function presetTeam(
 	};
 }
 
-/**
- * 按清单重排阵容。解析不到必选成员时返回 undefined，整支队这一轮不发。
- *
- * 成员 id 优先沿用既有那一名同岗成员的 id：运行时状态与会话记录按成员 id 索引，换 id 会让
- * 存量会话里的那名成员失联。存量团队里的成员 id 曾按下标推导，正是靠这一步继续认它。
- */
-function presetTeamMembers(
-	preset: PluginTeamPreset,
-	current: TeamDefinition | undefined,
-	agents: readonly AgentProfile[],
-): TeamMember[] | undefined {
+/** 成员 id 只由提供方与槽位决定，同一档案可处在多个不同槽位。 */
+function presetTeamMembers(preset: PluginTeamPreset, agents: readonly AgentProfile[]): TeamMember[] | undefined {
 	const members: TeamMember[] = [];
 	const handles = new Set<string>();
 	for (const [index, member] of preset.members.entries()) {
 		const profile = findLibraryProfile(agents, member.blueprintId);
 		if (!profile) return undefined;
 		const slotId = pluginTeamMemberId(preset.pluginId, preset.teamId, member.slotKey);
-		const existing = current?.members.find(
-			(candidate) => candidate.id === slotId || candidate.binding.agentProfileId === profile.id,
-		);
 		const assignment = memberAssignment(preset, member, index);
 		members.push({
-			id: existing?.id ?? slotId,
+			id: slotId,
 			handle: allocateHandle(profile.mentionHandle, handles),
 			binding: { kind: "reference", agentProfileId: profile.id },
 			...(assignment ? { assignment } : {}),
@@ -379,8 +333,15 @@ function memberAssignment(
 
 /** 只认提供方铺下的那一份：用户基于同一人设自建的档案不该被拉进插件团队。 */
 function findLibraryProfile(agents: readonly AgentProfile[], blueprintId: string): AgentProfile | undefined {
+	const provider = parsePluginBlueprintId(blueprintId);
+	if (!provider) return undefined;
+	const id = pluginAgentProfileId(provider.pluginId, provider.agentId);
 	return agents.find(
-		(agent) => agent.scope.kind === "library" && agent.blueprintId === blueprintId && agent.source !== undefined,
+		(agent) =>
+			agent.id === id &&
+			agent.scope.kind === "library" &&
+			agent.blueprintId === blueprintId &&
+			agent.source?.pluginId === provider.pluginId,
 	);
 }
 

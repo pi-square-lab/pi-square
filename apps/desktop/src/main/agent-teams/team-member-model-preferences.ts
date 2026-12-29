@@ -1,4 +1,3 @@
-import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type { TeamDefinition } from "@pi-square/agent-team";
@@ -9,6 +8,7 @@ import {
 	type TeamMemberModelPreference,
 	type TeamMemberModelSelection,
 } from "../../shared/agent-team-member-model.js";
+import { openAgentTeamStorage, readAgentTeamStorageIndex, readTeamStorageJson } from "./agent-team-storage-layout.js";
 
 export type {
 	TeamMemberLeaderModelControl,
@@ -116,7 +116,7 @@ export class TeamMemberModelPreferences {
 				};
 			} else delete members[memberId];
 			const next = { version: 1 as const, teams: { ...current.teams, [team.id]: members } };
-			await mkdir(dirname(this.path), { recursive: true });
+			await readAgentTeamStorageIndex(dirname(this.path));
 			await atomicWriteJSONAsync(this.path, next);
 			this.document = next;
 			return this.list(team);
@@ -129,8 +129,9 @@ export class TeamMemberModelPreferences {
 		if (this.document) return this.document;
 		if (!this.loading)
 			this.loading = (async () => {
+				await openAgentTeamStorage(dirname(this.path));
 				try {
-					return DocumentSchema.parse(JSON.parse(await readFile(this.path, "utf8")));
+					return DocumentSchema.parse(await readTeamStorageJson(this.path));
 				} catch (error) {
 					if (isMissingFile(error)) return { version: 1 as const, teams: {} };
 					throw error;

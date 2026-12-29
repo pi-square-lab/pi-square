@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TeamDefinition } from "@pi-square/agent-team";
@@ -29,6 +29,19 @@ const team: TeamDefinition = {
 };
 
 describe("Team member model preferences", () => {
+	it("rejects unowned model preferences, including on write after an index replacement", async () => {
+		const root = await mkdtemp(join(tmpdir(), "pi-square-team-model-"));
+		temporary.push(root);
+		const path = join(root, "member-model-preferences.json");
+		const store = new TeamMemberModelPreferences(path);
+		await store.set(team, "member", { modelKey: "p/current" });
+		const content = await readFile(path, "utf8");
+		await writeFile(join(root, "index.json"), JSON.stringify({ schemaVersion: 1 }));
+		await expect(new TeamMemberModelPreferences(path).list(team)).rejects.toThrow(/Agent Team storage/);
+		await expect(store.set(team, "member", null)).rejects.toThrow(/Agent Team storage/);
+		expect(await readFile(path, "utf8")).toBe(content);
+	});
+
 	it("persists a user override independently of the team definition and restores inheritance", async () => {
 		const root = await mkdtemp(join(tmpdir(), "pi-square-team-model-"));
 		temporary.push(root);

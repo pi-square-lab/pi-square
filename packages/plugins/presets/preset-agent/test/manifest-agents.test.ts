@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { parsePluginManifest } from "@pi-square-lab/plugin-sdk/manifest";
 import { describe, expect, it } from "vitest";
 import plugin from "../src/index";
 
@@ -13,7 +14,6 @@ interface Manifest {
 			description?: string;
 			avatar?: string;
 			systemPromptPath?: string;
-			legacyIds?: string[];
 		}[];
 		readonly teams?: {
 			id: string;
@@ -79,14 +79,16 @@ describe("Preset agent manifest", () => {
 		}
 	});
 
-	it("claims the ids the host used to ship, so existing profiles are upgraded in place", async () => {
+	it("declares only current agent and team identities without historical aliases", async () => {
 		const manifest = await readManifest();
-		const legacyIds = (manifest.agent?.agents ?? []).flatMap((agent) => agent.legacyIds ?? []);
-		expect(legacyIds).toEqual(
-			expect.arrayContaining(["master", "leader", "executor", "builder", "researcher", "auditor", "reviewer"]),
-		);
-		// 一个历史 id 只能由一个智能体接管，否则回填认领哪一份就成了顺序问题。
-		expect(new Set(legacyIds).size).toBe(legacyIds.length);
+		for (const entry of [...(manifest.agent?.agents ?? []), ...(manifest.agent?.teams ?? [])]) {
+			expect(entry).not.toHaveProperty("legacyIds");
+		}
+		const { agent } = parsePluginManifest(manifest);
+		expect(agent?.teams?.map((team) => team.members.map((member) => member.agent))).toEqual([
+			["master", "developer", "researcher", "auditor"],
+			["master", "researcher", "auditor", "business"],
+		]);
 	});
 
 	it("resolves every %key% placeholder in both locales", async () => {
