@@ -27,7 +27,7 @@ function hostApiAccessTransform(): Plugin {
 			const visit = (node: ts.Node): void => {
 				if (
 					ts.isPropertyAccessExpression(node) &&
-					node.name.text === "pi-square" &&
+					node.name.text === "piSquare" &&
 					ts.isIdentifier(node.expression) &&
 					node.expression.text === "window"
 				) {

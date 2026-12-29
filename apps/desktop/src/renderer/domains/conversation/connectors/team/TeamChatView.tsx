@@ -1,4 +1,4 @@
-import { DefaultChatView, ChatComposer } from "../../components/chat-view/DefaultChatView";
+import { DefaultChatView, ChatComposer, ChatError } from "../../components/chat-view/DefaultChatView";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { ActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
@@ -202,6 +202,15 @@ export function TeamChatView({
 				pendingLabel={model.pendingLabel}
 				onOpenMember={onOpenMember}
 			/>
+			{model.projectError && (
+				<ChatError>
+					{model.projectError.message}
+					<details className="mt-1">
+						<summary className="cursor-pointer text-muted-foreground">{model.projectError.detailLabel}</summary>
+						{model.projectError.detail}
+					</details>
+				</ChatError>
+			)}
 			{model.memberViewId ? null : (
 				<ChatComposer>
 					<TeamComposer

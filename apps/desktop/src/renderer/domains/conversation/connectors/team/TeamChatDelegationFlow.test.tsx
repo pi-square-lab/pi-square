@@ -5,6 +5,8 @@ import type {
 	DesktopTeamSessionStreamEvent,
 } from "@preload/api-types/team-conversation-display";
 import type { ChatConversationItem } from "@shared/store/atoms";
+import teamLabels from "@/shared/i18n/locales/zh/agent-teams.json";
+import chatLabels from "@/shared/i18n/locales/zh/chat.json";
 import { createAssistantMessage, type AssistantMessage } from "@pi-square/ai";
 import { createAgentTeamFixture, type TeamSessionDocument } from "@pi-square/agent-team";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -24,6 +26,8 @@ vi.mock("react-i18next", () => ({
 		i18n: { language: "zh", resolvedLanguage: "zh" },
 		t: (key: string, values?: Record<string, unknown>) => {
 			const labels: Record<string, string> = {
+				"chat.teamProjectRequired": teamLabels.chat.teamProjectRequired,
+				"chat:messageList.errorBlock.showDetail": chatLabels.messageList.errorBlock.showDetail,
 				"chat.memberActivity.waiting": "等待开始",
 				"chat.memberActivity.thinking": "正在思考",
 				"chat.memberActivity.processing": "正在处理",
@@ -300,6 +304,48 @@ describe("Team delegation message-to-UI flow", () => {
 				session: { getAgentModes: vi.fn(async () => []) },
 			},
 		});
+	});
+
+	it("未授权本机项目时打开团队只提示配置要求，重新进入后可正常开始会话", async () => {
+		const service = await vi.importActual<{ loadTeamChatSession: typeof loadTeamChatSession }>(
+			"./team-chat-session-service",
+		);
+		vi.mocked(loadTeamChatSession).mockImplementationOnce(service.loadTeamChatSession);
+		Object.assign(window.piSquare.agentTeams, {
+			list: async () => document,
+			listSessions: async () => [],
+			createSessionRecord: async () => {
+				throw new Error(
+					"Error invoking remote method 'pi-square:agent-teams:create-session-record': Error: Team project is not registered",
+				);
+			},
+		});
+		const view = render(<TeamFlow />);
+		const alert = await screen.findByRole("alert");
+		expect(alert.textContent).toContain(teamLabels.chat.teamProjectRequired);
+		fireEvent.click(within(alert).getByText(chatLabels.messageList.errorBlock.showDetail));
+		expect(within(alert).getByText("Team project is not registered")).toBeTruthy();
+		expect(screen.getByTestId("message-list").textContent).toBe("");
+		expect(screen.getByRole("button", { name: "发送" })).toHaveProperty("disabled", true);
+		vi.mocked(window.piSquare.agentTeams.sendMessage).mockImplementationOnce(async (_id, input) => ({
+			...emptySnapshot,
+			conversationRevision: 1,
+			messages: [{
+				kind: "agent",
+				id: "leader-reply",
+				turnId: input.requestId,
+				author: { kind: "agent", id: leader.id },
+				message: assistantMessage(`已收到：${input.text}`, 2),
+				timestamp: 2,
+			}],
+		}));
+		view.unmount();
+		render(<TeamFlow />);
+		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
+		expect(screen.queryByRole("alert")).toBeNull();
+		fireEvent.change(screen.getByRole("textbox", { name: "团队任务" }), { target: { value: "开始新任务" } });
+		fireEvent.click(screen.getByRole("button", { name: "发送" }));
+		expect(await screen.findByText("已收到：开始新任务")).toBeTruthy();
 	});
 
 	it("shows a failed send in the conversation error block without an input-area alert", async () => {

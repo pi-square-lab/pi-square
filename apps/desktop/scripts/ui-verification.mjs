@@ -322,7 +322,6 @@ async function startDetached(layout, runtimeCanaryEnabled) {
 		);
 	}
 	if (layout.statePath && existsSync(layout.statePath)) rmSync(layout.statePath, { force: true });
-	if (existsSync(layout.endpointFile)) rmSync(layout.endpointFile, { force: true });
 	const seed = prepareProfile(layout);
 	mkdirSync(dirname(layout.logPath), { recursive: true });
 	const logFd = openSync(layout.logPath, "a");

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { z } from "zod";
 import {
 	RUNTIME_CANARY_BATCH_PROMPT,
@@ -85,7 +86,8 @@ export interface RuntimeCanaryProvider {
 }
 
 export async function startRuntimeCanaryProvider(rootDir: string): Promise<RuntimeCanaryProvider> {
-	const piSquareHome = join(rootDir, "home");
+	// 先由宿主登记空根；提前写入模型或知识样本会使 Desktop 按无主目录拒绝启动。
+	const piSquareHome = getPiSquareHomePath({ env: { PI_SQUARE_HOME: join(rootDir, "home") } });
 	const agentDir = join(piSquareHome, "agent");
 	const workspace = join(rootDir, "workspace");
 	const batchSourceDirectories: [string, string] = [
@@ -97,12 +99,11 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 	const knowledgeSourceContent = "Runtime Canary Knowledge Source";
 	const knowledgeSourceHash = createHash("sha256").update(knowledgeSourceContent).digest("hex");
 	const installedCliPath = join(agentDir, "bin", process.platform === "win32" ? "pi-square.exe" : "pi-square");
-	await Promise.all([
-		mkdir(agentDir, { recursive: true }),
-		mkdir(workspace, { recursive: true }),
-		mkdir(dirname(join(knowledgeRoot, "raws", RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH)), { recursive: true }),
-		...batchSourceDirectories.map((directory) => mkdir(directory, { recursive: true })),
-	]);
+	// 每轮使用全新目录，不能沿用或覆盖上次的模型、工作区和处理记录。
+	for (const directory of [agentDir, workspace, knowledgeRoot, ...batchSourceDirectories]) {
+		await mkdir(directory, { mode: 0o700 });
+	}
+	await mkdir(dirname(join(knowledgeRoot, "raws", RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH)), { recursive: true });
 	await Promise.all([
 		...batchSourceDirectories.map((directory, index) =>
 			writeFile(join(directory, "input.txt"), `Runtime Canary Batch Source ${index + 1}`),
@@ -264,6 +265,7 @@ async function writeRuntimeCapabilities(fixture: RuntimeCanaryFixture): Promise<
 				"}",
 				"",
 			].join("\n"),
+			{ flag: "wx" },
 		),
 	]);
 	await writeFile(
@@ -341,6 +343,7 @@ async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise
 				null,
 				2,
 			),
+			{ flag: "wx" },
 		),
 	]);
 }

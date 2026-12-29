@@ -184,6 +184,7 @@
     "automaticRetriesHelp": "每项新任务最多自动恢复 0–10 次，默认 2 次；设为 0 可关闭。达到上限后保留进度，等待你处理。"
   },
   "chat": {
+    "teamProjectRequired": "请先添加本机项目，选择沙盒模式，并将非推理的 OpenAI Responses 模型设为默认模型。重启后选择该项目，点击「同时启用团队文本会话」并确认授权。",
     "hint": "未指定成员时由负责人处理。",
     "configure": "配置成员能力",
     "newSession": "新对话",

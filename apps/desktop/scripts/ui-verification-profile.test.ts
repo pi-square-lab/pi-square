@@ -30,6 +30,10 @@ describe("UI verification profiles", () => {
     expect(firstFresh.piSquareHome).not.toBe(nextFresh.piSquareHome);
     expect(firstDebug.piSquareHome).toBe(nextDebug.piSquareHome);
     expect(firstFresh.userDataDir).not.toBe(firstDebug.userDataDir);
+    for (const profile of [firstFresh, nextFresh, firstDebug]) {
+      const environment = createProfileEnvironment(profile, {});
+      expect(environment.PI_SQUARE_ACTION_RPC_ENDPOINT_FILE).toBe(join(profile.piSquareHome, "action-server.json"));
+    }
   });
 
   test("Runtime Canary publishes RPC under the fixture home without redirecting the regular profile", () => {
@@ -43,7 +47,7 @@ describe("UI verification profiles", () => {
     const environment = resolveVerificationEnv(layout, { runtimeCanary });
     expect(environment.PI_SQUARE_HOME).toBe(piSquareHome);
     expect(environment.PI_SQUARE_ACTION_RPC_ENDPOINT_FILE).toBe(join(piSquareHome, "action-server.json"));
-    expect(environment.PI_SQUARE_DESKTOP_USER_DATA_DIR).toBe(layout.userDataDir);
+    expect(environment.PI_SQUARE_DESKTOP_USER_DATA_DIR).toBe(join(piSquareHome, "electron-user-data"));
     expect(resolveVerificationEnv(layout, null).PI_SQUARE_ACTION_RPC_ENDPOINT_FILE).toBe(layout.endpointFile);
   });
 

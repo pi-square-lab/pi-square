@@ -64,6 +64,7 @@ import {
 	type TeamDisplayError,
 	type TeamPendingRequest,
 	type TeamStreamState,
+	teamErrorText,
 	updateScopedTeamDraft,
 } from "./teamChatModel";
 
@@ -586,6 +587,9 @@ export function useTeamChatModel(
 		visiblePending && !pendingHasVisibleStream
 			? t(modelRequestedIds.has(visiblePending.requestId) ? "chat.waitingModel" : "chat.teamLoading")
 			: undefined;
+	// 项目尚未授权时没有助手轮次，不能把启动条件伪装成一条失败的回复。
+	const startupError = !session && error && !error.turnId ? teamErrorText(error) : undefined;
+	const projectError = startupError === "Team project is not registered" ? startupError : undefined;
 	const previousFeedItemsRef = useRef<ChatConversationItem[]>([]);
 	const feedItems = useMemo(() => {
 		const next = reuseUnchangedTimelineItems(
@@ -602,7 +606,7 @@ export function useTeamChatModel(
 					},
 					memberId: memberViewId,
 				}),
-				error,
+				projectError ? undefined : error,
 				session?.leaderMemberId ?? team?.leaderMemberId ?? "leader",
 			),
 		);
@@ -610,6 +614,7 @@ export function useTeamChatModel(
 		return next;
 	}, [
 		error,
+		projectError,
 		memberViewId,
 		members,
 		session?.leaderMemberId,
@@ -1001,6 +1006,13 @@ export function useTeamChatModel(
 			feedKey,
 			title: team ? teamDisplayName(team, t) : t("teams.title"),
 			status: routeHandoff && !session ? "sending" : status,
+			...(projectError && {
+				projectError: {
+					message: t("chat.teamProjectRequired"),
+					detail: projectError,
+					detailLabel: t("chat:messageList.errorBlock.showDetail"),
+				},
+			}),
 			draft,
 			draftMemberMentions: memberMentions,
 			history,
@@ -1042,6 +1054,7 @@ export function useTeamChatModel(
 			team,
 			t,
 			status,
+			projectError,
 			draft,
 			memberMentions,
 			history,

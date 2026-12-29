@@ -184,6 +184,7 @@
     "automaticRetriesHelp": "Allow 0–10 automatic recoveries per new task (default: 2). Set to 0 to disable. Progress is preserved when the limit is reached and your attention is needed."
   },
   "chat": {
+    "teamProjectRequired": "Add a local project, select sandbox mode, and set a non-reasoning OpenAI Responses model as the default. Restart, select the project, choose “Also enable team text sessions”, and confirm access.",
     "hint": "The team lead handles requests when no member is selected.",
     "configure": "Configure member abilities",
     "newSession": "New chat",

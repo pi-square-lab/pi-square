@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getPiSquareHomePath, readStorageHomeId } from "@pi-square/action-rpc";
 import { completeSimple } from "@pi-square/ai";
 import { AuthStorage, createCodingAgentModelRuntime } from "@pi-square/coding-agent/host-services";
 import { nodeSyncTextFileSource } from "@pi-square/runtime-node/host";
@@ -32,8 +33,31 @@ describe("Runtime Canary Provider", () => {
 		if (rootDir) await rm(rootDir, { recursive: true, force: true });
 	});
 
+	it("只允许全新夹具登记产品根，拒绝覆盖无主目录或另一轮夹具", async () => {
+		rootDir = await mkdtemp(join(await realpath(tmpdir()), "pi-square-runtime-canary-provider-"));
+		const home = join(rootDir, "home");
+		await mkdir(home);
+		const marker = join(home, "desktop-config.json");
+		await writeFile(marker, "unchanged");
+		const start = async () => {
+			const current = await startRuntimeCanaryProvider(rootDir!);
+			await current.close();
+		};
+		await expect(start()).rejects.toThrow();
+		expect(await readFile(marker, "utf8")).toBe("unchanged");
+		expect(existsSync(join(home, "agent"))).toBe(false);
+		await rm(marker);
+		provider = await startRuntimeCanaryProvider(rootDir);
+		const id = readStorageHomeId(home);
+		expect(getPiSquareHomePath({ env: { PI_SQUARE_HOME: home } })).toBe(provider.fixture.piSquareHome);
+		const original = await readFile(marker, "utf8");
+		await expect(start()).rejects.toThrow();
+		expect(await readFile(marker, "utf8")).toBe(original);
+		expect(readStorageHomeId(home)).toBe(id);
+	});
+
 	it("completes the first turn through the runtime-resolved local Responses endpoint", async () => {
-		rootDir = await mkdtemp(join(tmpdir(), "pi-square-runtime-canary-provider-"));
+		rootDir = await mkdtemp(join(await realpath(tmpdir()), "pi-square-runtime-canary-provider-"));
 		provider = await startRuntimeCanaryProvider(rootDir);
 		const models = createCodingAgentModelRuntime(AuthStorage.inMemory(), {
 			builtInModels: [],
@@ -53,7 +77,7 @@ describe("Runtime Canary Provider", () => {
 	});
 
 	it("loads a deferred MCP tool before calling it and only completes on the paired echo result", async () => {
-		rootDir = await mkdtemp(join(tmpdir(), "pi-square-runtime-canary-provider-"));
+		rootDir = await mkdtemp(join(await realpath(tmpdir()), "pi-square-runtime-canary-provider-"));
 		provider = await startRuntimeCanaryProvider(rootDir);
 		const url = provider.fixture.providerBaseUrl;
 		const prompt = { role: "user", content: [{ type: "input_text", text: RUNTIME_CANARY_MCP_PROMPT }] };
@@ -96,9 +120,10 @@ describe("Runtime Canary Provider", () => {
 	});
 
 	it("seeds isolated Desktop state and serves text and question responses", async () => {
-		rootDir = await mkdtemp(join(tmpdir(), "pi-square-runtime-canary-provider-"));
+		rootDir = await mkdtemp(join(await realpath(tmpdir()), "pi-square-runtime-canary-provider-"));
 		provider = await startRuntimeCanaryProvider(rootDir);
 
+		expect(readStorageHomeId(provider.fixture.piSquareHome)).toMatch(/^[a-f0-9-]{36}$/);
 		expect(existsSync(join(provider.fixture.agentDir, "models.json"))).toBe(true);
 		expect(existsSync(join(provider.fixture.agentDir, "auth.json"))).toBe(true);
 		expect(existsSync(join(provider.fixture.agentDir, "mcp.json"))).toBe(true);

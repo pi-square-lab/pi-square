@@ -42,6 +42,7 @@ export interface TeamChatViewModel {
 	readonly feedKey: string;
 	readonly title: string;
 	readonly status: TeamChatStatus;
+	readonly projectError?: { readonly message: string; readonly detail: string; readonly detailLabel: string };
 	readonly draft: string;
 	readonly draftMemberMentions?: readonly {
 		readonly participantId: string;
@@ -815,13 +816,17 @@ function shallowEqualItems(left: ChatConversationItem, right: ChatConversationIt
 	return leftKeys.every((key) => Object.hasOwn(rightRecord, key) && leftRecord[key] === rightRecord[key]);
 }
 
+export function teamErrorText(error: TeamDisplayError): string {
+	return error.message.replace(/^Error invoking remote method '[^']+': Error: /u, "");
+}
+
 export function placeTeamErrorInTimeline(
 	items: readonly ChatConversationItem[],
 	error: TeamDisplayError | undefined,
 	leaderMemberId: string,
 ): ChatConversationItem[] {
 	if (!error) return [...items];
-	const text = error.message.replace(/^Error invoking remote method '[^']+': Error: /u, "");
+	const text = teamErrorText(error);
 	const block = {
 		type: "error" as const,
 		id: `team:error:${error.turnId ?? "operation"}`,

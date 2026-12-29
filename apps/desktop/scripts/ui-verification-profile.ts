@@ -127,7 +127,7 @@ export function resolveProfileLayout(
     configDir,
     piSquareHome,
     userDataDir: join(piSquareHome, "electron-user-data"),
-    endpointFile: join(profileRuntimeDir, "action-server.json"),
+    endpointFile: join(piSquareHome, "action-server.json"),
     runtimeDir: profileRuntimeDir,
     statePath: join(profileRuntimeDir, "host.json"),
     artifactDir: join(runtimeRoot, "artifacts", options.profile),
@@ -170,7 +170,7 @@ export function resolveVerificationEnv(
     PI_SQUARE_CODING_AGENT_DIR: state.runtimeCanary.agentDir,
     PI_SQUARE_DESKTOP_RUNTIME_CANARY: "1",
     PI_SQUARE_HOME: state.runtimeCanary.piSquareHome,
-    // 显式端点优先于 PI_SQUARE_HOME，两代 Desktop 必须与 Runner 和退出检查使用同一文件。
+    PI_SQUARE_DESKTOP_USER_DATA_DIR: join(state.runtimeCanary.piSquareHome, "electron-user-data"),
     PI_SQUARE_ACTION_RPC_ENDPOINT_FILE: join(state.runtimeCanary.piSquareHome, "action-server.json"),
   };
 }
