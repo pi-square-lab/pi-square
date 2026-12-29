@@ -1,45 +1,14 @@
-<p align="center">
-  <img src="docs/assets/banner.webp" alt="Tengen">
-</p>
+# pi-square
 
-<h1 align="center">Tengen</h1>
+基于 Tengen 本地提交 `03ef72c0` 分离的独立 Agent 项目，采用 Pi Durable、独立 Worker 和 Host Core。
 
-<p align="center">
-  面向真实工作的开源桌面 AI Agent——本地优先、可扩展，由你掌控。
-</p>
+[新架构总计划](docs/agent/durable-runtime/README.md) · [后续方向与验收顺序](docs/agent/durable-runtime/12-pi-square.md) · [许可](LICENSE)
 
-<p align="center">
-  <a href="https://tengen.dev"><img src="https://img.shields.io/badge/官网-tengen.dev-0b7285" alt="官网"></a>
-  <a href="https://docs.tengen.dev"><img src="https://img.shields.io/badge/文档-docs.tengen.dev-f06449" alt="文档"></a>
-  <a href="https://t.me/tengen-agent"><img src="https://img.shields.io/badge/Telegram-@tengen-agent-26A5E4?logo=telegram&logoColor=white" alt="Tengen Telegram 频道"></a>
-  <a href="https://discord.gg/qGqkk22Vg9"><img src="https://img.shields.io/badge/Discord-加入社区-5865F2?logo=discord&logoColor=white" alt="加入 Tengen Discord"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/许可-Apache--2.0-blue" alt="Apache-2.0 许可"></a>
-  <img src="https://img.shields.io/badge/平台-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="macOS、Windows 与 Linux">
-  <a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/tengen-agent/tengen?utm_source=oss&utm_medium=github&utm_campaign=tengen-agent%2Ftengen&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews" alt="CodeRabbit Pull Request Reviews"></a>
-</p>
+**当前是源码基线，不是可安装的独立发行版。** 应用身份、数据隔离、独立签名和各端改名尚未全部落实。不要直接用现有启动或发布脚本访问真实配置。验证仅使用隔离合成目录和本地模型替身。
 
-<p align="center">
-  <a href="README.md">English</a> ·
-  <b>简体中文</b> ·
-  <a href="https://tengen.dev/download">下载</a> ·
-  <a href="https://docs.tengen.dev/getting-started/">快速开始</a> ·
-  <a href="https://github.com/tengen-agent/tengen/discussions">社区讨论</a> ·
-  <a href="https://t.me/tengen-agent">Telegram</a> ·
-  <a href="https://discord.gg/qGqkk22Vg9">Discord</a> ·
-  <a href="CONTRIBUTING.zh-CN.md">参与贡献</a>
-</p>
+## 上游资料（Tengen）
 
----
-
-Tengen 把模型、项目文件、本机工具和可复用能力放进同一个桌面工作区。它适用于编码、文档、数据、研究、创意生产和可重复工作流，同时让工作继续发生在你选择的环境中。
-
-它不只是聊天界面：Tengen 能理解工作区、在可见的权限边界内调用工具、交付真实文件，并保留可供检查的执行过程。
-
-<p align="center">
-  <img src="docs/assets/screenshot.png" alt="Tengen 桌面工作区">
-</p>
-
-## 为什么选择 Tengen
+以下内容记录分离时的上游能力和操作方式。下载、仓库、命令和服务地址均属于原项目，不是 pi-square 的安装或发布入口。
 
 | | 对你意味着什么 |
 |---|---|

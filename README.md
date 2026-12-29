@@ -1,45 +1,12 @@
-<p align="center">
-  <img src="docs/assets/banner.webp" alt="Tengen">
-</p>
+# pi-square
 
-<h1 align="center">Tengen</h1>
+独立 Agent 项目，源自 Tengen 本地提交 `03ef72c0`。本仓库用于推进 Pi Durable 新架构，不接管原项目的用户数据、签名或发行渠道。
 
-<p align="center">
-  An open-source desktop AI agent for real work — local-first, extensible, and under your control.
-</p>
+[中文说明](README.zh-CN.md) · [架构总计划](docs/agent/durable-runtime/README.md) · [后续方向与验收顺序](docs/agent/durable-runtime/12-pi-square.md) · [许可](LICENSE)
 
-<p align="center">
-  <a href="https://tengen.dev"><img src="https://img.shields.io/badge/website-tengen.dev-0b7285" alt="Website"></a>
-  <a href="https://docs.tengen.dev"><img src="https://img.shields.io/badge/docs-docs.tengen.dev-f06449" alt="Documentation"></a>
-  <a href="https://t.me/tengen-agent"><img src="https://img.shields.io/badge/Telegram-@tengen-agent-26A5E4?logo=telegram&logoColor=white" alt="Tengen Telegram channel"></a>
-  <a href="https://discord.gg/qGqkk22Vg9"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the Tengen Discord"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0 license"></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="macOS, Windows, and Linux">
-  <a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/tengen-agent/tengen?utm_source=oss&utm_medium=github&utm_campaign=tengen-agent%2Ftengen&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews" alt="CodeRabbit Pull Request Reviews"></a>
-</p>
+**当前是源码基线，不是独立发行版。** 原产品入口仍待隔离和改名，不能用于真实配置或正式发布。以下英文资料记录上游 Tengen 在分离时的功能、命令和链接，不是 pi-square 的安装指南。
 
-<p align="center">
-  <b>English</b> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="https://tengen.dev/download">Download</a> ·
-  <a href="https://docs.tengen.dev/getting-started/">Get started</a> ·
-  <a href="https://github.com/tengen-agent/tengen/discussions">Discussions</a> ·
-  <a href="https://t.me/tengen-agent">Telegram</a> ·
-  <a href="https://discord.gg/qGqkk22Vg9">Discord</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
-</p>
-
----
-
-Tengen brings models, project files, local tools, and reusable capabilities into one desktop workspace. Use it for coding, documents, data, research, creative work, and repeatable workflows without giving up control of the environment where the work happens.
-
-It is more than a chat interface: Tengen can inspect a workspace, use tools with visible permission boundaries, produce real files, and keep the execution trail available for review.
-
-<p align="center">
-  <img src="docs/assets/screenshot.png" alt="Tengen desktop workspace">
-</p>
-
-## Why Tengen
+## 上游资料（Tengen）
 
 | | What it means |
 |---|---|
