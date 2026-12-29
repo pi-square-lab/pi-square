@@ -107,11 +107,7 @@ jobs:
         working-directory: apps/desktop
         env:
           PI_SQUARE_BUILD_ENV: test
-          PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY: pi-square-lab/pi-square-marketplace
           PI_SQUARE_SPEECH_INPUT_ENABLED: "false"
-          PI_SQUARE_UPDATE_GITHUB_OWNER: pi-square-agent
-          PI_SQUARE_UPDATE_GITHUB_REPO: pi-square
-          PI_SQUARE_UPDATE_PROVIDER: github
         run: pnpm run ${{ matrix.build-command }}
 
       - name: Run packaged Electron smoke and updater E2E

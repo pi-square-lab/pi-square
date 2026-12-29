@@ -5,6 +5,7 @@ import { publishWorkspaceViews } from "./plugin-workspace-view-publication";
 function loadedPlugin(): LoadedPlugin {
 	return {
 		id: "xiaohongshu",
+		activationKey: "xiaohongshu-1.0.9",
 		name: "小红书",
 		version: "1.0.9",
 		defaultLocale: "zh",

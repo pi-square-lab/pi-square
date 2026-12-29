@@ -13,6 +13,9 @@ const originalCloudEnabled = process.env.PI_SQUARE_CLOUD_ENABLED;
 
 beforeEach(() => {
 	vi.stubEnv("PI_SQUARE_BUILD_ENV", "development");
+	vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", undefined);
+	vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REF", undefined);
+	vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", undefined);
 });
 
 function restoreEnvironment(name: string, value: string | undefined): void {
@@ -103,13 +106,22 @@ describe("MarketplaceSourceStore", () => {
 		]);
 	});
 
-	it.each(["true", "false"])("does not invent an official marketplace when unconfigured, cloud=%s", async (cloud) => {
+	it.each(["true", "false"])("registers pi-square Official by default, cloud=%s", async (cloud) => {
 		vi.stubEnv("PI_SQUARE_CLOUD_ENABLED", cloud);
-		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REF", undefined);
-		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", undefined);
-		for (const repository of [undefined, "", "   "]) {
+		for (const repository of [undefined, "", "   ", "PI-SQUARE-LAB/pi-square-marketplace.git"]) {
 			vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", repository);
-			expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toEqual([]);
+			expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toMatchObject([
+				{
+					id: "pi-square-official",
+					name: "pi-square Official",
+					repository: "https://github.com/pi-square-lab/pi-square-marketplace",
+					ref: "gh-pages",
+					archiveUrl: "https://github.com/pi-square-lab/pi-square-marketplace/archive/refs/heads/gh-pages.zip",
+					enabled: true,
+					builtin: true,
+					autoUpdate: true,
+				},
+			]);
 		}
 	});
 
@@ -125,17 +137,68 @@ describe("MarketplaceSourceStore", () => {
 		]);
 	});
 
-	it("does not re-enable an unconfigured distribution source or remove manual sources", async () => {
-		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", undefined);
+	it.each(["official", "pi-square-official"])(
+		"retires stale distribution %s without touching manual sources",
+		async (id) => {
+			const filePath = await temporaryFile();
+			const previous = new MarketplaceSourceStore({ filePath, defaultSources: [{ ...builtinSource(), id }] });
+			previous.update(id, { autoUpdate: false });
+			const manual = previous.add({ repository: "example/community", ref: "stable" });
+			const custom = previous.update(manual.id, { autoUpdate: false, enabled: false });
+			const upgraded = new MarketplaceSourceStore({ filePath });
+			expect(upgraded.list()).toMatchObject([
+				{ id: "pi-square-official", ref: "gh-pages", autoUpdate: true },
+				custom,
+			]);
+			upgraded.update("pi-square-official", { autoUpdate: false });
+			expect(new MarketplaceSourceStore({ filePath }).list()).toMatchObject([
+				{ id: "pi-square-official", ref: "gh-pages", autoUpdate: false },
+				custom,
+			]);
+			expect(await readFile(filePath, "utf8")).not.toContain(builtinSource().repository);
+		},
+	);
+
+	it("does not label an archive mirror official or reuse its preferences after switching back", async () => {
 		const filePath = await temporaryFile();
-		const previous = new MarketplaceSourceStore({ filePath, defaultSources: [builtinSource()] });
-		previous.update("official", { autoUpdate: false });
-		const custom = previous.add({ repository: "example/community", ref: "stable" });
-		const before = await readFile(filePath, "utf8");
-		expect(new MarketplaceSourceStore({ filePath }).list()).toEqual([custom]);
-		expect(await readFile(filePath, "utf8")).toBe(before);
-		new MarketplaceSourceStore({ filePath }).update(custom.id, { autoUpdate: false });
-		expect(previous.list()).toContainEqual(expect.objectContaining({ id: "official", autoUpdate: false }));
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", "https://example.org/custom.zip");
+		const mirror = new MarketplaceSourceStore({ filePath });
+		expect(mirror.update("pi-square-official", { autoUpdate: false })).toMatchObject({
+			name: "pi-square-marketplace",
+			archiveUrl: "https://example.org/custom.zip",
+		});
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", "");
+		expect(new MarketplaceSourceStore({ filePath }).list()).toMatchObject([
+			{
+				name: "pi-square Official",
+				autoUpdate: true,
+				archiveUrl: "https://github.com/pi-square-lab/pi-square-marketplace/archive/refs/heads/gh-pages.zip",
+			},
+		]);
+	});
+
+	it("does not allow a custom source to claim the built-in id", async () => {
+		const filePath = await temporaryFile();
+		const spoofed = { ...builtinSource(), builtin: false, id: "pi-square-official" };
+		await writeFile(filePath, JSON.stringify({ version: 1, sources: [spoofed] }));
+		expect(new MarketplaceSourceStore({ filePath }).list()).toMatchObject([
+			{
+				id: "pi-square-official",
+				builtin: true,
+				repository: "https://github.com/pi-square-lab/pi-square-marketplace",
+			},
+		]);
+	});
+
+	it("does not promote a manually added branch of the official repository", async () => {
+		const filePath = await temporaryFile();
+		const legacy = new MarketplaceSourceStore({ filePath, defaultSources: [] });
+		const alias = legacy.add({ repository: "pi-square-lab/pi-square-marketplace", ref: "preview" });
+		const custom = legacy.update(alias.id, { enabled: false, autoUpdate: false });
+		const store = new MarketplaceSourceStore({ filePath });
+		expect(store.list()).toMatchObject([{ id: "pi-square-official", builtin: true, ref: "gh-pages" }, custom]);
+		store.remove(alias.id);
+		expect(store.list()).toMatchObject([{ id: "pi-square-official", builtin: true, ref: "gh-pages" }]);
 	});
 
 	it("creates the built-in source entirely from environment configuration", async () => {

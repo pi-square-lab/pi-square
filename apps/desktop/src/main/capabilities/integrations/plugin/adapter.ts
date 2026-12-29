@@ -79,9 +79,13 @@ export class PluginCapabilityAdapter implements PluginCapabilitySessionAccess {
 		private readonly options: PluginCapabilityAdapterOptions,
 	) {}
 
-	openSession(pluginId: string, ownerId = "direct"): string {
+	openSession(pluginId: string, ownerId = "direct", entryUrl?: string): string {
 		if (!PLUGIN_ID_PATTERN.test(pluginId)) throw new Error(`Invalid plugin id: ${pluginId}`);
 		if (!ownerId.trim()) throw new Error("Plugin capability session owner id is required");
+		// 模块异步加载期间可能已卸载或替换；不能把新一代的授权发给迟到的旧入口。
+		if (this.options.resolveEntryUrl && (!entryUrl || this.options.resolveEntryUrl(pluginId) !== entryUrl)) {
+			throw new CapabilityError(CAPABILITY_ERROR_CODES.ACCESS_DENIED, "Plugin activation is no longer current");
+		}
 		// 同一 renderer 文档内的新旧 activation 需要重叠到事务式发布完成；新文档则没有
 		// 机会替旧文档执行 cleanup，打开首个 session 时直接回收其遗留授权。
 		for (const existingSessionId of this.sessionIdsByPlugin.get(pluginId) ?? []) {
@@ -99,7 +103,7 @@ export class PluginCapabilityAdapter implements PluginCapabilitySessionAccess {
 			},
 			grants,
 		});
-		this.sessions.set(sessionId, { access, ownerId, pluginId, browserSessionIds: new Set() });
+		this.sessions.set(sessionId, { access, official, permissions, ownerId, pluginId, browserSessionIds: new Set() });
 		const pluginSessionIds = this.sessionIdsByPlugin.get(pluginId) ?? new Set<string>();
 		pluginSessionIds.add(sessionId);
 		this.sessionIdsByPlugin.set(pluginId, pluginSessionIds);
@@ -138,6 +142,10 @@ export class PluginCapabilityAdapter implements PluginCapabilitySessionAccess {
 			this.options.onBrowserSessionsReleased?.(session.pluginId, browserSessionIds);
 		}
 		this.options.onSessionLifecycle?.(closedSession);
+	}
+
+	retirePlugin(pluginId: string): void {
+		for (const id of [...(this.sessionIdsByPlugin.get(pluginId) ?? [])]) this.closeSession(id, "plugin-retired");
 	}
 
 	dispose(): void {
@@ -194,12 +202,14 @@ export class PluginCapabilityAdapter implements PluginCapabilitySessionAccess {
 				`Plugin capability session is not active (${detail})`,
 			);
 		}
-		if (requirement.official && !this.options.isOfficialPlugin(session.pluginId)) {
+		// IPC 中也有只取 pluginId、不经过底层 Capability Grant 的调用；同样受开会话时的权限上限约束。
+		if (requirement.official && (!session.official || !this.options.isOfficialPlugin(session.pluginId))) {
 			throw new CapabilityError(CAPABILITY_ERROR_CODES.ACCESS_DENIED, "Plugin official capability access denied");
 		}
 		if (
 			requirement.permission !== undefined &&
-			!this.options.resolvePermissions(session.pluginId).includes(requirement.permission)
+			(!session.permissions.has(requirement.permission) ||
+				!this.options.resolvePermissions(session.pluginId).includes(requirement.permission))
 		) {
 			throw new CapabilityError(
 				CAPABILITY_ERROR_CODES.ACCESS_DENIED,

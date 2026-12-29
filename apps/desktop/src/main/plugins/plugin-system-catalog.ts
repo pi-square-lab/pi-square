@@ -14,7 +14,9 @@ import {
 	readBundledResource,
 	verifyBundle,
 } from "./bundled-plugin-index.js";
+import type { MarketplacePluginStore } from "./marketplace-plugin-store.js";
 import { readPluginLocales, resolvePluginIcon } from "./plugin-package.js";
+import { markManagedPlugin } from "./plugin-permission-policy.js";
 import type { SystemPluginPreferenceStore, SystemPluginPreferences } from "./plugin-registry-store.js";
 
 interface SystemPluginCatalogLogger {
@@ -26,6 +28,7 @@ export interface SystemPluginCatalogDependencies {
 	indexPath(): string;
 	preferences: Pick<SystemPluginPreferenceStore, "read" | "write">;
 	requiredPluginIds: ReadonlySet<string>;
+	marketplace?: Pick<MarketplacePluginStore, "load" | "verifyLocation">;
 	hostApiVersion: string;
 	isPackaged: boolean;
 	registerModeGate(pluginId: string): void;
@@ -40,7 +43,7 @@ export class SystemPluginCatalog {
 	constructor(private readonly dependencies: SystemPluginCatalogDependencies) {}
 
 	list(force = false): InstalledPlugin[] {
-		if (this.cache && !force) return structuredClone(this.cache);
+		if (this.cache && !force) return this.snapshot(this.cache);
 		const result: InstalledPlugin[] = [];
 		const previous = this.cache ?? [];
 		const previousFiles = new Map(this.bundles);
@@ -69,9 +72,12 @@ export class SystemPluginCatalog {
 					readPluginLocales(dir, this.dependencies.logger),
 					preferences[id]?.disabledCommands ?? [],
 				);
-				if (manifest.contributionMode?.hardIsolation) this.dependencies.registerModeGate(id);
-				this.bundles.set(id, files);
-				result.push(plugin);
+				// 覆盖层永远由已校验的随包索引驱动；不能自行发现或定义系统插件。
+				const managed = this.dependencies.marketplace?.load(plugin);
+				if (manifest.contributionMode?.hardIsolation || managed?.hardIsolation)
+					this.dependencies.registerModeGate(id);
+				this.bundles.set(id, managed?.files ?? files);
+				result.push(managed?.plugin ?? plugin);
 			} catch (error) {
 				this.dependencies.logger.warn(`Invalid bundled plugin: ${id}`, error);
 			}
@@ -88,12 +94,22 @@ export class SystemPluginCatalog {
 			)
 				this.dependencies.onRetire?.(plugin.id);
 		}
-		return structuredClone(result);
+		return this.snapshot(result);
+	}
+
+	private snapshot(entries: InstalledPlugin[]) {
+		const copy = structuredClone(entries);
+		for (const [index, plugin] of copy.entries()) {
+			if (plugin.source === "remote") {
+				markManagedPlugin(plugin, () => this.cache === entries && isDeepStrictEqual(plugin, entries[index]));
+			}
+		}
+		return copy;
 	}
 
 	has(id: string): boolean {
 		if (!this.cache) this.list();
-		return this.bundles.has(id);
+		return this.cache?.some((plugin) => plugin.id === id && plugin.source === "system") === true;
 	}
 
 	setEnabled(id: string, enabled: boolean): InstalledPlugin {
@@ -144,7 +160,12 @@ export class SystemPluginCatalog {
 	}
 
 	readResource(id: string, relative: string) {
-		const { rootPath, files } = this.requireBundle(id);
+		const { rootPath, files, current } = this.requireBundle(id);
+		if (current.source === "remote") {
+			const prefix = `versions/${current.activeVersion}/`;
+			if (!relative.startsWith(prefix)) throw new Error("Inactive marketplace plugin version");
+			return readBundledResource(rootPath, relative.slice(prefix.length), files);
+		}
 		return readBundledResource(rootPath, relative, files);
 	}
 
@@ -162,12 +183,13 @@ export class SystemPluginCatalog {
 		const current = this.cache?.find((plugin) => plugin.id === id);
 		const files = this.bundles.get(id);
 		if (!current || !files || !current.enabled) throw new Error(`Plugin unavailable: ${id}`);
-		return { rootPath: current.rootPath, files };
+		if (current.source === "remote") this.dependencies.marketplace?.verifyLocation(current);
+		return { rootPath: current.rootPath, files, current };
 	}
 
 	private requireCurrent(id: string): InstalledPlugin {
 		const current = this.list().find((plugin) => plugin.id === id);
-		if (!current) throw new Error(`Plugin not found: ${id}`);
+		if (current?.source !== "system") throw new Error(`System plugin not found: ${id}`);
 		return current;
 	}
 

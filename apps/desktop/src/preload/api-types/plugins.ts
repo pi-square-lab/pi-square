@@ -108,6 +108,7 @@ import type {
 	PluginServiceResponse,
 	PluginServiceStatus,
 } from "@pi-square-lab/plugin-sdk";
+import type { GitHubMarketplaceOrigin } from "./abilities.js";
 
 export type {
 	PluginAgentManifest,
@@ -212,6 +213,8 @@ export interface InstalledPlugin {
 	distribution?: PluginNpmDistribution;
 	/** 执行权限信任级别；与安装来源分离，不能由插件 manifest 自行声明。 */
 	trustLevel: PluginTrustLevel;
+	/** 受管版本的真实来源；不表示已获得系统权限。 */
+	marketplaceOrigin?: GitHubMarketplaceOrigin;
 	/**
 	 * 旧宿主的「装了但没生效」状态。安装即激活后不再产生（ADR-0113），只为读取存量注册表保留，
 	 * 会在一次重载或重新安装后消失；新代码不要依赖它判断插件是否有待应用的更新。
@@ -711,7 +714,7 @@ export interface DesktopPluginCapabilityBrowserApi {
 
 /** @internal Host bridge used to implement the public plugin-sdk facade. */
 export interface DesktopPluginInternalCapabilitiesApi {
-	openSession(pluginId: string): Promise<string>;
+	openSession(pluginId: string, entryUrl: string): Promise<string>;
 	closeSession(sessionId: string): Promise<void>;
 	agentSettings: DesktopPluginCapabilityAgentSettingsApi;
 	ai: DesktopPluginCapabilityAiApi;

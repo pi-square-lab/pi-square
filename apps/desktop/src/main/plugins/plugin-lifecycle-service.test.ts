@@ -88,6 +88,29 @@ function createHarness(plugin = installedPlugin()) {
 }
 
 describe("PluginLifecycleService", () => {
+	it("retires processes and actions when the catalog replaces a generation, until disposed", () => {
+		const { actions, dependencies, events } = createHarness();
+		const listeners = new Set<(id: string) => void>();
+		const service = new PluginLifecycleService(actions, {
+			...dependencies,
+			onRetired(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+		});
+		for (const listener of listeners) listener("demo");
+		expect(events).toEqual([
+			"stop-spawns",
+			"stop-cli-providers",
+			"stop-services",
+			"destroy-offscreen",
+			"clear-actions",
+			"refresh-runtime",
+		]);
+		service.dispose();
+		expect(listeners.size).toBe(0);
+	});
+
 	it("refreshes the agent runtime after installing an archive", async () => {
 		const harness = createHarness();
 

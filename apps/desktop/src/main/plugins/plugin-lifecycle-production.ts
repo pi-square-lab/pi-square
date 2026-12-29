@@ -11,6 +11,7 @@ import {
 	installPluginFromPath,
 	installPluginFromUrl,
 	listPlugins,
+	onPluginRetired,
 	pluginAgentContributionService,
 	reloadPlugin,
 	revokePluginCommands,
@@ -37,6 +38,7 @@ pluginServiceProviderService.onStatusChange(() => {
 });
 
 const dependencies: PluginLifecycleDependencies = {
+	onRetired: onPluginRetired,
 	listPlugins,
 	installFromArchive: installPluginFromArchive,
 	installFromUrl: installPluginFromUrl,

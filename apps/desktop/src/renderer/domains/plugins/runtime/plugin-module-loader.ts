@@ -5,6 +5,7 @@ import {
 } from "@module-federation/enhanced/runtime";
 import type { PluginDefinition } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
+import { isManagedMarketplacePlugin } from "@shared/lib/marketplace-plugin";
 import { extractPluginReloadToken, normalizePluginModule } from "./plugin-module-contract";
 import { createPluginRuntimeShared } from "./plugin-shared-modules";
 
@@ -88,8 +89,7 @@ async function loadPluginModule(plugin: InstalledPlugin): Promise<unknown> {
 export async function loadPluginDefinition(plugin: InstalledPlugin): Promise<PluginDefinition> {
 	const entry = URL.parse(plugin.entryUrl);
 	if (
-		plugin.source !== "system" ||
-		plugin.trustLevel !== "official" ||
+		!((plugin.source === "system" && plugin.trustLevel === "official") || isManagedMarketplacePlugin(plugin)) ||
 		!plugin.enabled ||
 		plugin.devWatch ||
 		entry?.protocol !== "pi-square-plugin:" ||

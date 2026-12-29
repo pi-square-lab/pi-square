@@ -22,7 +22,7 @@ export type PanelOpener = () => void;
 interface GitRuntime {
 	command: PluginCommandApi | null;
 	fs: PluginFsApi | null;
-	official: PluginOfficialApi | null;
+	revealInFolder: PluginOfficialApi["shell"]["showItemInFolder"] | null;
 	storage: PluginStorageApi | null;
 	ai: PluginAiApi | null;
 	ui: PluginUiApi | null;
@@ -49,7 +49,7 @@ function runtime(): GitRuntime {
 		g[KEY] = {
 			command: null,
 			fs: null,
-			official: null,
+			revealInFolder: null,
 			storage: null,
 			ai: null,
 			ui: null,
@@ -145,14 +145,12 @@ export function notifyError(message: string, error?: unknown): void {
 	ui.notify({ message, error, variant: "error" });
 }
 
-export function setOfficialApi(api: PluginOfficialApi): void {
-	runtime().official = api;
+export function setRevealInFolder(reveal: GitRuntime["revealInFolder"]): void {
+	runtime().revealInFolder = reveal;
 }
 
-export function getOfficialApi(): PluginOfficialApi {
-	const api = runtime().official;
-	if (!api) throw new Error("Git plugin official API not initialized");
-	return api;
+export function getRevealInFolder(): GitRuntime["revealInFolder"] {
+	return runtime().revealInFolder;
 }
 
 /**

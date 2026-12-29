@@ -8,7 +8,15 @@ import type {
 	UpdateMarketplaceSourceInput,
 } from "../../../preload/api-types/abilities.js";
 import { reconcileMarketplaceSources } from "./marketplace-source-policy.js";
-import { DEFAULT_MARKETPLACE_SOURCE_ID } from "./official-marketplace-source.js";
+import {
+	DEFAULT_MARKETPLACE_SOURCE_ID,
+	normalizeGitHubRepository,
+	OFFICIAL_MARKETPLACE_REF,
+	OFFICIAL_MARKETPLACE_REPOSITORY,
+	resolveMarketplaceDefaults,
+} from "./official-marketplace-source.js";
+
+export { normalizeGitHubRepository };
 
 const SOURCE_FILE_VERSION = 1;
 const SOURCE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,95}$/;
@@ -27,29 +35,6 @@ export interface MarketplaceSourceStoreOptions {
 
 function repositoryName(repository: string): string {
 	return repository.split("/").at(-1) ?? repository;
-}
-
-export function normalizeGitHubRepository(value: string): string {
-	const trimmed = value
-		.trim()
-		.replace(/\.git$/i, "")
-		.replace(/\/$/, "");
-	const shorthand = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/.exec(trimmed);
-	if (shorthand) return `https://github.com/${shorthand[1]}/${shorthand[2]}`;
-	let parsed: URL;
-	try {
-		parsed = new URL(trimmed);
-	} catch {
-		throw new Error("Marketplace repository must be a GitHub owner/repo or URL");
-	}
-	if (parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com") {
-		throw new Error("Marketplace repository must use https://github.com");
-	}
-	const segments = parsed.pathname.split("/").filter(Boolean);
-	if (segments.length !== 2 || !segments[0] || !segments[1]) {
-		throw new Error("Marketplace repository URL must identify exactly one repository");
-	}
-	return `https://github.com/${segments[0]}/${segments[1]}`;
 }
 
 export function marketplaceArchiveUrl(repository: string, ref: string): string {
@@ -122,31 +107,32 @@ function parseSource(value: unknown): MarketplaceSource | null {
 	}
 }
 
-function createDefaultSources(now: Date): MarketplaceSource[] {
-	const configuredRepository = process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY?.trim();
-	// 分离版尚未核准官方源，不能从组织名推测下载地址。
-	if (!configuredRepository) return [];
-	const normalizedRepository = normalizeGitHubRepository(configuredRepository);
-	const ref = validateRef(process.env.PI_SQUARE_OPEN_MARKETPLACE_REF);
+export function getDefaultMarketplaceSource(now = new Date()): MarketplaceSource {
+	const { repository, ref, archiveUrl } = resolveMarketplaceDefaults(
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY,
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REF,
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL,
+	);
+	const defaultArchive = marketplaceArchiveUrl(repository, ref);
+	const official =
+		repository === OFFICIAL_MARKETPLACE_REPOSITORY &&
+		ref === OFFICIAL_MARKETPLACE_REF &&
+		(!archiveUrl || archiveUrl === defaultArchive);
 	const timestamp = now.toISOString();
-	return [
-		{
-			id: DEFAULT_MARKETPLACE_SOURCE_ID,
-			name: repositoryName(normalizedRepository),
-			type: "github",
-			repository: normalizedRepository,
-			archiveUrl:
-				process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() ||
-				marketplaceArchiveUrl(normalizedRepository, ref),
-			ref,
-			enabled: true,
-			builtin: true,
-			autoUpdate: true,
-			priority: 100,
-			createdAt: timestamp,
-			updatedAt: timestamp,
-		},
-	];
+	return {
+		id: DEFAULT_MARKETPLACE_SOURCE_ID,
+		name: official ? "pi-square Official" : repositoryName(repository),
+		type: "github",
+		repository,
+		archiveUrl: archiveUrl || defaultArchive,
+		ref: validateRef(ref),
+		enabled: true,
+		builtin: true,
+		autoUpdate: true,
+		priority: 100,
+		createdAt: timestamp,
+		updatedAt: timestamp,
+	};
 }
 
 export class MarketplaceSourceStore {
@@ -157,24 +143,39 @@ export class MarketplaceSourceStore {
 	constructor(options: MarketplaceSourceStoreOptions = {}) {
 		this.filePath = options.filePath ?? join(getPiSquareHomePath(), "open-marketplaces", "sources.json");
 		this.now = options.now ?? (() => new Date());
-		this.defaultSources = options.defaultSources ?? createDefaultSources(this.now());
+		this.defaultSources = options.defaultSources ?? [getDefaultMarketplaceSource(this.now())];
 	}
 
 	list(): MarketplaceSource[] {
 		const file = this.readFile();
-		const result = reconcileMarketplaceSources(
-			file?.sources ?? this.defaultSources.map((source) => ({ ...source })),
-			this.defaultSources,
-			this.now,
+		const defaults = this.defaultSources.filter((source) => source.builtin);
+		const current = (file?.sources ?? this.defaultSources).filter((source) => {
+			if (!source.builtin) return source.id !== DEFAULT_MARKETPLACE_SOURCE_ID;
+			const configured = defaults.find((item) => item.id === source.id);
+			if (!configured) return false;
+			// 内置默认 ID 跨发行版稳定，切换坐标时不能继承另一来源的本地状态。
+			return (
+				source.id !== DEFAULT_MARKETPLACE_SOURCE_ID ||
+				(source.repository === configured.repository &&
+					source.ref === configured.ref &&
+					source.archiveUrl === configured.archiveUrl)
+			);
+		});
+		let changed = current.length !== file?.sources.length;
+		// 手动添加过的同仓分支仍归用户所有，不能冒充或遮蔽可信官方身份。
+		const official = defaults.find(
+			(source) =>
+				source.id === DEFAULT_MARKETPLACE_SOURCE_ID && source.repository === OFFICIAL_MARKETPLACE_REPOSITORY,
 		);
-		if (!file || result.changed) this.writeFile(result.sources);
-		// 磁盘上的 builtin 标签本身不能授予远端来源信任。
+		if (official && !current.some((source) => source.id === official.id)) {
+			current.push({ ...official });
+			changed = true;
+		}
+		const result = reconcileMarketplaceSources(current, defaults, this.now);
+		if (changed || result.changed) this.writeFile(result.sources);
 		return result.sources.filter(
 			(source) =>
-				!source.builtin ||
-				this.defaultSources.some(
-					(item) => item.builtin && item.id === source.id && item.repository === source.repository,
-				),
+				!source.builtin || defaults.some((item) => item.id === source.id && item.repository === source.repository),
 		);
 	}
 
@@ -258,9 +259,6 @@ export class MarketplaceSourceStore {
 
 	private writeFile(sources: MarketplaceSource[]): void {
 		mkdirSync(dirname(this.filePath), { recursive: true });
-		const inactive =
-			this.readFile()?.sources.filter((item) => item.builtin && !sources.some((source) => source.id === item.id)) ??
-			[];
-		atomicWriteJSON(this.filePath, { version: SOURCE_FILE_VERSION, sources: [...sources, ...inactive] });
+		atomicWriteJSON(this.filePath, { version: SOURCE_FILE_VERSION, sources });
 	}
 }

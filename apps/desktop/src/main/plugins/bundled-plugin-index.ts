@@ -13,7 +13,7 @@ function checkId(id: string) {
 	if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) throw new Error("Invalid bundled plugin id");
 }
 
-function segments(path: string) {
+export function resourceSegments(path: string) {
 	const parts = path.split("/");
 	if (parts.some((part) => !part || part === "." || part === ".." || /[\\:\0]|[. ]$/.test(part)))
 		throw new Error("Invalid bundled plugin resource path");
@@ -45,7 +45,7 @@ export function writeBundledPluginIndex(targetDir: string, ids: Iterable<string>
 		function visit(prefix: string) {
 			for (const name of readdirSync(join(root, prefix)).sort()) {
 				const relative = `${prefix}${name}`;
-				const path = join(root, ...segments(relative));
+				const path = join(root, ...resourceSegments(relative));
 				if (lstatSync(path).isDirectory()) visit(`${relative}/`);
 				else files[relative] = digest(fileBytes(path));
 			}
@@ -71,7 +71,7 @@ export function readBundledPluginIndex(path: string): Map<string, BundledPluginF
 		if (!record(files) || !Object.hasOwn(files, "plugin.json")) throw new Error("Missing bundled plugin manifest");
 		const validated: Record<string, string> = Object.create(null);
 		for (const [file, hash] of Object.entries(files)) {
-			segments(file);
+			resourceSegments(file);
 			if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid bundled plugin digest");
 			validated[file] = hash;
 		}
@@ -107,7 +107,7 @@ export function readBundledResource(root: string, relative: string, files: Bundl
 	if (!Object.hasOwn(files, relative)) throw new Error("Unknown bundled plugin resource");
 	directory(dirname(root));
 	let dir = directory(root);
-	const parts = segments(relative);
+	const parts = resourceSegments(relative);
 	for (const part of parts.slice(0, -1)) dir = directory(join(dir, part));
 	const path = join(dir, parts[parts.length - 1]);
 	const bytes = fileBytes(path);

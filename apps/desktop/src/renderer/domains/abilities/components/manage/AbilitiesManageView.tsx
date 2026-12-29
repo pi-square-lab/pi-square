@@ -54,7 +54,6 @@ export function AbilitiesManageView({
 }: AbilitiesManageViewProps): JSX.Element {
 	const { t } = useTranslation("abilities");
 	const skillFileInputRef = useRef<HTMLInputElement>(null);
-	const pluginFileInputRef = useRef<HTMLInputElement>(null);
 
 	const mcpCount = selectedProjectCwd
 		? installedMcps.length + Object.keys(projectMcp.config.mcpServers).length
@@ -99,17 +98,6 @@ export function AbilitiesManageView({
 					}
 				}}
 			/>
-			<input
-				ref={pluginFileInputRef}
-				type="file"
-				accept=".pisquarepkg,application/vnd.piSquare.plugin+zip,.zip,application/zip"
-				className="hidden"
-				onChange={(event) => {
-					const file = event.target.files?.[0];
-					event.target.value = "";
-					if (file) model.importPluginArchive(file);
-				}}
-			/>
 
 			<div className="relative shrink-0 px-8 pb-4">
 				<motion.div
@@ -145,7 +133,6 @@ export function AbilitiesManageView({
 								<AddAbilityMenu
 									importing={model.importing}
 									onImportSkill={() => skillFileInputRef.current?.click()}
-									onImportPlugin={() => pluginFileInputRef.current?.click()}
 									onAddMcp={() => {
 										onTabChange("mcp");
 										model.startAddManualMcp();
@@ -179,7 +166,6 @@ export function AbilitiesManageView({
 							plugins={installedPlugins}
 							model={model}
 							onOpenDetail={(item) => onOpenAbilityDetail(item.id)}
-							onImportPlugin={() => pluginFileInputRef.current?.click()}
 							onOpenHome={onBackToHome}
 						/>
 					)}

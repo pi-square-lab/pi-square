@@ -17,6 +17,19 @@ describe("createPluginsApi settings events", () => {
 		expect(harness.invoke).toHaveBeenCalledWith("pi-square:plugins:agent-contribution-host-ready");
 	});
 
+	it("binds a new capability session to the loaded entry generation", async () => {
+		const harness = createIpcHarness();
+		const plugins = createPluginsApi(harness.ipc, webUtils).plugins;
+		const url = "pi-square-plugin://git/dist/mf-manifest.json?v=1.0.0&reload=generation";
+		harness.invoke.mockImplementationOnce(async (channel: string, id: string, entry: string) => {
+			if (channel !== "pi-square:plugins:capabilities:open-session" || id !== "git" || entry !== url) {
+				throw new Error("Unexpected capability identity");
+			}
+			return "generation-session";
+		});
+		await expect(plugins.internalCapabilities.openSession("git", url)).resolves.toBe("generation-session");
+	});
+
 	it("passes capability sessions to identity-sensitive plugin IPC", async () => {
 		const harness = createIpcHarness();
 		const plugins = createPluginsApi(harness.ipc, webUtils).plugins;

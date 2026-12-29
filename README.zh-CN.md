@@ -4,7 +4,9 @@
 
 [新架构总计划](docs/agent/durable-runtime/README.md) · [后续方向与验收顺序](docs/agent/durable-runtime/12-pi-square.md) · [许可](LICENSE)
 
-**当前是隔离验证中的源码版，不是可安装的独立发行版。** Desktop、CLI 和 SDK 的受管会话使用 Pi Durable，缺少授权时不切换至旧执行器。只加载本版随包插件，不导入上游会话、凭据或权限。仅使用合成目录与本地模型替身验证；平台签名、升级及安装尚未验收。
+**当前是隔离验证中的源码版，不是可安装的独立发行版。** Desktop、CLI 和 SDK 的受管会话使用 Pi Durable，缺少授权时不切换至旧执行器。只加载本版随包插件及其通过校验的[官方市场版本](docs/open-marketplace.md)，不导入上游会话、凭据或权限。仅使用合成目录与本地模型替身验证；平台签名、升级及安装尚未验收。
+
+[独立插件市场](https://github.com/pi-square-lab/pi-square-marketplace) 以生产随包清单为准，目录展示不代表正式上架。可在「能力 → 市场来源」管理自定义 GitHub 仓库。市场安装和升级需重新授权，卸载恢复随包版本。
 
 ## 上游资料（Tengen）
 
@@ -23,7 +25,7 @@
 
 | 我想要…… | 从这里开始 |
 |---|---|
-| 使用桌面应用 | [下载 macOS、Windows 或 Linux 客户端](https://tengen.dev/download)，然后完成[安装与首次设置](https://docs.tengen.dev/getting-started/)。 |
+| 核对 pi-square 正式发布状态 | [pi-square Releases](https://github.com/pi-square-lab/pi-square/releases) |
 | 跑通一个真实任务 | 跟随[第一个任务教程](https://docs.tengen.dev/getting-started/first-task/)。 |
 | 理解产品能力 | 阅读[使用指南](https://docs.tengen.dev/product/overview/)和[安全与数据边界](https://docs.tengen.dev/reference/security-and-data/)。 |
 | 开发扩展 | 在[技能、MCP、插件、主题、SDK、RPC 与 CLI](https://docs.tengen.dev/developers/overview/)之间选择正确入口。 |
@@ -70,21 +72,6 @@ pnpm run dev
 
 暂不支持只暂存文件里的一部分改动，需要时请用内置终端。
 
-### GitHub 工作台
-
-装上 GitHub 工作台插件，不用离开 Tengen 就能处理 Issue 和 PR。它不是预装的：点侧栏的 **能力**，在插件市场里搜索 **GitHub 工作台**，添加即可。
-
-<p align="center">
-  <img src="docs/assets/github-workbench.webp" width="49%" alt="Tengen 的 GitHub 工作台页面，左侧是需要你处理的事项，右侧是打开的 Issue">
-  <img src="docs/assets/github-repository.webp" width="49%" alt="Tengen 项目里的 GitHub 标签页，显示仓库数据、当前分支和未关闭的 Issue">
-</p>
-
-- **一眼看到要处理的事。** 等你审阅的 PR、你自己 CI 失败或被要求修改的 PR、提到你的和分配给你的，都在一个列表里。
-- **直接交给 AI。** 分诊 Issue、起草回复、审阅 PR、修 CI，都会在本地克隆目录里新开一个会话。插件会要求 AI 先出草稿，等你确认再发布、合并或推送。
-- **仓库信息就在代码旁边。** GitHub 标签页显示仓库数据、当前分支的 PR 和检查结果，以及全部 Issue，还能让 AI 起草 PR。
-- **改动前先确认。** 在工作台里评论、批准、合并、加标签和关闭，都会先显示将要执行的命令。
-
-需要 Tengen 0.6.32 或更高版本，并安装 [GitHub CLI](https://cli.github.com/)，用 `gh auth login` 登录。详见[插件说明](https://github.com/tengen-agent/tengen-marketplace/blob/main/abilities/plugins/gh-workbench/README.md)。
 
 ## 远程开发
 
@@ -206,15 +193,7 @@ Logo 和应用图标也可以用 Tengen Design 来做。
 - **不只扩展对话。** 插件可以增加整页视图、活动面板和底部面板、文件预览、消息卡片和顶栏按钮。
 - **给 Agent 加本事。** 插件可以注册工具和 Hook，也可以自带技能、MCP 服务、智能体和团队，还能接入模型、图像、视频和 OCR 服务。
 - **权限由你批准。** 插件要声明自己需要什么权限，启用时由你授权，之后也能随时查看。
-- **可以用自己的来源。** 把 GitHub 仓库添加为能力来源，私有仓库也行；也可以直接导入 `.tengenpkg` 文件。
-
-Git、Tengen Design 和内置浏览器本身也是插件。想自己写一个，不需要 Tengen 源码，用这条命令创建工程：
-
-```bash
-npx @tengen-agent/plugin-cli init --id my-plugin --name "My Plugin"
-```
-
-后续步骤见[创建第一个插件](https://docs.tengen.dev/plugins/getting-started/)。
+- **可以用自己的来源。** 自定义 GitHub 来源可提供技能和 MCP；当前客户端仅允许从官方市场为符合条件的随包插件安装受管版本，不能导入任意外置包。参见[插件手册](docs/plugin/README.md)。
 
 ## 扩展模型
 

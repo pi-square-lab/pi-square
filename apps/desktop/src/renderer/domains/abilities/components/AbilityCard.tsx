@@ -168,7 +168,7 @@ export const AbilityCard = memo(function AbilityCard({
 				)}
 			</div>
 			{!item.busy && <AbilityDownloadCount count={item.downloadCount} />}
-			{!item.busy && (
+			{!item.busy && !item.readonly && (
 				<div className="shrink-0" onClick={(event) => event.stopPropagation()}>
 					{item.installed ? (
 						<InstalledMoreMenu item={item} model={model} onOpenDetail={openDetail} />

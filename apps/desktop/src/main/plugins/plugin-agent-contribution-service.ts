@@ -17,6 +17,7 @@ import {
 	type RegisteredContinuationProvider,
 	type RegisteredSystemPromptProvider,
 } from "./plugin-agent-contribution-registry.js";
+import { isRuntimePlugin } from "./plugin-permission-policy.js";
 import { buildPluginRuntimeConfig } from "./plugin-runtime-config-builder.js";
 
 interface PluginAgentContributionLogger {
@@ -377,8 +378,7 @@ export class PluginAgentContributionService {
 	private requirePlugin(pluginId: string): InstalledPlugin {
 		validatePluginId(pluginId);
 		const plugin = this.findPlugin(pluginId);
-		if (!plugin?.enabled || plugin.source !== "system" || plugin.trustLevel !== "official")
-			throw new Error(`Plugin not found: ${pluginId}`);
+		if (!plugin?.enabled || !isRuntimePlugin(plugin)) throw new Error(`Plugin not found: ${pluginId}`);
 		return plugin;
 	}
 

@@ -18,7 +18,12 @@ import { loadMarketplaceCatalog } from "./marketplace-catalog.js";
 import { isAppVersionCompatible, isValidAppVersion } from "./marketplace-compatibility.js";
 import { selectMarketplacePluginReleases } from "./marketplace-plugin-releases.js";
 import { type MarketplaceManifest, parseMarketplaceManifest } from "./marketplace-schema.js";
-import { DEFAULT_MARKETPLACE_SOURCE_ID } from "./official-marketplace-source.js";
+import { getDefaultMarketplaceSource, marketplaceArchiveUrl } from "./marketplace-source-store.js";
+import {
+	DEFAULT_MARKETPLACE_SOURCE_ID,
+	isOfficialMarketplaceSource,
+	resolveMarketplaceDefaults,
+} from "./official-marketplace-source.js";
 import { AbilityPresentationMismatchError } from "./open-marketplace-presentation.js";
 
 const STATE_SCHEMA_VERSION = 1;
@@ -315,16 +320,15 @@ export class OpenMarketplaceService {
 		const marketplaceCache = getApplicationCacheService().namespace("marketplace");
 		this.sourceId = options.sourceId ?? DEFAULT_MARKETPLACE_SOURCE_ID;
 		this.rootDir = options.rootDir ?? marketplaceCache.path(this.sourceId);
-		this.sourceRef = options.sourceRef ?? process.env.PI_SQUARE_OPEN_MARKETPLACE_REF ?? "main";
-		const configuredRepository = options.repository ?? process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY;
-		if (!configuredRepository?.trim()) {
-			throw new Error("Open marketplace repository is not configured");
-		}
-		this.repository = configuredRepository.trim().replace(/\/$/, "");
+		const defaults = options.repository
+			? resolveMarketplaceDefaults(options.repository, options.sourceRef)
+			: getDefaultMarketplaceSource();
+		this.repository = defaults.repository;
+		this.sourceRef = options.sourceRef ?? defaults.ref;
 		this.archiveUrl =
 			options.archiveUrl ??
-			(options.repository ? undefined : process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() || undefined) ??
-			`${this.repository}/archive/refs/heads/${this.sourceRef.split("/").map(encodeURIComponent).join("/")}.zip`;
+			((this.sourceRef === defaults.ref && defaults.archiveUrl) ||
+				marketplaceArchiveUrl(this.repository, this.sourceRef));
 		if (!isValidAppVersion(options.appVersion)) {
 			throw new Error(`Invalid desktop app version: ${options.appVersion}`);
 		}
@@ -417,21 +421,34 @@ export class OpenMarketplaceService {
 	}
 
 	async install(type: "skill" | "plugin", slug: string): Promise<void> {
-		if (type === "plugin") return rejectExternalPlugin();
-		await this.ensureSnapshotFresh();
-		const active = await this.readActiveMarketplace();
-		if (!active) throw new Error("No validated open marketplace snapshot is available");
-		const ability = active.manifest.abilities.find((entry) => entry.type === type && entry.slug === slug);
+		let active: MarketplaceManifest;
+		let snapshotRoot: string;
+		if (type === "plugin") {
+			if (!isOfficialMarketplaceSource(this.sourceId, this.repository, this.sourceRef, this.archiveUrl))
+				return rejectExternalPlugin();
+			// 可写的本地展示缓存不是制品信任根；安装必须重新从官方 HTTPS 清单取得摘要。
+			active = await this.downloadManifest();
+			this.assertManifestCompatible(active);
+			active.abilities = selectMarketplacePluginReleases(active.abilities, this.appVersion, this.hostApiVersion);
+			snapshotRoot = this.rootDir;
+		} else {
+			await this.ensureSnapshotFresh();
+			const cached = await this.readActiveMarketplace();
+			if (!cached) throw new Error("No validated open marketplace snapshot is available");
+			active = cached.manifest;
+			snapshotRoot = cached.snapshotRoot;
+		}
+		const ability = active.abilities.find((entry) => entry.type === type && entry.slug === slug);
 		if (!ability) throw new Error(`Open ability not found: ${type}:${slug}`);
 		const installAbility =
 			this.installAbilityOverride ??
 			(await import("./open-marketplace-production.js")).installOpenMarketplaceAbilityInDesktop;
-		await installAbility(active.snapshotRoot, ability, {
+		await installAbility(snapshotRoot, ability, {
 			kind: "github-marketplace",
 			sourceId: this.sourceId,
-			marketplace: active.manifest.name,
-			marketplaceVersion: active.manifest.marketplaceVersion,
-			repository: active.manifest.repository,
+			marketplace: active.name,
+			marketplaceVersion: active.marketplaceVersion,
+			repository: this.repository,
 			ref: this.sourceRef,
 		});
 	}
@@ -541,6 +558,15 @@ export class OpenMarketplaceService {
 	 * 而实际上无论网络怎么修，不升级就永远是空的。
 	 */
 	private assertManifestCompatible(manifest: MarketplaceManifest): void {
+		if (
+			isOfficialMarketplaceSource(this.sourceId, this.repository, this.sourceRef, this.archiveUrl) &&
+			(manifest.repository !== this.repository ||
+				manifest.name !== "pi-square-marketplace" ||
+				manifest.schemaVersion !== 3 ||
+				manifest.abilities.some((a) => a.type !== "plugin"))
+		) {
+			throw new MarketplaceContentError("Unexpected official marketplace identity or schema");
+		}
 		if (!isAppVersionCompatible(this.appVersion, manifest.minAppVersion)) {
 			throw new MarketplaceRequestError(
 				"app-outdated",

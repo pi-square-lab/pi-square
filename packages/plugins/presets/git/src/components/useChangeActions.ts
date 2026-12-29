@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { appendToGitignore } from "../git/ignore";
 import { discardPaths, resolveWithSide, stageAll, stagePaths, unstageAll, unstagePaths } from "../git/run";
-import { emitRefreshSignal, getOfficialApi, notifyError } from "../git/runtime";
+import { emitRefreshSignal, getRevealInFolder, notifyError } from "../git/runtime";
 import type { StatusGroups } from "../git/types";
 import type { ChangeMenuHandlers, ChangeMenuTarget } from "./ChangeMenu";
 import { useGitSettings } from "./useGitSettings";
@@ -55,6 +55,7 @@ export function useChangeActions(root: string, groups: StatusGroups): ChangeActi
 		[groups],
 	);
 
+	const revealInFolder = getRevealInFolder();
 	const handlers: ChangeMenuHandlers = {
 		onStage: (target: ChangeMenuTarget) => run(() => stagePaths(root, target.paths)),
 		onUnstage: (target) => run(() => unstagePaths(root, target.paths)),
@@ -72,13 +73,15 @@ export function useChangeActions(root: string, groups: StatusGroups): ChangeActi
 			const text = target.paths.map((path) => (absolute ? `${root}/${path}` : path)).join("\n");
 			void navigator.clipboard?.writeText(text).catch((err: unknown) => notifyError("clipboard unavailable", err));
 		},
-		onRevealInFolder: (target) => {
-			const path = target.paths[0];
-			if (!path) return;
-			void getOfficialApi()
-				.shell.showItemInFolder(`${root}/${path}`)
-				.catch((err: unknown) => notifyError(String(err instanceof Error ? err.message : err), err));
-		},
+		onRevealInFolder: revealInFolder
+			? (target) => {
+					const path = target.paths[0];
+					if (!path) return;
+					void revealInFolder(`${root}/${path}`).catch((err: unknown) =>
+						notifyError(String(err instanceof Error ? err.message : err), err),
+					);
+				}
+			: undefined,
 	};
 
 	return {

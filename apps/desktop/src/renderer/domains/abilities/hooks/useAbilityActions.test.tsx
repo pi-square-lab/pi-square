@@ -59,23 +59,40 @@ function mcpModel(overrides?: Partial<McpSettingsModel>): McpSettingsModel {
 function githubPluginAbility(installed: boolean): PluginAbility {
 	return {
 		type: "plugin",
-		id: "github:official:plugin:demo-plugin",
+		id: "github:pi-square-official:plugin:demo-plugin",
 		slug: "demo-plugin",
 		title: "Demo plugin",
 		version: "2.0.0",
 		installed,
+		needsUpdate: installed,
 		permissions: [],
 		grantedPermissions: [],
 		commands: [],
 		grantedCommands: [],
 		origin: {
 			kind: "github-marketplace",
-			sourceId: "official",
-			marketplace: "official",
+			sourceId: "pi-square-official",
+			marketplace: "pi-square",
 			marketplaceVersion: "2026.09.1",
-			repository: "https://github.com/example/abilities",
+			repository: "https://github.com/pi-square-lab/pi-square-marketplace",
+			ref: "gh-pages",
 		},
 	} as unknown as PluginAbility;
+}
+
+function installedMarketPlugin(): InstalledPlugin {
+	return {
+		id: "demo-plugin",
+		activeVersion: "2.0.0",
+		enabled: false,
+		permissions: [],
+		declaredCommands: [],
+		grantedPermissions: [],
+		grantedCommandNames: [],
+		source: "remote",
+		trustLevel: "community",
+		marketplaceOrigin: githubPluginAbility(true).origin,
+	} as unknown as InstalledPlugin;
 }
 
 function deferred(): { promise: Promise<void>; resolve: () => void; reject: (error: Error) => void } {
@@ -111,6 +128,7 @@ describe("useAbilityActions managed MCP wiring", () => {
 					installOpenAbility: vi.fn(async () => undefined),
 				},
 				plugins: {
+					listAll: vi.fn(async () => [installedMarketPlugin()]),
 					applySetup: vi.fn(async () => ({ id: "demo-plugin" }) as InstalledPlugin),
 					reload: vi.fn(async () => ({ id: "demo-plugin" }) as InstalledPlugin),
 				},
@@ -187,7 +205,7 @@ describe("useAbilityActions managed MCP wiring", () => {
 		expect(window.piSquare.abilities.removeOpenMcpRuntime).toHaveBeenCalledWith("demo-mcp", "official");
 	});
 
-	it("updates an installed plugin without requesting a redundant reload", async () => {
+	it("requires explicit setup after an update even with no permission changes", async () => {
 		const install = deferred();
 		window.piSquare.abilities.installOpenAbility = vi.fn(() => install.promise);
 		const refresh = vi.fn();
@@ -202,24 +220,43 @@ describe("useAbilityActions managed MCP wiring", () => {
 		await waitFor(() => expect(result.current.operationById.has(item.id)).toBe(false));
 		expect(window.piSquare.plugins.reload).not.toHaveBeenCalled();
 		expect(refresh).toHaveBeenCalledOnce();
-		expect(showToast).toHaveBeenCalledWith({
-			variant: "success",
-			message: "abilities:message.updatedAndReloaded",
-		});
-		expect(result.current.permissionPromptSlug).toBeNull();
+		expect(showToast).not.toHaveBeenCalled();
+		expect(result.current.pendingPluginSetup).toMatchObject({ setupMode: "update", enabled: false });
+		expect(result.current.pendingPluginSetup?.slug).toBe(item.slug);
 	});
 
 	it("keeps first-time plugin setup separate and does not reload a fresh install", async () => {
 		const item = githubPluginAbility(false);
-		window.piSquare.plugins.listAll = vi.fn(async () => [{ id: "demo-plugin", enabled: false } as InstalledPlugin]);
 		const { result } = renderHook(() => useAbilityActions({ mcp: mcpModel(), refresh: vi.fn() }));
 
 		act(() => result.current.install(item));
 
-		await waitFor(() => expect(result.current.permissionPromptSlug).toBe("demo-plugin"));
+		await waitFor(() => expect(result.current.pendingPluginSetup?.slug).toBe("demo-plugin"));
 		expect(result.current.pendingPluginSetup?.plugin?.id).toBe("demo-plugin");
 		expect(window.piSquare.plugins.reload).not.toHaveBeenCalled();
 		expect(showToast).not.toHaveBeenCalled();
+	});
+
+	it("uses the newly installed version and origin rather than the stale catalog for setup", async () => {
+		const item = githubPluginAbility(false);
+		const origin = { ...item.origin!, marketplaceVersion: "2026.10.2" };
+		const plugin = { ...installedMarketPlugin(), activeVersion: "2.1.0", marketplaceOrigin: origin, declaredCommands: ["git"] };
+		window.piSquare.plugins.listAll = vi.fn(async () => [plugin]);
+		const { result } = renderHook(() => useAbilityActions({ mcp: mcpModel(), refresh: vi.fn() }));
+		act(() => result.current.install(item));
+		await waitFor(() => expect(result.current.busyIds.has(item.id)).toBe(false));
+		expect(result.current.error).toBeNull();
+		expect(result.current.pendingPluginSetup).toMatchObject({ version: "2.1.0", localVersion: "2.1.0", origin, commands: ["git"] });
+	});
+
+	it("does not present setup when the host returned the bundled plugin after installation", async () => {
+		const item = githubPluginAbility(false);
+		window.piSquare.plugins.listAll = vi.fn(async () => [{ ...installedMarketPlugin(), source: "system" as const }]);
+		const { result } = renderHook(() => useAbilityActions({ mcp: mcpModel(), refresh: vi.fn() }));
+		act(() => result.current.install(item));
+		await waitFor(() => expect(result.current.error).toBe("abilities:error.loadFailed"));
+		expect(result.current.pendingPluginSetup).toBeNull();
+		expect(result.current.busyIds.has(item.id)).toBe(false);
 	});
 
 	it("pauses an update when the new manifest changes permissions", async () => {
@@ -232,20 +269,16 @@ describe("useAbilityActions managed MCP wiring", () => {
 		} as PluginAbility;
 		window.piSquare.plugins.listAll = vi.fn(async () => [
 			{
-				id: "demo-plugin",
+				...installedMarketPlugin(),
 				permissions: ["storage.read", "network.fetch"],
-				grantedPermissions: ["storage.read"],
 				declaredCommands: ["old.command", "new.command"],
-				grantedCommandNames: ["old.command"],
-				pendingVersion: "2.0.0",
-				enabled: true,
 			} as unknown as InstalledPlugin,
 		]);
 		const { result } = renderHook(() => useAbilityActions({ mcp: mcpModel(), refresh: vi.fn() }));
 
 		act(() => result.current.install(item));
 
-		await waitFor(() => expect(result.current.permissionPromptSlug).toBe("demo-plugin"));
+		await waitFor(() => expect(result.current.pendingPluginSetup?.slug).toBe("demo-plugin"));
 		expect(result.current.pendingPluginSetup?.permissionChanges).toEqual({
 			added: ["network.fetch"],
 			removed: [],

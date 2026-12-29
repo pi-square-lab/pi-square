@@ -26,23 +26,7 @@ SDK 版本。这条命令按 Node 的解析规则找，拿回来的永远是当�
 最新文档做不到这一点——那会教你写出用户宿主还不支持的东西，而 UI 槽位这类缺失不会在构建期
 暴露，装上去只是静默跳过。
 
-装进正在运行的 pi-square：
-
-```bash
-pnpm run install:pi-square          # = vp build && pi-square-plugin pack && pi-square-plugin-cli add .
-npx pi-square-plugin-cli reload my-plugin   # 提示有 pending 版本时
-```
-
-`add` 传目录即可（`add .`）：它向上找到最近的 `plugin.json`，再定位该工程打出来的归档，
-交给正在运行的 Desktop 校验、授权、安装，**不直接写** `~/.pi-square/plugins`。
-
-### 一仓多插件（能力市场 hub）
-
-仓库根有 `.pi-square/marketplace.json` 时（如官方能力市场那种布局），命令一律作用于「最近的那个
-插件」，所以先 `cd` 进目标插件目录。在 hub 里 `init` 还会把新插件登记进那份索引——手动维护它
-是最容易漏的一步，插件建好了能装能跑、市场上却看不到。
-
-站在 hub 根执行 `add .` 会被拒绝并要求指明插件：一仓多插件时猜一个出来比报错更糟。
+上述脚手架用于开发和构建，不授予 Desktop 安装权限。官方插件在[独立市场](https://github.com/pi-square-lab/pi-square-marketplace)按生产随包清单构建，不使用 CLI 自动登记或本地直装。
 
 ## 前置条件
 
@@ -216,83 +200,17 @@ pnpm run build      # 产出 dist/（mf-manifest.json + remoteEntry.js + style.c
 > 归档根目录必须有 `plugin.json`，或只含**一个**顶层文件夹、`plugin.json` 在其中。
 > 能力详情是可选的；需要 showcase、功能网格、图片或长篇 Markdown 时见 [ability-details.md](./ability-details.md)。
 
-GitHub 能力市场有两种分发合同：schema v1/v2 从 `source.path` 目录直接安装，
-所以该目录必须包含构建后的 `dist/`；schema v3 从 `releases[]` 指向的固定 `.pisquarepkg`
-安装，市场仓库的 `source.path` 只放详情资源，`dist/` 和插件包留在制品存储。
-每个新版本写明已经发布的最低 App 版本、实际使用的 `pluginApiVersion`、插件包 URL
-和 SHA-256；市场会按用户 App 与宿主 API 版本选择可安装的版本。见仓库的
-[`docs/open-marketplace.md`](../open-marketplace.md#pluginmcp-与-bundle) 和
-[ADR-0120](../adr/0120-plugin-marketplace-releases-are-versioned-artifacts.md)。
+官方市场仅使用 schema v3。`source.path` 保存展示资料；`releases[]` 记录版本、最低宿主版本、API、权限、命令、同仓 Release 下载地址与 SHA-256。安装包不提交到源码仓库。
 
 ## 7. 安装
 
-### GUI
+在「能力」选择可安装的官方条目。只有本版宿主已验证的同 ID 随包插件可被受管版本替代，系统专用项除外。首次允许同版，更新只允许升版。安装后手动选择权限、命令和是否启用，升级也需重新授权。卸载恢复随包版本。详见[系统插件](./system-plugins.md)。
 
-通过桌面 App **设置 → 插件**（或独立插件页）安装：
+`~/.pi-square/marketplace-plugins/<id>/current.json` 是受管收据而非授权来源。不要手改文件或复制其他产品的收据。当前 Desktop 不接受本地插件包、URL、npm 或开发链接。
 
-- **本地插件包**：选择本地 `.pisquarepkg` 文件（`installFromArchive`）。旧 `.zip` 插件包仍可导入，但新发布应使用专用扩展名。
-- **远程 URL**：填写 zip 下载地址（`installFromUrl`）。
+## 8. 验证
 
-安装后用户插件落在：
-
-```text
-~/.pi-square/plugins/<id>/versions/<version>/
-```
-
-`listPlugins()` 中每条记录含 **`rootPath`**（该版本包的绝对根路径）。
-
-随后在该页**授予声明权限**并启用（缺权限时 API 会抛错或 warn，见 [permissions.md](./permissions.md)）。
-
-### Agent / 脚本：`install-from-path`（ADR-0042）
-
-宿主 Action `plugins.manage`：
-
-```json
-{
-  "operation": "install-from-path",
-  "path": "/abs/path/to/my-plugin-0.1.2.pisquarepkg"
-}
-```
-
-- 路径：本机可读 **`.pisquarepkg` 绝对路径**（不限 cwd；兼容旧 `.zip`）。
-- 用户确认后：按 `plugin.json` **一次授予声明权限**并默认**启用**。
-- Desktop API：`window.piSquare.plugins.installFromPath(path, { grantedPermissions?, enable? })`。
-- 不可覆盖系统插件 id。
-
-> **系统插件（presets）**不经此安装流，见 [system-plugins.md](./system-plugins.md)。
-
-### 依赖注意（用户机）
-
-仓库内 preset / external 可用 `workspace:*` 链本地 SDK。**用户自建工程**应使用发布到 registry 的 `@pi-square-lab/plugin-sdk` / `@pi-square-lab/plugin-vite` **semver**（sdk `^0.1.1`，手册随该版本进 node_modules；版本化热更新协议对应 vite `^0.1.1`，两者版本独立）。推出包含该脚手架的 Desktop 前，必须先发布对应的 vite 版本并确认 registry 可达。
-
-## 8. 调试闭环（dev loop）
-
-1. 用户插件首次先 `pnpm run install:pi-square` 装进 pi-square；用户在确认框里批准权限并启用后，再在工程目录跑 `npx pi-square-plugin-cli watch` 开启热更新，宿主会等待工程内的 `pi-square-plugin dev` 真正就绪，再改从源码加载。
-2. 热更新的开发进程由 Desktop 主进程持有，不需要另开 `vite build --watch`；`npx pi-square-plugin-cli watch --stop` 结束，回落到安装版。
-3. 修改 React 组件或 CSS 后由 Vite HMR 直接更新，组件状态在 Fast Refresh 可保留时不会丢失。
-4. 修改插件入口、`plugin.json`、locale 或 agent 资源时，宿主只替换当前插件的 activation，其他插件不重载。
-5. permissions、commands 等安装态能力需要正式同步时，再重新构建并安装 zip。
-
-宿主会一直保留安装版或系统插件 staging 作为稳定基线；工程内开发服务器确认 manifest 可访问并完成插件本地入口模块图转换后，才发送版本化 ready 握手并原子切换到源码 overlay。ready 前的依赖编译失败不会替换当前插件，运行中的服务器异常退出会先回退稳定版本并有限重启。React 等宿主共享依赖仍在 Renderer 的真实 share scope 中加载。
-
-`pnpm run dev` 可单独启动同一个开发服务器并输出 NDJSON 状态，主要用于宿主或工具集成；已经用 `pi-square-plugin-cli watch` 开了热更新时不要重复启动。安装更新版本仍会记为 **pending**，直到 `reload` 才切换正式安装态的 `activeVersion`。
-
-开发 Desktop 仓库内的 preset 时，不需要 `watch`。`apps/desktop` 的开发启动器默认会为当前
-`PI_SQUARE_TENANT` 包含的全部 preset 启动开发服务器；直接运行即可：
-
-```powershell
-pnpm -C apps/desktop run dev
-```
-
-需要缩小启动范围时，可显式指定逗号分隔的插件 id；显式设置为空字符串则关闭插件开发服务器，回落到
-staging 制品：
-
-```powershell
-$env:PI_SQUARE_PLUGIN_DEV="git,content-creation"
-pnpm -C apps/desktop run dev
-```
-
-仓库外工程使用 `PI_SQUARE_PLUGIN_DEV_ROOTS`，多个绝对路径以当前平台的 PATH 分隔符分开。该入口只在未打包的 Desktop 中生效；显式选择但尚未安装的 external 使用纯内存开发记录，退出 App 后不会写入插件注册表。
+仓库内执行 `pnpm -C apps/desktop run build:presets` 构建当前选择的随包插件。修改官方市场时，在市场仓库执行固定宿主提交对应的冻结安装、构建与候选验收，核对生成的索引和每份制品。测试不写入真实用户目录。
 
 ## 下一步
 

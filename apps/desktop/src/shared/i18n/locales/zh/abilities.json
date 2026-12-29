@@ -193,7 +193,7 @@
 		"permissionsSystemHint": "系统插件自动授予，不可更改",
 		"setupDialog": "启用与权限",
 		"setupDialogHint": "插件已安装。确认启用状态、宿主权限和可执行命令后才会生效。",
-		"updateSetupDialogHint": "新版本已下载，但尚未切换。新增权限默认勾选，请确认变更后激活新版本。",
+		"updateSetupDialogHint": "插件已更新。新版本默认停用，请重新选择权限、命令并确认启用。",
 		"permissionAdded": "本次新增",
 		"permissionRemoved": "本次移除",
 		"trustNotice": "插件代码会直接在应用渲染进程中运行。权限用于声明和约束宿主 API，不是安全沙箱；请只启用你信任的插件。",
@@ -702,7 +702,7 @@
 			"searchPlaceholder": "搜索已安装插件",
 			"importPackage": "导入插件包",
 			"emptyTitle": "暂无已安装的插件",
-			"emptyHint": "前往能力首页发现并安装插件，或从本地导入插件包",
+			"emptyHint": "前往能力首页发现并安装官方插件",
 			"required": "必需",
 			"toggleAria": "切换插件 {{name}}"
 		},

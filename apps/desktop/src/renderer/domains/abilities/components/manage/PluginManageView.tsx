@@ -12,7 +12,6 @@ export interface PluginManageViewProps {
 	readonly plugins: readonly PluginAbility[];
 	readonly model: AbilitiesModel;
 	readonly onOpenDetail: (item: PluginAbility) => void;
-	readonly onImportPlugin: () => void;
 	readonly onOpenHome: () => void;
 }
 
@@ -20,7 +19,6 @@ export function PluginManageView({
 	plugins,
 	model,
 	onOpenDetail,
-	onImportPlugin,
 	onOpenHome,
 }: PluginManageViewProps): JSX.Element {
 	const { t } = useTranslation("abilities");
@@ -75,10 +73,6 @@ export function PluginManageView({
 						/>
 					</div>
 				</div>
-				<Button variant="outline" size="sm" onClick={onImportPlugin}>
-					<span className="icon-[solar--upload-linear] h-3.5 w-3.5" />
-					{t("manage.plugins.importPackage")}
-				</Button>
 			</div>
 
 			{filtered.length === 0 ? (

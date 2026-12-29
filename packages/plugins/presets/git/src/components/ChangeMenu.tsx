@@ -23,7 +23,7 @@ export interface ChangeMenuHandlers {
 	onIgnore: (target: ChangeMenuTarget) => void;
 	onResolve: (target: ChangeMenuTarget, side: "ours" | "theirs" | "staged") => void;
 	onCopyPath: (target: ChangeMenuTarget, absolute: boolean) => void;
-	onRevealInFolder: (target: ChangeMenuTarget) => void;
+	onRevealInFolder?: (target: ChangeMenuTarget) => void;
 }
 
 function MenuItem({
@@ -96,11 +96,12 @@ export function ChangeMenuItems({
 			<Separator />
 			<MenuItem label={t("menu.copyRelativePath")} onSelect={run(() => handlers.onCopyPath(target, false))} />
 			<MenuItem label={t("menu.copyPath")} onSelect={run(() => handlers.onCopyPath(target, true))} />
-			{/* macOS 上那个「文件管理器」叫访达：同一件事，按平台叫它用户熟悉的名字。 */}
-			<MenuItem
-				label={t(isMac() ? "menu.revealInFinder" : "menu.revealInFolder")}
-				onSelect={run(() => handlers.onRevealInFolder(target))}
-			/>
+			{handlers.onRevealInFolder && (
+				<MenuItem
+					label={t(isMac() ? "menu.revealInFinder" : "menu.revealInFolder")}
+					onSelect={run(() => handlers.onRevealInFolder?.(target))}
+				/>
+			)}
 
 			{target.section === "unstaged" && (
 				<>

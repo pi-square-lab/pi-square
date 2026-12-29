@@ -10,6 +10,7 @@ import { withFirstInstallGrants } from "./plugin-install-options.js";
 import { unauthorizedAgentHandlers } from "./plugin-permission-policy.js";
 
 export interface PluginLifecycleDependencies {
+	onRetired?(listener: (id: string) => void): () => void;
 	listPlugins(): InstalledPlugin[];
 	installFromArchive(buffer: ArrayBuffer | Buffer, options?: PluginInstallOptions): Promise<InstalledPlugin>;
 	installFromUrl(url: string, options?: PluginInstallOptions): Promise<InstalledPlugin>;
@@ -43,10 +44,23 @@ export interface PluginLifecycleDependencies {
 }
 
 export class PluginLifecycleService {
+	private readonly offRetired?: () => void;
+
 	constructor(
 		private readonly actionService: Pick<PluginActionService, "clear">,
 		private readonly dependencies: PluginLifecycleDependencies,
-	) {}
+	) {
+		// 市场替换和完整性失效不经过 IPC 的手动禁用入口。
+		this.offRetired = dependencies.onRetired?.((id) => {
+			this.stopPluginResources(id, false);
+			this.actionService.clear(id);
+			this.dependencies.refreshRuntime();
+		});
+	}
+
+	dispose(): void {
+		this.offRetired?.();
+	}
 
 	/** 已安装插件一律返回：工作模式不再隐藏任何插件（零硬闸决策）。 */
 	list(): InstalledPlugin[] {
@@ -124,6 +138,8 @@ export class PluginLifecycleService {
 	revokePermissions(id: string, permissions: PluginPermission[]): InstalledPlugin {
 		const previous = this.findPlugin(id)?.grantedPermissions ?? [];
 		const plugin = this.dependencies.revokePermissions(id, permissions);
+		if (previous.includes("agent.command.spawn") && !plugin.grantedPermissions.includes("agent.command.spawn"))
+			this.dependencies.stopSpawns(id);
 		const revokedKinds = unauthorizedAgentHandlers(plugin.grantedPermissions);
 		if (revokedKinds.length > 0) {
 			this.dependencies.hardRevokeAgentHandlers(id, "Plugin Agent permission was revoked", revokedKinds);
@@ -153,6 +169,7 @@ export class PluginLifecycleService {
 	revokeCommands(id: string, names: string[]): InstalledPlugin {
 		const previous = this.findPlugin(id)?.grantedCommandNames ?? [];
 		const plugin = this.dependencies.revokeCommands(id, names);
+		if (countRemoved(previous, plugin.grantedCommandNames) > 0) this.dependencies.stopSpawns(id);
 		this.recordPluginEvent(plugin, "commands-revoked", {
 			commandCount: countRemoved(previous, plugin.grantedCommandNames),
 		});
@@ -166,6 +183,13 @@ export class PluginLifecycleService {
 		const previous = this.findPlugin(id);
 		if (!this.dependencies.applySetup) throw new Error("Plugin setup transaction is unavailable");
 		const plugin = this.dependencies.applySetup(id, input);
+		if (
+			previous &&
+			((previous.grantedPermissions.includes("agent.command.spawn") &&
+				!plugin.grantedPermissions.includes("agent.command.spawn")) ||
+				countRemoved(previous.grantedCommandNames, plugin.grantedCommandNames) > 0)
+		)
+			this.dependencies.stopSpawns(id);
 		if (previous && countRemoved(previous.grantedPermissions, plugin.grantedPermissions) > 0) {
 			const revokedKinds = unauthorizedAgentHandlers(plugin.grantedPermissions);
 			if (revokedKinds.length > 0)

@@ -26,6 +26,11 @@ describe("readDeclaredSkillIconReference", () => {
 				"---\nmetadata:\n  pi-square:\n    presentation:\n      icon: assets/icon.svg\n---\n",
 			),
 		).toBe("assets/icon.svg");
+		expect(
+			readDeclaredSkillIconReference(
+				"---\nmetadata:\n  piSquare:\n    presentation:\n      icon: assets/wrong.svg\n---\n",
+			),
+		).toBeUndefined();
 		expect(readDeclaredSkillIconReference("no frontmatter")).toBeUndefined();
 	});
 

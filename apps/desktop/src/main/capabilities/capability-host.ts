@@ -7,7 +7,8 @@ import { ArtifactStore } from "../artifacts/artifact-store.js";
 import { getBrowserAutomationService } from "../browser-automation/index.js";
 import { JobManager } from "../jobs/job-manager.js";
 import { getAppLogger } from "../logger.js";
-import { listPlugins } from "../plugins/plugin-catalog.js";
+import { listPlugins, onPluginRetired } from "../plugins/plugin-catalog.js";
+import { isRuntimePlugin } from "../plugins/plugin-permission-policy.js";
 import { registerDesktopDomainProviders } from "./domain-providers.js";
 import { registerDesktopFoundationProviders } from "./foundation-providers.js";
 import { PluginCapabilityAdapter } from "./integrations/plugin/index.js";
@@ -44,6 +45,10 @@ function createDesktopCapabilityHost(): DesktopCapabilityHost {
 	const domainRegistration = registerDesktopDomainProviders(hub.domain, artifacts, jobs);
 	const access = new CapabilityAccessController(hub, { audit: auditCapabilityAccess });
 	const pluginAdapter = new PluginCapabilityAdapter(access, {
+		resolveEntryUrl: (pluginId) => {
+			const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
+			return plugin?.enabled && isRuntimePlugin(plugin) ? plugin.entryUrl : undefined;
+		},
 		resolvePermissions: (pluginId) => {
 			const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
 			if (!plugin || !plugin.enabled) return [];
@@ -55,7 +60,7 @@ function createDesktopCapabilityHost(): DesktopCapabilityHost {
 		},
 		isOfficialPlugin: (pluginId) => {
 			const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
-			return plugin?.enabled === true && plugin.trustLevel === "official";
+			return plugin?.enabled === true && plugin.source === "system" && plugin.trustLevel === "official";
 		},
 		onSessionLifecycle: (event) => {
 			if (event.type === "opened") {
@@ -91,12 +96,14 @@ function createDesktopCapabilityHost(): DesktopCapabilityHost {
 		// renderer capability session. They must survive renderer reloads so the
 		// replacement session can reconcile an in-flight media operation.
 	});
+	const unsubscribeRetired = onPluginRetired((id) => pluginAdapter.retirePlugin(id));
 	const themeAdapter = new ThemeCapabilityAdapter(access);
 	return {
 		access,
 		adapters: Object.freeze({ plugin: pluginAdapter, theme: themeAdapter }),
 		hub,
 		dispose: () => {
+			unsubscribeRetired();
 			pluginAdapter.dispose();
 			themeAdapter.dispose();
 			domainRegistration.dispose();

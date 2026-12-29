@@ -23,6 +23,7 @@ export const PLUGIN_CAPABILITY_PERMISSIONS = {
 } as const;
 
 export interface PluginCapabilityAdapterOptions {
+	readonly resolveEntryUrl?: (pluginId: string) => string | undefined;
 	readonly isOfficialPlugin: (pluginId: string) => boolean;
 	readonly resolvePermissions: (pluginId: string) => readonly string[];
 	readonly resolveBrowserAllowedHosts?: (pluginId: string) => readonly string[];
@@ -31,7 +32,11 @@ export interface PluginCapabilityAdapterOptions {
 	readonly onBrowserSessionsReleased?: (pluginId: string, browserSessionIds: readonly string[]) => void;
 }
 
-export type PluginCapabilitySessionCloseReason = "renderer-requested" | "renderer-replaced" | "host-disposed";
+export type PluginCapabilitySessionCloseReason =
+	| "renderer-requested"
+	| "renderer-replaced"
+	| "plugin-retired"
+	| "host-disposed";
 
 export type PluginCapabilitySessionLifecycleEvent =
 	| {
@@ -54,6 +59,8 @@ export type ClosedPluginCapabilitySession = Extract<PluginCapabilitySessionLifec
 
 export interface PluginCapabilitySession {
 	readonly access: CapabilityAccessHandle;
+	readonly official: boolean;
+	readonly permissions: ReadonlySet<string>;
 	readonly ownerId: string;
 	readonly pluginId: string;
 	readonly browserSessionIds: Set<string>;

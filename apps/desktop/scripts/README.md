@@ -349,7 +349,7 @@ pnpm run dist:opensource
 pnpm run dist:opensource --target dir
 ```
 
-该入口读取 `.env.opensource`，固定使用 GitHub provider，并为客户端更新仓库提供默认值；fork 可在文件或 shell 中覆盖更新 owner、repo。能力 Marketplace 未配置 `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` 时内置 pi-square 官方源并读取 `gh-pages` 分发；fork 可用该变量替换成自己的仓库，未显式配置 ref 时仍默认读取 `main`。
+该入口读取 `.env.opensource`，不注入任何应用更新源。默认市场为 `pi-square-lab/pi-square-marketplace` 的 `gh-pages`；使用独立 GitHub 来源无需启用应用更新。
 
 需要只生成某一种 Linux 格式时，在 `apps/desktop` 使用独立的 `package:*` 入口；不带格式的入口一次生成正式发布使用的 AppImage、DEB 和 RPM：
 
@@ -381,11 +381,13 @@ Windows ARM64 用 `pnpm run package:win:arm64`，同样一次生成 Inno、MSI �
 
 ## Desktop 自动更新发布
 
+> **历史设计，不适用于当前 pi-square。** Desktop 只支持未签名 QA 构建，自动更新和发布未授权。下方地址仅为不可用的历史示例，不得执行旧发布步骤或读取旧凭据。插件独立更新见[市场协议](../../../docs/open-marketplace.md)。
+
 客户端统一使用 `electron-updater`，更新源由打包时的环境变量决定，与目标操作系统无关：
 
 - `PI_SQUARE_UPDATE_PROVIDER=generic`：R2、自建对象存储或任意静态 HTTP/CDN。
 - `PI_SQUARE_UPDATE_PROVIDER=github`：公开 GitHub Releases。
-- 未设置 `PI_SQUARE_UPDATE_PROVIDER`：默认使用 stable 更新源 `https://releases.tengen.dev/desktop/stable`。
+- 未设置 `PI_SQUARE_UPDATE_PROVIDER`：默认使用 stable 更新源 `https://releases.example.invalid/desktop/stable`。
 - `PI_SQUARE_UPDATE_PROVIDER=none`：不受支持，打包时直接失败；所有可打包产物都必须有更新源配置。
 
 发布 workflow 的最后一步会执行 `node scripts/verify-update-feed.mjs`：它读取三平台 metadata，确认版本与本次发布版本一致，并对每个引用的安装包执行公开可读性检查。CDN 不支持 HEAD 时会回退到 Range GET。只有不发布的手动构建跳过公开 feed 检查；手动 `test` / `stable` 发布与 tag 发布一样会在上传后执行该检查。
@@ -393,7 +395,7 @@ Windows ARM64 用 `pnpm run package:win:arm64`，同样一次生成 Inno、MSI �
 正式环境默认读取：
 
 ```text
-https://releases.tengen.dev/desktop/stable
+https://releases.example.invalid/desktop/stable
 ```
 
 ### 使用 test 通道验证真实升级
@@ -444,7 +446,7 @@ PI_SQUARE_R2_ACCESS_KEY_ID
 PI_SQUARE_R2_SECRET_ACCESS_KEY
 PI_SQUARE_R2_BUCKET
 PI_SQUARE_R2_PREFIX=desktop/stable
-PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/stable
+PI_SQUARE_UPDATE_URL=https://releases.example.invalid/desktop/stable
 ```
 
 脚本解析 `latest*.yml`，发布清单引用的版本化安装包、对应 blockmap，以及与清单版本精确匹配的 Windows MSI/ZIP 补充制品；大文件使用 16 MiB S3 multipart 分片。上传前会读取公开通道的现有清单，拒绝用更低版本覆盖；安装包经公开域名验证可读后才覆盖 `latest*.yml`，避免客户端读到尚未完整发布的版本。R2 自定义域名应对安装包启用长期缓存；`latest*.yml` 保持短缓存，不要被 Cache Everything 规则强制长缓存。

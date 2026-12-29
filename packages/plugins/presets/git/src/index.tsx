@@ -11,9 +11,9 @@ import {
 	setAiApi,
 	setFsApi,
 	setGitCommand,
-	setOfficialApi,
 	setPanelOpener,
 	setPanelResizer,
+	setRevealInFolder,
 	setStorageApi,
 	setUiApi,
 } from "./git/runtime";
@@ -24,9 +24,9 @@ export default definePlugin({
 		// Stash the command API for panels (zero-prop activity-tab components read it
 		// via the globalThis runtime holder).
 		setGitCommand(ctx.command);
-		// 同理：右键菜单的「忽略此文件」要写 .gitignore，「在文件管理器中显示」走官方窄口子。
 		setFsApi(ctx.fs);
-		setOfficialApi(ctx.official);
+		// ctx.official 总是存在，只有随包版才有 gateway。仅据此显示菜单，实际调用仍由宿主校验。
+		setRevealInFolder(ctx.gateway ? ctx.official.shell.showItemInFolder : null);
 		// 提交信息草稿按仓库持久化，避免切会话/重启后白写一场。
 		setStorageApi(ctx.storage);
 		// 提交信息的一键生成走宿主推理，不建会话、不落 session 文件。
@@ -41,14 +41,15 @@ export default definePlugin({
 		// 顶栏状态里的「打开 Git 面板」只需要把标签卡拿到眼前，不覆盖用户拖出来的宽度。
 		setPanelOpener(() => ctx.ui.openActivityTab(CHANGES_TAB_ID));
 
-		// Refresh the panel after each agent turn (it may have edited files or run git commands).
-		// 标签卡本身的显隐由 useGitTabMeta 按工作空间决定；turn 结束时作废探测缓存让它重算一次。
-		ctx.conversation.on((event) => {
-			if (event.type === "turn-end") {
-				invalidateGitTabProbe();
-				emitRefreshSignal();
-			}
-		});
+		// 自动刷新是可选能力，未授予会话读取权限不影响其他 UI 注册。
+		if (ctx.permissions.has("agent.session.read")) {
+			ctx.conversation.on((event) => {
+				if (event.type === "turn-end") {
+					invalidateGitTabProbe();
+					emitRefreshSignal();
+				}
+			});
+		}
 
 		// 顶栏状态：分支名 + 未提交文件数，点开就能切分支 / 提交 / 拉推。
 		// 声明 `pin: "prefer"`：用户没调整过布局时它优先上顶栏——「我在哪个分支」

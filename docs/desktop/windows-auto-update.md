@@ -1,5 +1,7 @@
 # Windows 自动更新、R2 发版与排障
 
+> **历史设计，不适用于当前 pi-square。** Desktop 只支持未签名 QA 构建，自动更新和发布未授权。下方地址仅为不可用的历史示例，不得执行旧发布步骤或读取旧凭据。插件独立更新见[市场协议](../open-marketplace.md)。
+
 本文记录 pi-square Desktop Windows 自动更新从服务端发版迁移到 R2/GitHub Releases 的最终方案、实现细节、完整验证流程，以及开发期间遇到的问题。它是当前 Windows 更新链路的维护手册。
 
 ## 1. 当前结论
@@ -44,8 +46,8 @@ Windows 只需要发布一个 EXE 安装包及其 blockmap，不需要为了自�
 
 | 构建用途 | `PI_SQUARE_UPDATE_PROVIDER` | 更新源 | 建议地址 |
 |---|---|---|---|
-| 官方稳定版 | `generic` | R2 + Cloudflare CDN | `https://releases.tengen.dev/desktop/stable` |
-| 本地闭环测试 | `generic` | R2 独立前缀 | `https://releases.tengen.dev/desktop/test` |
+| 官方稳定版 | `generic` | R2 + Cloudflare CDN | `https://releases.example.invalid/desktop/stable` |
+| 本地闭环测试 | `generic` | R2 独立前缀 | `https://releases.example.invalid/desktop/test` |
 | 开源版本 | `github` | 公开 GitHub Releases | 仓库 Release |
 | 未配置 provider | (默认) | R2 + Cloudflare CDN | 使用 stable 默认地址 |
 
@@ -199,10 +201,10 @@ Windows 发布 EXE 的原因：
 
 ```dotenv
 PI_SQUARE_UPDATE_PROVIDER=generic
-PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
+PI_SQUARE_UPDATE_URL=https://releases.example.invalid/desktop/test
 ```
 
-构建脚本默认 `PI_SQUARE_BUILD_ENV=development`，`prepare-pack.js` 显式调用 `loadBuildEnv()` 读取 `.env.development`；Shell 中显式设置的变量优先级更高。未设置 `PI_SQUARE_UPDATE_PROVIDER` 时默认使用 `generic`，更新地址默认为 `https://releases.tengen.dev/desktop/stable`，因此会生成 `app-update.yml`。打包不支持无更新源配置；`PI_SQUARE_UPDATE_PROVIDER=none` 会在构建期直接失败。
+构建脚本默认 `PI_SQUARE_BUILD_ENV=development`，`prepare-pack.js` 显式调用 `loadBuildEnv()` 读取 `.env.development`；Shell 中显式设置的变量优先级更高。未设置 `PI_SQUARE_UPDATE_PROVIDER` 时默认使用 `generic`，更新地址默认为 `https://releases.example.invalid/desktop/stable`，因此会生成 `app-update.yml`。打包不支持无更新源配置；`PI_SQUARE_UPDATE_PROVIDER=none` 会在构建期直接失败。
 
 直接调用底层发布命令时，发布期变量必须写在 Shell 里：
 
@@ -212,7 +214,7 @@ export PI_SQUARE_R2_ACCESS_KEY_ID=<access-key-id>
 export PI_SQUARE_R2_SECRET_ACCESS_KEY=<secret-access-key>
 export PI_SQUARE_R2_BUCKET=pi-square-releases
 export PI_SQUARE_R2_PREFIX=desktop/test
-export PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
+export PI_SQUARE_UPDATE_URL=https://releases.example.invalid/desktop/test
 ```
 
 原因：`publish-update-artifacts-r2.mjs` 直接读 `process.env`，不调用 `loadBuildEnv()`；而 `publish:updates:r2` 是 `bun run` 拉起 `node` 子进程，Bun 的 dotenv 自动加载只作用于 Bun 运行时自身的进程，不会传给它 spawn 的 node。凭据缺失时报 `[publish-updates-r2] missing PI_SQUARE_R2_ACCOUNT_ID`。
@@ -232,7 +234,7 @@ PI_SQUARE_R2_ACCESS_KEY_ID=<access-key-id>
 PI_SQUARE_R2_SECRET_ACCESS_KEY=<secret-access-key>
 PI_SQUARE_R2_BUCKET=pi-square-releases
 PI_SQUARE_R2_PREFIX=desktop/test
-PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
+PI_SQUARE_UPDATE_URL=https://releases.example.invalid/desktop/test
 ```
 
 R2 Token 只授予目标 Bucket 的对象读写权限。凭据只供发布脚本访问 R2 S3 API，不会写入桌面安装包；安装包只包含公开更新 URL。
@@ -367,8 +369,8 @@ CDN 命中可减少 R2 Class B 读取；回源未命中仍会产生 R2 操作。
 差分下载要求自定义域名对 EXE 支持标准字节范围请求。应返回 `206 Partial Content` 和正确的 `Content-Range`。
 
 ```powershell
-curl.exe -I "https://releases.tengen.dev/desktop/test/pi-square-<version>-win-x64.exe"
-curl.exe -r 0-1023 -o NUL -D - "https://releases.tengen.dev/desktop/test/pi-square-<version>-win-x64.exe"
+curl.exe -I "https://releases.example.invalid/desktop/test/pi-square-<version>-win-x64.exe"
+curl.exe -r 0-1023 -o NUL -D - "https://releases.example.invalid/desktop/test/pi-square-<version>-win-x64.exe"
 ```
 
 第二条响应应为 206。当前 `generic` provider 设置了 `useMultipleRangeRequest=true`：electron-updater 先把相邻变化块合并为下载区间，再把最多 1000 个差分任务中的远程区间放进一个 multipart Range 请求，避免跨地域链路逐个串行请求。
@@ -376,7 +378,7 @@ curl.exe -r 0-1023 -o NUL -D - "https://releases.tengen.dev/desktop/test/pi-squa
 还必须验证多区间响应：
 
 ```powershell
-curl.exe -H "Range: bytes=0-9,100-109" -o NUL -D - "https://releases.tengen.dev/desktop/test/pi-square-<version>-win-x64.exe"
+curl.exe -H "Range: bytes=0-9,100-109" -o NUL -D - "https://releases.example.invalid/desktop/test/pi-square-<version>-win-x64.exe"
 ```
 
 响应必须是 `206 Partial Content`，且 `Content-Type` 包含 `multipart/byteranges; boundary=...`。只支持单区间 206 不足以启用 multipart Range。
@@ -400,7 +402,7 @@ curl.exe -H "Range: bytes=0-9,100-109" -o NUL -D - "https://releases.tengen.dev/
 
 ```text
 PI_SQUARE_UPDATE_PROVIDER=generic
-PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/stable
+PI_SQUARE_UPDATE_URL=https://releases.example.invalid/desktop/stable
 PI_SQUARE_R2_PREFIX=desktop/stable
 ```
 

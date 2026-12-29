@@ -5,6 +5,7 @@ import type {
 	OpenMarketplaceMcpRuntimeProgress,
 } from "../../../preload/api-types/abilities.js";
 import type { McpServerConfigData } from "../../../preload/api-types/mcp.js";
+import { supportsMarketplaceOverlay } from "../../../shared/official-marketplace.js";
 import { rejectExternalPlugin } from "../../plugins/external-plugin-policy.js";
 import {
 	getSkillBaseDir,
@@ -18,7 +19,13 @@ import {
 	logAbilityInstallFailed,
 	logAbilityInstallStarted,
 } from "../ability-lifecycle-log.js";
+import { fetchVerifiedMarketplacePluginArtifact } from "./marketplace-plugin-artifact.js";
 import type { MarketplaceAbilityManifest } from "./marketplace-schema.js";
+import {
+	DEFAULT_MARKETPLACE_SOURCE_ID,
+	OFFICIAL_MARKETPLACE_REF,
+	OFFICIAL_MARKETPLACE_REPOSITORY,
+} from "./official-marketplace-source.js";
 import {
 	installOpenMarketplaceAbility,
 	type OpenMarketplaceInstallerDependencies,
@@ -106,7 +113,46 @@ export async function installOpenMarketplaceAbilityInDesktop(
 ): Promise<void> {
 	if (ability.type === "bundle") throw new Error("Bundles are installed through their members");
 	if (ability.type === "mcp") throw new Error("MCP abilities are installed through MCP settings");
-	if (ability.type === "plugin") return rejectExternalPlugin();
+	if (ability.type === "plugin") {
+		const [release] = ability.releases ?? [];
+		const id = ability.slug;
+		if (
+			!supportsMarketplaceOverlay(id) ||
+			!release ||
+			ability.releases?.length !== 1 ||
+			release.version !== ability.version ||
+			origin.sourceId !== DEFAULT_MARKETPLACE_SOURCE_ID ||
+			origin.repository !== OFFICIAL_MARKETPLACE_REPOSITORY ||
+			origin.ref !== OFFICIAL_MARKETPLACE_REF ||
+			origin.marketplace !== "pi-square-marketplace" ||
+			release.artifact.url !==
+				`${OFFICIAL_MARKETPLACE_REPOSITORY}/releases/download/${id}-v${ability.version}/${id}-${ability.version}.pisquarepkg`
+		)
+			return rejectExternalPlugin();
+		const { installMarketplacePlugin, listPlugins } = await import("../../plugins/plugin-catalog.js");
+		const current = () => listPlugins().find((plugin) => plugin.id === id && !plugin.required);
+		const before = current();
+		if (!before) return rejectExternalPlugin();
+		const bytes = await fetchVerifiedMarketplacePluginArtifact(release, id, origin.repository);
+		// 下载期间卸载或切代不能把已经撤下的市场版本重新装回。
+		if (current()?.entryUrl !== before.entryUrl) throw new Error("Concurrent marketplace plugin change");
+		await installMarketplacePlugin(bytes, {
+			id,
+			version: release.version,
+			sha256: release.artifact.sha256,
+			permissions: release.permissions,
+			commands: release.commands,
+			pluginApiVersion: release.pluginApiVersion,
+			origin,
+		});
+		recordAbilityInstall("plugin", id, ability.version, {
+			origin,
+			configVersion: ability.configVersion,
+			slug: id,
+			catalogId: `github:${origin.sourceId}:plugin:${id}`,
+		});
+		return;
+	}
 	const logContext = marketplaceInstallContext(ability, origin);
 	logAbilityInstallStarted({ abilityType: ability.type, abilityId: ability.slug, ...logContext });
 	try {

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MarketplaceSource, OpenMarketplaceSnapshot } from "../../../preload/api-types/abilities";
-import { MarketplaceSourceStore } from "./marketplace-source-store";
+import { getDefaultMarketplaceSource, MarketplaceSourceStore } from "./marketplace-source-store";
 import { OpenMarketplaceManager } from "./open-marketplace-manager";
 
 const { marketplaceLog } = vi.hoisted(() => ({
@@ -262,6 +262,39 @@ describe("OpenMarketplaceManager", () => {
 		unsubscribe();
 		publishBackgroundUpdate?.();
 		expect(listener).toHaveBeenCalledOnce();
+	});
+
+	it("isolates built-in credentials and only dispatches canonical official plugin installs", async () => {
+		const root = await temporaryRoot();
+		const credentials = memoryCredentialStore();
+		const official = getDefaultMarketplaceSource();
+		credentials.values.set(official.id, "previous-distribution");
+		const install = vi.fn(async () => undefined);
+		const create = (source: MarketplaceSource) =>
+			new OpenMarketplaceManager({
+				appVersion: "0.1.14",
+				store: new MarketplaceSourceStore({ filePath: join(root, "sources.json"), defaultSources: [source] }),
+				cacheRoot: join(root, "cache"),
+				credentialStore: credentials.store,
+				workerFactory: () => ({
+					list: vi.fn(),
+					listCached: vi.fn(),
+					refresh: vi.fn(),
+					install,
+					prepareMcp: vi.fn(),
+					mcpSetupStatus: vi.fn(),
+				}),
+			});
+		const manager = create(official);
+		expect(manager.listSources()[0]?.credentialConfigured).toBeFalsy();
+		await manager.install("plugin", "git");
+		expect(install).toHaveBeenCalledWith("plugin", "git");
+		manager.updateSource(official.id, { credential: "new-source" });
+		expect(manager.listSources()[0]?.credentialConfigured).toBe(true);
+		const mirror = create({ ...official, archiveUrl: "https://example.org/mirror.zip" });
+		expect(mirror.listSources()[0]?.credentialConfigured).toBeFalsy();
+		await expect(mirror.install("plugin", "git")).rejects.toThrow(/Only bundled/);
+		expect(credentials.values.get(official.id)).toBe("previous-distribution");
 	});
 
 	it("stores source credentials outside source metadata and can clear them", async () => {

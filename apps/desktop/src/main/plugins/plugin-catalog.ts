@@ -6,9 +6,11 @@ import type {
 	InstalledPlugin,
 	PluginInstallOptions,
 	PluginPermission,
+	PluginSetupInput,
 	PluginsChangedEvent,
 } from "../../preload/api-types/plugins.js";
 import { PLUGIN_CONTRIBUTION_CHANNELS } from "../../shared/plugin-ipc.js";
+import { removeAbilityLedgerEntry } from "../abilities/ability-ledger.js";
 import { logAbilityRuntimeLoaded } from "../abilities/ability-lifecycle-log.js";
 import { getDesktopCredentialVault } from "../credentials/desktop-credential-vault.js";
 import { getAppLogger } from "../logger.js";
@@ -16,8 +18,10 @@ import { BUNDLED_PLUGIN_INDEX } from "./bundled-plugin-index.js";
 import { DesktopPluginAgentHandlerRegistry } from "./coding-agent-handler-registry.js";
 import { desktopPluginHookRegistry } from "./coding-agent-hook-registry.js";
 import { rejectExternalPlugin } from "./external-plugin-policy.js";
+import { type MarketplacePluginExpectation, MarketplacePluginStore } from "./marketplace-plugin-store.js";
 import { PluginAgentContributionService } from "./plugin-agent-contribution-service.js";
 import { PLUGIN_API_VERSION } from "./plugin-api-version.js";
+import { unauthorizedAgentHandlers } from "./plugin-permission-policy.js";
 import { SystemPluginPreferenceStore } from "./plugin-registry-store.js";
 import { PluginSecretsStore } from "./plugin-secrets-store.js";
 import { SystemPluginCatalog } from "./plugin-system-catalog.js";
@@ -29,6 +33,17 @@ const REQUIRED_SYSTEM_PLUGIN_IDS = new Set<string>([CORE_ACTION_PLUGIN_ID]);
 const systemPrefsPath = join(getPiSquareHomePath(), "system-plugin-prefs.json");
 const pluginLog = getAppLogger("plugin");
 const systemPluginPreferences = new SystemPluginPreferenceStore(systemPrefsPath);
+const marketplace = new MarketplacePluginStore(
+	join(getPiSquareHomePath(), "marketplace-plugins"),
+	getDesktopCredentialVault(),
+	pluginLog,
+);
+const retiredListeners = new Set<(id: string) => void>();
+
+export function onPluginRetired(listener: (id: string) => void): () => void {
+	retiredListeners.add(listener);
+	return () => retiredListeners.delete(listener);
+}
 
 export const pluginAgentContributionService: PluginAgentContributionService = new PluginAgentContributionService({
 	listPlugins,
@@ -52,6 +67,7 @@ export const pluginSystemCatalog: SystemPluginCatalog = new SystemPluginCatalog(
 	baseDir: systemPluginsBaseDir,
 	indexPath: () => join(app.isPackaged ? app.getAppPath() : devStagingRoot(), BUNDLED_PLUGIN_INDEX),
 	preferences: systemPluginPreferences,
+	marketplace,
 	requiredPluginIds: REQUIRED_SYSTEM_PLUGIN_IDS,
 	hostApiVersion: PLUGIN_API_VERSION,
 	isPackaged: app.isPackaged,
@@ -59,6 +75,13 @@ export const pluginSystemCatalog: SystemPluginCatalog = new SystemPluginCatalog(
 	onRetire(id) {
 		for (const captured of inFlightEffects) if (captured.id === id) captured.grantedPermissions = [];
 		pluginAgentContributionService.hardRevokeHandlers(id, "Bundled plugin revoked: disabled or replaced");
+		for (const listener of retiredListeners) {
+			try {
+				listener(id);
+			} catch (error) {
+				pluginLog.warn(`Plugin retirement failed: ${id}`, error);
+			}
+		}
 	},
 	logger: pluginLog,
 });
@@ -156,34 +179,35 @@ export function getPluginsBaseDir(): string {
 
 const pluginSecretsStore = new PluginSecretsStore(getDesktopCredentialVault());
 
-export function getPluginSecret(pluginId: string, key: string): string | undefined {
+function secretOwner(pluginId: string) {
 	validatePluginId(pluginId);
-	return pluginSecretsStore.get(pluginId, key);
+	const plugin = listPlugins().find((item) => item.id === pluginId);
+	if (!plugin) throw new Error(`Plugin not found: ${pluginId}`);
+	return plugin.source === "remote" ? `marketplace:${pluginId}:${basename(plugin.rootPath)}` : pluginId;
+}
+
+export function getPluginSecret(pluginId: string, key: string): string | undefined {
+	return pluginSecretsStore.get(secretOwner(pluginId), key);
 }
 
 export function hasPluginSecret(pluginId: string, key: string): boolean {
-	validatePluginId(pluginId);
-	return pluginSecretsStore.has(pluginId, key);
+	return pluginSecretsStore.has(secretOwner(pluginId), key);
 }
 
 export function listPluginSecretKeys(pluginId: string): string[] {
-	validatePluginId(pluginId);
-	return pluginSecretsStore.keys(pluginId);
+	return pluginSecretsStore.keys(secretOwner(pluginId));
 }
 
 export function setPluginSecret(pluginId: string, key: string, value: string): void {
-	validatePluginId(pluginId);
-	pluginSecretsStore.set(pluginId, key, value);
+	pluginSecretsStore.set(secretOwner(pluginId), key, value);
 }
 
 export function deletePluginSecret(pluginId: string, key: string): void {
-	validatePluginId(pluginId);
-	pluginSecretsStore.delete(pluginId, key);
+	pluginSecretsStore.delete(secretOwner(pluginId), key);
 }
 
 export function clearPluginSecrets(pluginId: string): void {
-	validatePluginId(pluginId);
-	pluginSecretsStore.clear(pluginId);
+	pluginSecretsStore.clear(secretOwner(pluginId));
 }
 
 export function listPlugins(): InstalledPlugin[] {
@@ -203,43 +227,109 @@ export async function installPluginFromUrl(_url: string, _options?: PluginInstal
 export async function installPluginFromPath(_path: string, _options?: PluginInstallOptions): Promise<InstalledPlugin> {
 	return rejectExternalPlugin();
 }
-export function uninstallPlugin(_id: string): never {
-	return rejectExternalPlugin();
+
+function managedPlugin(id: string): InstalledPlugin {
+	validatePluginId(id);
+	const plugin = listPlugins().find((candidate) => candidate.id === id);
+	if (plugin?.source !== "remote") return rejectExternalPlugin();
+	return plugin;
 }
-export function grantPluginPermissions(_id: string, _permissions: PluginPermission[]): never {
-	return rejectExternalPlugin();
+
+export async function installMarketplacePlugin(
+	buffer: Buffer,
+	expected: MarketplacePluginExpectation,
+): Promise<InstalledPlugin> {
+	const { id } = expected;
+	validatePluginId(id);
+	const requireBase = () => {
+		const current = discoverSystemPlugins(true).find((plugin) => plugin.id === id);
+		if (!current || current.required) throw new Error(`No replaceable bundled plugin: ${id}`);
+		return current;
+	};
+	const previous = requireBase();
+	await marketplace.install(buffer, expected, () => {
+		const current = requireBase();
+		if (current.rootPath !== previous.rootPath) throw new Error("Concurrent marketplace plugin change");
+		return current;
+	});
+	const plugin = reloadPlugin(id);
+	if (plugin.source !== "remote" || plugin.version !== expected.version)
+		throw new Error("Marketplace install did not activate");
+	return plugin;
 }
-export function revokePluginPermissions(_id: string, _permissions: PluginPermission[]): never {
-	return rejectExternalPlugin();
+
+export function uninstallPlugin(id: string): void {
+	managedPlugin(id);
+	marketplace.uninstall(id);
+	discoverSystemPlugins(true);
+	try {
+		removeAbilityLedgerEntry("plugin", id);
+	} finally {
+		broadcastPluginChanged(id);
+	}
 }
-export function applyPluginSetup(
-	_id: string,
-	_input: { enabled: boolean; grantedPermissions: PluginPermission[]; grantedCommands: string[] },
-): never {
-	return rejectExternalPlugin();
+
+function editSetup(id: string, change: (input: PluginSetupInput) => void) {
+	const plugin = managedPlugin(id);
+	const setup = {
+		enabled: plugin.enabled,
+		grantedPermissions: plugin.grantedPermissions,
+		grantedCommands: plugin.grantedCommandNames,
+	};
+	change(setup);
+	return applyPluginSetup(id, setup);
+}
+
+export function grantPluginPermissions(id: string, permissions: PluginPermission[]): InstalledPlugin {
+	return editSetup(id, (setup) => setup.grantedPermissions.push(...permissions));
+}
+export function revokePluginPermissions(id: string, permissions: PluginPermission[]): InstalledPlugin {
+	return editSetup(id, (setup) => {
+		setup.grantedPermissions = setup.grantedPermissions.filter((permission) => !permissions.includes(permission));
+	});
+}
+export function applyPluginSetup(id: string, input: PluginSetupInput): InstalledPlugin {
+	const current = managedPlugin(id);
+	marketplace.setup(current, input);
+	const revoked = unauthorizedAgentHandlers(input.grantedPermissions);
+	if (
+		revoked.length &&
+		current.grantedPermissions.some((permission) => !input.grantedPermissions.includes(permission))
+	)
+		pluginAgentContributionService.hardRevokeHandlers(id, "Plugin Agent permission was revoked", revoked);
+	return reloadPlugin(id);
 }
 
 export function setPluginEnabled(id: string, enabled: boolean): InstalledPlugin {
 	validatePluginId(id);
+	if (!isSystemPluginId(id))
+		return editSetup(id, (setup) => {
+			setup.enabled = enabled;
+		});
 	const plugin = pluginSystemCatalog.setEnabled(id, enabled);
 	broadcastPluginChanged(id);
 	return plugin;
 }
 export function grantPluginCommands(id: string, names: string[]): InstalledPlugin {
 	validatePluginId(id);
+	if (!isSystemPluginId(id)) return editSetup(id, (setup) => setup.grantedCommands.push(...names));
 	const plugin = pluginSystemCatalog.grantCommands(id, names);
 	broadcastPluginChanged(id);
 	return plugin;
 }
 export function revokePluginCommands(id: string, names: string[]): InstalledPlugin {
 	validatePluginId(id);
+	if (!isSystemPluginId(id))
+		return editSetup(id, (setup) => {
+			setup.grantedCommands = setup.grantedCommands.filter((name) => !names.includes(name));
+		});
 	const plugin = pluginSystemCatalog.revokeCommands(id, names);
 	broadcastPluginChanged(id);
 	return plugin;
 }
 export function reloadPlugin(id: string): InstalledPlugin {
 	validatePluginId(id);
-	if (!isSystemPluginId(id)) return rejectExternalPlugin();
+	if (!listPlugins().some((plugin) => plugin.id === id)) return rejectExternalPlugin();
 	const plugin = discoverSystemPlugins(true).find((p) => p.id === id);
 	if (!plugin) {
 		broadcastPluginChanged(id);

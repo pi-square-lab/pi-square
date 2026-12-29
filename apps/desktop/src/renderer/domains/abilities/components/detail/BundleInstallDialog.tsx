@@ -94,7 +94,7 @@ export function BundleInstallDialog({
 													? t("bundle.missing")
 													: resolved.needsUpdate
 														? t("status.updateAvailable")
-														: resolved.installed || resolved.readonly
+													: resolved.installed || (resolved.readonly && resolved.type !== "plugin")
 															? t("bundle.memberInstalled")
 															: t("bundle.memberNotInstalled")}
 											</p>

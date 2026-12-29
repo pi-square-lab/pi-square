@@ -9,6 +9,7 @@ import type { LoadedPlugin } from "./plugin-local-contributions";
 function loadedPlugin(id: string, dispose: () => Promise<void>): LoadedPlugin {
 	return {
 		id,
+		activationKey: id,
 		name: id,
 		version: "1.0.0",
 		defaultLocale: "en",

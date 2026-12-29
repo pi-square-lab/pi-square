@@ -56,7 +56,8 @@ export async function loadPlugin(plugin: InstalledPlugin, onChanged: () => void)
 		definition = await loadPluginDefinition(plugin);
 		const pendingRuntimeRegistrations: Promise<void>[] = [];
 		stage = "open-capability-session";
-		capabilitySessionId = await window.piSquare.plugins.internalCapabilities.openSession(plugin.id);
+		// 加载期间同 ID、同版本也可能被替换；由宿主按原入口（含代次标记）核对授权对象。
+		capabilitySessionId = await window.piSquare.plugins.internalCapabilities.openSession(plugin.id, plugin.entryUrl);
 		capabilitySessionDiagnosticId = capabilitySessionId;
 		pluginRendererCapabilityHost.bindSession(capabilitySessionId, plugin);
 		const secretsApi = createPluginSecretsApi(plugin, capabilitySessionId, disposers);

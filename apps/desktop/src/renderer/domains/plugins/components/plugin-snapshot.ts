@@ -1,36 +1,29 @@
-export interface InstalledPluginSnapshotEntry {
-	id: string;
-	enabled: boolean;
-}
+import type { InstalledPlugin } from "@preload/api";
+import { type LoadedPlugin, pluginActivationKey } from "../runtime/plugin-local-contributions";
 
-export interface LoadedPluginSnapshotEntry {
-	id: string;
-}
-
-export async function loadPluginSnapshot<
-	TInstalled extends InstalledPluginSnapshotEntry,
-	TLoaded extends LoadedPluginSnapshotEntry,
->(
-	installedPlugins: readonly TInstalled[],
-	previousPlugins: readonly TLoaded[],
+export async function loadPluginSnapshot(
+	installedPlugins: readonly InstalledPlugin[],
+	previousPlugins: readonly LoadedPlugin[],
 	targetPluginIds: ReadonlySet<string> | undefined,
-	loadPlugin: (plugin: TInstalled) => Promise<TLoaded>,
-	onLoadError: (plugin: TInstalled, error: unknown) => void,
-): Promise<TLoaded[]> {
+	loadPlugin: (plugin: InstalledPlugin) => Promise<LoadedPlugin>,
+	onLoadError: (plugin: InstalledPlugin, error: unknown) => void,
+): Promise<LoadedPlugin[]> {
 	const previousById = new Map(previousPlugins.map((plugin) => [plugin.id, plugin]));
 	const loadResults = await Promise.all(
 		installedPlugins
 			.filter((plugin) => plugin.enabled)
 			.map(async (plugin) => {
 				const previous = previousById.get(plugin.id);
-				if (targetPluginIds && !targetPluginIds.has(plugin.id) && previous) return { plugin: previous };
+				// 定向刷新也可能同时观察到其他插件撤权。排除失效实例，宿主发布后统一释放。
+				const reusable = previous?.activationKey === pluginActivationKey(plugin) ? previous : undefined;
+				if (targetPluginIds && !targetPluginIds.has(plugin.id) && reusable) return reusable;
 				try {
-					return { plugin: await loadPlugin(plugin) };
+					return await loadPlugin(plugin);
 				} catch (error) {
 					onLoadError(plugin, error);
-					return previous ? { plugin: previous } : undefined;
+					return reusable;
 				}
 			}),
 	);
-	return loadResults.flatMap((result) => (result ? [result.plugin] : []));
+	return loadResults.filter((plugin) => plugin !== undefined);
 }

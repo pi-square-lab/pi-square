@@ -47,7 +47,32 @@ export type ResolvedPluginWorkspaceViewContribution = PluginWorkspaceViewContrib
 	iconUrl?: string;
 };
 
+/** 本地监听器和贡献在激活时捕获授权。仅当制品和权限边界都未变化时才可复用它们。 */
+export function pluginActivationKey(plugin: InstalledPlugin): string {
+	const origin = plugin.marketplaceOrigin;
+	return JSON.stringify([
+		plugin.id,
+		plugin.source,
+		plugin.trustLevel,
+		plugin.required,
+		Boolean(plugin.devWatch),
+		plugin.activeVersion,
+		plugin.entryUrl,
+		plugin.rootPath,
+		origin?.sourceId,
+		origin?.repository,
+		origin?.ref,
+		[...plugin.permissions].sort(),
+		[...plugin.grantedPermissions].sort(),
+		[...plugin.declaredCommands].sort(),
+		[...plugin.grantedCommandNames].sort(),
+		[...plugin.allowedBrowserHosts].sort(),
+		[...plugin.allowedNetworkHosts].sort(),
+	]);
+}
+
 export interface LoadedPlugin {
+	readonly activationKey: string;
 	id: string;
 	name: string;
 	version: string;
@@ -124,6 +149,7 @@ export class PluginLocalContributions {
 
 	toLoadedPlugin(plugin: InstalledPlugin, dispose: () => Promise<void>): LoadedPlugin {
 		return {
+			activationKey: pluginActivationKey(plugin),
 			id: plugin.id,
 			name: plugin.name,
 			version: plugin.activeVersion,

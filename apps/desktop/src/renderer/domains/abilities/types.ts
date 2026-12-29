@@ -253,7 +253,6 @@ export interface AbilitiesModel {
 	/** 逐项勾选后卸载 bundle 成员。 */
 	uninstallBundleMembers: (members: AbilityItem[]) => void;
 	importSkillArchive: (file: File) => void;
-	importPluginArchive: (file: File) => void;
 	addMarketplaceSource: (input: AddMarketplaceSourceInput) => Promise<void>;
 	updateMarketplaceSource: (id: string, input: UpdateMarketplaceSourceInput) => Promise<void>;
 	removeMarketplaceSource: (id: string) => Promise<void>;
@@ -263,8 +262,6 @@ export interface AbilitiesModel {
 	marketplaceCatalog: OpenMarketplaceCatalog;
 	refreshMarketplaceSource: (id: string) => Promise<void>;
 	startAddManualMcp: () => void;
-	/** 刚装好、待提示配置权限的插件 slug；为空表示不提示。 */
-	permissionPromptSlug: string | null;
 	/** 安装完成后直接传给权限弹窗的本地快照，不依赖整页市场刷新。 */
 	pendingPluginSetup: PluginAbility | null;
 	dismissPermissionPrompt: () => void;

@@ -125,6 +125,53 @@ function installedPlugin(overrides?: Partial<InstalledPlugin>): InstalledPlugin 
 }
 
 describe("buildPluginAbilities", () => {
+	const origin = {
+		kind: "github-marketplace" as const,
+		sourceId: "pi-square-official",
+		marketplace: "pi-square",
+		marketplaceVersion: "1",
+		repository: "https://github.com/pi-square-lab/pi-square-marketplace",
+		ref: "gh-pages",
+	};
+	const entry = {
+		...createBundle([]),
+		type: "plugin" as const,
+		slug: "git",
+		version: "0.1.7",
+		origin,
+		catalogSource: { kind: "github", id: origin.sourceId, repository: origin.repository, name: "pi-square" },
+	};
+	const bundled = installedPlugin({ id: entry.slug, source: "system", trustLevel: "official" });
+
+	it.each([
+		["非随包 ID", entry, []],
+		["必需插件", entry, [{ ...bundled, required: true }]],
+		["核心操作插件", { ...entry, slug: "pi-square-actions" }, [{ ...bundled, id: "pi-square-actions" }]],
+		["图像生成系统 API", { ...entry, slug: "image-gen" }, [{ ...bundled, id: "image-gen" }]],
+		["设计画廊系统 API", { ...entry, slug: "pi-square-ui-design" }, [{ ...bundled, id: "pi-square-ui-design" }]],
+		["伪造仓库", { ...entry, origin: { ...origin, repository: "https://github.com/example/other" } }, [bundled]],
+		["其他分支", { ...entry, origin: { ...origin, ref: "main" } }, [bundled]],
+		["自定义来源", { ...entry, origin: { ...origin, sourceId: "custom" } }, [bundled]],
+		["自定义目录", { ...entry, catalogSource: { ...entry.catalogSource, id: "custom" } }, [bundled]],
+		["旧版本", { ...entry, version: "0.1.6" }, [bundled]],
+		["预发行版本", { ...entry, version: "0.1.7-rc.1" }, [bundled]],
+		["不合法版本", { ...entry, version: "not-a-version" }, [bundled]],
+	] as const)("%s 只展示，不提供安装或升级", (_label, candidate, plugins) => {
+		const [item] = buildPluginAbilities([candidate], createState({ plugins: [...plugins] }), trPlugin);
+		expect(item).toMatchObject({ installed: false, readonly: true, needsUpdate: false });
+	});
+
+	it("同版和旧版市场不能覆盖已安装的市场版本，停用市场后仍可卸载", () => {
+		const plugin = installedPlugin({ id: entry.slug, marketplaceOrigin: origin });
+		for (const version of ["0.1.6", "0.1.7"]) {
+			const items = buildPluginAbilities([{ ...entry, version }], createState({ plugins: [plugin] }), trPlugin);
+			expect(items).toMatchObject([{ installed: true, readonly: false, needsUpdate: false, localVersion: "0.1.7" }]);
+		}
+		expect(buildPluginAbilities([], createState({ plugins: [plugin] }), trPlugin)).toMatchObject([
+			{ id: "github:pi-square-official:plugin:git", installed: true, readonly: false, needsUpdate: false },
+		]);
+	});
+
 	it("resolves manifest NLS placeholders from the plugin's own catalog when it is installed but not enabled", () => {
 		const items = buildPluginAbilities([], createState({ plugins: [installedPlugin()] }), trPlugin);
 
@@ -617,6 +664,18 @@ describe("buildMcpAbilities", () => {
 });
 
 describe("buildBundleAbilities", () => {
+	it("第三方插件不会让整个套装误报已安装", () => {
+		const entry = { ...createBundle([]), type: "plugin" as const, slug: "external" };
+		const plugins = buildPluginAbilities([entry], createState(), trPlugin);
+		const bundle = createBundle([member({ type: "plugin", slug: "external" })]);
+		const [result] = buildBundleAbilities([bundle], plugins, createState(), t);
+		expect(result).toMatchObject({
+			installed: false,
+			enabled: false,
+			memberItems: [{ installed: false, readonly: true }],
+		});
+	});
+
 	it("synthesizes an item for a private inline mcp member so it can be installed", () => {
 		const members = [
 			member({ type: "skill", slug: "figma-ui" }),

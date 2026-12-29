@@ -1,35 +1,23 @@
-# GitHub 开源能力市场格式
+# pi-square 插件市场与自定义 GitHub 来源
 
-Desktop 从 GitHub 下载配置 ref 的归档，并在本地读取 `.pi-square/marketplace.json`。GitHub 不承担搜索、筛选或分页；这些操作全部基于客户端已校验的本地快照完成。
+Desktop 默认读取 [pi-square 官方插件市场](https://github.com/pi-square-lab/pi-square-marketplace) 的 `gh-pages` 分支。客户端从 GitHub 下载分支归档，校验根目录的 `.pi-square/marketplace.json` 和展示资源，在本地快照上搜索、筛选和分页。**当前未正式发布插件**；源码或本地候选包不代表已有可下载安装的版本。
 
-## 推荐发布模式：静态分发分支
+## 官方市场的源码和分发
 
-市场源码与可安装分发分开：新仓库通常由 main 保存能力源码；已有官方市场为避免影响仍读取
-schema v2 的旧版 Desktop，使用独立的 marketplace-source 保存 `.pi-square/marketplace.source.json`，并冻结 main 作为兼容来源；
-普通源码 PR 审核通过后，CI 构建未发布的插件版本并上传不可变 `.pisquarepkg`，
-再生成 gh-pages 上的 `.pi-square/marketplace.json`、展示资源和非插件安装文件。
-Desktop 的市场来源 ref 配置为 gh-pages，无需另建注册服务或启用 GitHub Pages。
-
-源码配置省略 marketplaceVersion 与插件 releases，插件条目声明 minAppVersion；
-发布工具派生版本历史、API、权限、命令和摘要。市场版本仅在分发内容变化时生成。
-提高能力版本的普通 PR 合并即允许发布，不再为生成索引创建第二个 PR。
-
-客户端继续读取精简的分发归档，插件包按需下载；Skill、MCP、Bundle 保持既有目录合同。
-它不会从源码分支读取 marketplace.source.json。已有用户来源不会自动切换，
-新 gh-pages 验证成功后由维护者安排新版迁移；旧版本客户端继续读取原有 main。
-详见 [ADR-0122](adr/0122-marketplaces-publish-generated-static-distributions.md)。
+- `main`：`abilities/plugins/<id>/` 保存插件源码及必要资源；`.pi-square/marketplace.source.json` 固定宿主提交和构建配置。清单以 [production/common](../packages/plugins/tenants.json) 为准，目前 12 个插件，不按源码目录全量收录，也不导入第三方插件或历史制品。
+- `gh-pages`：只供客户端读取 schema v3 目录和展示文件，不需要启用 GitHub Pages。官方清单的 `name` 是 `pi-square-marketplace`，`repository` 为 `https://github.com/pi-square-lab/pi-square-marketplace`，条目类型仅限 `plugin`。客户端不从 `main` 加载或回退到其他市场。
+- GitHub Releases：插件按需从**同一个市场仓库**下载；标签为 `<id>-v<version>`，附件名为 `<id>-<version>.pisquarepkg`。下载路径为 `/releases/download/<id>-v<version>/<id>-<version>.pisquarepkg`。市场分发与 Desktop 应用更新彼此独立。
 
 ## 客户端来源管理
 
-云市场与 GitHub 来源独立启用：开源版只不包含云服务，仍可配置多个 GitHub 仓库；云版可同时浏览两类来源。
-内置官方 GitHub 来源与云市场独立存在。发行方可以通过 `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` 替换其仓库；
-未配置时使用 pi-square 官方仓库。分支由 `PI_SQUARE_OPEN_MARKETPLACE_REF` 指定；官方仓库省略时使用
-`gh-pages`，自定义仓库省略时保留 `main` 兼容行为。归档 URL 可单独配置，否则从仓库与分支推导。
+内置来源的固定 ID 为 `pi-square-official`。只有内置标记、ID、官方仓库、`gh-pages` 分支和默认归档 URL 全部匹配，才允许走官方插件安装流程。发行方可以[覆盖内置来源](desktop/build-modes.md)，但镜像、其他分支或用户手动添加的同仓来源均不获得官方安装权限。
 
-在「能力 → 市场来源」可添加多个仓库，分别设置启用、自动更新和分支，并单独刷新。
-内置来源可启停及设置自动更新，但不能在界面修改坐标或删除；自定义来源支持编辑和删除。
-关闭自动更新后浏览只读缓存，手动刷新仍会拉取远程内容。同步失败会标记对应来源，有可用缓存则继续展示。
-关闭或删除来源只影响目录发现，不卸载已经安装的能力。跨来源同名条目不合并身份，物理安装冲突仍需显式处理。
+在「能力 → 市场来源」中：
+
+- 内置来源始终启用，可调整目录自动更新或单独刷新，不可改名、改分支、停用或删除。
+- 自定义来源接受 GitHub `owner/repo` 或 HTTPS 仓库 URL，默认分支为 `main`。可以修改名称、分支、凭据和开关，也可以删除。不能重复添加同一仓库；更换仓库请另加来源。已保存的手动来源保留自己的身份，不会被提升为官方来源。
+- 自定义市场可安装 Skill、MCP 等能力，但不能安装外部插件，包括 Bundle 中的插件成员。停用或删除来源并不会卸载已有能力。同名能力不合并来源身份，实际安装冲突须显式处理。
+- 自动更新只刷新目录，不会静默安装插件。关闭后浏览只读缓存，手动刷新仍会拉取远程内容。同步失败只影响对应来源；已有的有效快照可继续浏览。
 
 ### 私有 GitHub 仓库
 
@@ -41,18 +29,11 @@ pi-square 服务；界面只显示“已配置”，不会回显令牌。更新�
 重定向只携带普通下载请求头，不会把令牌转发到签名地址；未配置令牌的公开仓库仍沿用原有匿名 raw/archive 下载路径。
 令牌失效、权限不足、仓库不存在和请求限流会在来源行显示对应状态，已有本地快照仍可继续浏览。
 
-本地来源配置保持 `version: 1`，新增可选字段 `registeredDefaultRepositories`（规范化仓库 URL 数组）：
+来源配置保存在 pi-square 数据目录的 `open-marketplaces/sources.json`，格式为 `{ version: 1, sources: [...] }`。内置来源的令牌和缓存按仓库、分支及归档 URL 隔离。切换发行配置时会替换过时的内置记录，不继承另一来源的授权。修改构建配置须重启开发进程或重新打包；编辑用户来源和刷新目录不需要重新构建。
 
-- 旧文件缺少该字段时按空数组读取，仅在环境声明仓库时协调该默认源；原有来源和用户启停/自动更新选择保留。
-- 如果用户已手动添加同一仓库，沿用其 ID、名称、分支及开关，不另建内置重复项，避免改变安装来源身份。
-- 记录已协调的默认仓库，使上述自定义来源被删除后不会在下次刷新时自动复活。
-- 这是兼容旧文件的增量字段，不改变市场 manifest 或安装台账格式；旧客户端可能丢弃该字段，因此不保证降级后仍保留“已删除默认别名”的记忆。
+## 市场 Manifest
 
-更改构建环境需重启开发进程或重新构建发行包；界面配置和仓库内容更新不需要重新构建。
-移除环境中的仓库配置不会删除已保存来源；这也适用于曾由旧版本自动创建的来源，可在界面停用它们。
-参见 [构建模式](desktop/build-modes.md) 与 [ADR-0093](adr/0093-independent-cloud-and-github-marketplaces.md)。
-
-## Manifest
+以下是**自定义来源**的最小示例。后文的 MCP、Skill 和 Bundle 示例同样用于说明自定义来源协议，不属于官方插件清单。
 
 ```json
 {
@@ -61,14 +42,14 @@ pi-square 服务；界面只显示“已配置”，不会回显令牌。更新�
   "displayName": "Example Abilities",
   "marketplaceVersion": "2026.08.1",
   "repository": "https://github.com/example/abilities",
-  "minAppVersion": "0.5.11",
+  "minAppVersion": "0.1.14",
   "abilities": []
 }
 ```
 
 版本字段职责不同：
 
-- `schemaVersion`：JSON 结构版本。支持 `1`、`2` 与 `3`；包路径 bundle 成员需要 `2` 或更新版本，远程插件版本目录需要 `3`。
+- `schemaVersion`：官方市场固定为 `3`。自定义来源可使用 `1`、`2` 或 `3`；带路径的 Bundle 成员需要 `2` 或更新版本，版本化插件目录需要 `3`。
 - `marketplaceVersion`：仓库内容发布版本；同一版本的归档内容不得变化。
 - `minAppVersion`：必填，能够读取该内容的最低 Desktop SemVer 版本。
 - `abilities[].version`：单个能力的产物版本。
@@ -76,7 +57,7 @@ pi-square 服务；界面只显示“已配置”，不会回显令牌。更新�
 
 ### 分组多语言
 
-`category` 是稳定的分组标识和默认显示名；可选的 `categoryI18n` 提供分组译名，五种能力类型共用：
+`category` 是稳定的分组标识和默认显示名；可选的 `categoryI18n` 提供分组译名，各类能力共用：
 
 ```json
 {
@@ -86,98 +67,48 @@ pi-square 服务；界面只显示“已配置”，不会回显令牌。更新�
 ```
 
 译名只影响展示，不能用翻译结果替换 `category`，否则切换语言会改变分组归属。Desktop 按应用当前语言
-匹配译名（兼容 `zh-CN` / `en-US` 等地区键），未提供或译名为空时显示原分类名。旧清单可省略此字段，
-旧客户端会忽略此可选字段，无需修改 `schemaVersion` 或能力安装版本；内容变更仍须递增 `marketplaceVersion`。
+匹配译名（兼容 `zh-CN` / `en-US` 等地区键），未提供或译名为空时显示原分类名。仅修改译名无需变更 `schemaVersion` 或能力安装版本，但必须更新 `marketplaceVersion`。
 
 多个来源使用相同 `category` 时仍归为一组，缺少的语言逐项补齐，同一语言保留列表中先出现的非空译名。
 不同分类即使译名相同也不合并。内置的「连接」「pi-square 内置」「未分类」继续使用应用自带的 i18n 文案。
 
-## Plugin、MCP 与 Bundle
+## 官方插件的安装与更新
 
-Plugin 的 `source.path` 指向一个可直接安装的插件目录。目录至少包含 `plugin.json` 以及清单声明的已构建入口文件。客户端同步时校验 `plugin.json` 的 `id`、`version`、入口、样式路径，并从清单派生权限和命令展示信息；安装时复用 Desktop Plugin Store，默认保持禁用且不授予权限。
+1. Desktop 从官方 HTTPS 清单重新读取版本和摘要，不以本地展示缓存作为安装依据。按当前 Desktop 版本和 Plugin API 选择最高兼容版本。没有兼容版本的插件及依赖它的 Bundle 不展示。
+2. 只有当前宿主随包索引中**已通过完整性校验、同 ID 且非必需**的插件才允许安装市场版本。必需插件 `pi-square-actions` 和依赖系统专用接口的 `image-gen`、`pi-square-ui-design` 只能随应用更新。首次安装可与随包版本相同，也可更高；已有市场版本只能升到更高版本。不能安装任意本地包或外部 URL 的插件。
+3. 下载后校验 SHA-256、包内 `plugin.json` 的 ID、版本、`pluginApiVersion`、权限和命令，并检查资源路径、入口和文件完整性。校验失败不启用新包。市场版本独立保存，不改写随包文件。
+4. 安装或升级后，市场版本**默认停用、权限和命令授权为空**。用户须重新选择权限、命令并确认启用。市场来源不赋予系统插件权限。卸载市场版本会移除相应授权和安装记录，恢复随包版本及原有随包设置。
 
-上述是 schema v1/v2 的目录包合同。schema v3 的插件可以把 ZIP 放在独立的
-不可变制品存储中；此时 `source.path` 只放 `ability.json`、详情、图片等展示文件，
-不需要提交 `plugin.json`、`dist/` 或 `release/`。例如：
+### 插件条目与制品
 
-```json
-{
-  "schemaVersion": 3,
-  "minAppVersion": "0.5.59",
-  "abilities": [{
-    "type": "plugin",
-    "slug": "demo-plugin",
-    "name": "Demo Plugin",
-    "version": "1.2.0",
-    "source": { "path": "abilities/plugins/demo-plugin" },
-    "releases": [
-      {
-        "version": "1.0.0",
-        "minAppVersion": "0.5.59",
-        "pluginApiVersion": "^2.4.0",
-        "permissions": [],
-        "commands": [],
-        "artifact": {
-          "url": "https://github.com/example/market/releases/download/demo-1.0.0/demo-1.0.0.zip",
-          "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        }
-      },
-      {
-        "version": "1.2.0",
-        "minAppVersion": "0.5.60",
-        "pluginApiVersion": "^2.5.0",
-        "permissions": ["storage.read"],
-        "commands": [],
-        "artifact": {
-          "url": "https://github.com/example/market/releases/download/demo-1.2.0/demo-1.2.0.zip",
-          "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
-        }
-      }
-    ]
-  }]
-}
-```
-
-上例省略了市场顶层其它必填字段；版本和摘要只展示格式，必须替换成真实发布值。
-`version` 必须等于 `releases[]` 中最高的稳定版本。每个 `minAppVersion` 通常必须是已经
-正式发布且包含相应 Plugin API 的 App 版本。首次联调新协议时，市场发布配置可以把该
-版本显式钉到 pi-square 的 40 位不可变 commit；门禁会核对 Desktop 版本、Plugin API
-与 schema，并在稳定 Release 存在后自动优先检查正式版本。
-客户端按当前 App 版本和 Plugin API 版本选最高兼容版本；没有兼容版本的插件及依赖
-它的 Bundle 暂不展示。下载安装前后都会检查 ZIP 的摘要与身份，下载后还核对
-`pluginApiVersion`、权限和命令是否与目录一致。私有来源可使用同仓库的 GitHub
-Release asset API URL；令牌只送到匹配来源的 GitHub API，不跟随资源重定向。
-
-只在 Bundle 中出现的插件，把同样的 `releases` 数组写在
-`config.members[]` 的该插件成员上，并保留 `source.path`。成员目录的
-`ability.json` 用最高版本作为展示身份；目录不需构建文件。发布门禁也会检查
-这些成员的每个版本。多个 Bundle 引用同一个成员时，版本记录应保持一致。
-
-发布 ZIP 后，在将其引用加入正式市场 ref 前运行：
-
-```bash
-node tools/pi-square/scripts/release/check-plugin-marketplace-publication.mjs .pi-square/marketplace.json
-```
-
-上述示例假定市场 CI 已将一个固定版本的 `pi-square` 检出到 `tools/pi-square/`；
-同时运行与该版本配套的 `pi-square-plugin-cli sync --check`。它核实每个最低 App 版本的
-稳定 GitHub Release 或显式固定的首次联调 commit、对应宿主的 Plugin API 和 ZIP 摘要。
-同仓库公开 Release 的摘要取自 GitHub 附件元数据，避免 CI 抬高下载次数；元数据不可用时才下载核对。
-候选配置只在稳定 Release 返回 404 时生效，不能绕过不完整的正式发布。已发布的插件版本不得
-覆盖制品或改变摘要；建议对承载插件 ZIP 的 GitHub 仓库启用 Immutable releases。
-回滚应把目录指针退回此前的版本记录。
+schema v3 中，`source.path` 指向展示目录（`ability.json`、详情和图片），不放 `dist/`、`release/` 或插件安装包。`version` 必须等于 `releases[]` 中最高的稳定版本，每个版本只能出现一次，且 `minAppVersion` 不得低于市场要求。构建工具从制品和配置派生 API、权限、命令与摘要。以下仅展示条目格式，摘要为占位值，并非已发布的版本：
 
 ```json
 {
   "type": "plugin",
-  "slug": "demo-plugin",
-  "name": "Demo Plugin",
-  "version": "1.0.0",
-  "source": { "path": "abilities/plugins/demo-plugin" }
+  "slug": "git",
+  "name": "Git",
+  "version": "0.8.0",
+  "source": { "path": "abilities/plugins/git" },
+  "releases": [{
+    "version": "0.8.0",
+    "minAppVersion": "0.1.14",
+    "pluginApiVersion": "^2.17.0",
+    "permissions": ["ui.slot.activity-tab", "ui.slot.workspace-view", "ui.slot.header-action", "agent.session.read", "agent.command.run", "fs.read", "ai.complete", "storage.read", "storage.write", "fs.write"],
+    "commands": ["git"],
+    "artifact": {
+      "url": "https://github.com/pi-square-lab/pi-square-marketplace/releases/download/git-v0.8.0/git-0.8.0.pisquarepkg",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  }]
 }
 ```
 
-MCP 必须有独立包目录。`marketplace.json` 只通过 `source.path` 指向目录，运行配置与可选的受管运行时声明放在目录内的 `mcp.json`。客户端同步时读取并校验该文件，再在用户安装时准备运行时并把解析后的 `server` 写入 `~/.pi-square/agent/mcp.json` 的 `mcpServers[slug]`。索引内联 `config.mcp` 会被拒绝，避免索引与包文件形成两个真相源。
+自定义来源的插件条目只用于目录解析和展示。v1/v2 的 `source.path` 必须包含 `plugin.json`、入口和样式文件，不能声明 `releases`；v3 必须声明 `releases`。仅在 Bundle 中出现的 v3 插件在 `config.members[]` 对应成员上声明 `source.path` 和 `releases`，其 `ability.json` 使用最高版本。多个 Bundle 对同一成员的版本记录必须一致。以上格式均不能绕过官方安装限制。
+
+## 自定义来源的 MCP 与 Bundle
+
+MCP 必须有独立包目录。`marketplace.json` 只通过 `source.path` 指向目录；运行配置与可选的受管运行时声明放在目录内的 `mcp.json`。同步时客户端核对包内 `slug` 和 `version`，安装时准备运行时并保存 MCP 配置。索引内联 `config.mcp` 会被拒绝。
 
 ```json
 {
@@ -215,54 +146,33 @@ MCP 必须有独立包目录。`marketplace.json` 只通过 `source.path` 指向
 
 ### 受管二进制 MCP
 
-自包含二进制使用 `schemaVersion: 2` 与 `runtime.kind: "managed-binary"`。产物必须使用 HTTPS，按平台声明固定
-SHA-256；首期支持直接可执行文件与 ZIP，不执行仓库或产物提供的安装脚本。
+受管二进制在包内 `mcp.json` 使用 `schemaVersion: 3` 和 `runtime.kind: "managed-binary"`。客户端按平台下载 HTTPS 制品，校验 SHA-256，检查可执行文件，并通过本地 HTTP 连接服务。示例 URL 与摘要须替换为真实值：
 
 ```json
 {
-  "schemaVersion": 2,
-  "slug": "xiaohongshu",
+  "schemaVersion": 3,
+  "slug": "demo-mcp",
   "version": "1.0.0",
   "runtime": {
     "kind": "managed-binary",
+    "process": { "args": ["--port", "${PI_SQUARE_MCP_PORT}"] },
+    "service": { "kind": "http-mcp", "path": "/mcp" },
     "platforms": {
       "win32-x64": {
-        "url": "https://github.com/example/xiaohongshu-mcp/releases/download/v1.0.0/xiaohongshu-mcp.exe",
+        "url": "https://github.com/example/demo-mcp/releases/download/v1.0.0/demo.exe",
         "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "archive": "file",
-        "executable": "xiaohongshu-mcp.exe"
-      },
-      "darwin-arm64": {
-        "url": "https://github.com/example/xiaohongshu-mcp/releases/download/v1.0.0/darwin-arm64.zip",
-        "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
-        "archive": "zip",
-        "executable": "xiaohongshu-mcp"
+        "executable": "demo.exe"
       }
     }
   },
-  "server": {
-    "command": "${PI_SQUARE_MCP_EXECUTABLE}",
-    "args": ["--stdio"],
-    "env": {
-      "COOKIES_PATH": "${PI_SQUARE_MCP_DATA_DIR}/cookies.json",
-      "BROWSER_CACHE": "${PI_SQUARE_MCP_CACHE_DIR}/browser"
-    }
-  }
+  "server": { "type": "http", "url": "${PI_SQUARE_MCP_URL}" }
 }
 ```
 
-上例中的仓库地址和 SHA-256 仅用于说明字段形状，发布时必须替换为实际 Release
-产物及其校验值；客户端不会接受非 HTTPS 下载地址。
+`archive` 支持 `file` 和 `zip`，`executable` 必须是安全的相对路径。`server.url` 必须精确等于 `${PI_SQUARE_MCP_URL}`；`runtime.process.args` 或 `runtime.process.env` 必须传入 `${PI_SQUARE_MCP_PORT}`。运行目录、用户数据和缓存目录分别使用 `${PI_SQUARE_MCP_RUNTIME_DIR}`、`${PI_SQUARE_MCP_DATA_DIR}`、`${PI_SQUARE_MCP_CACHE_DIR}`。
 
-`server.command` 必须精确等于 `${PI_SQUARE_MCP_EXECUTABLE}`。`args`、`env` 与 `cwd` 还可以使用：
-
-- `${PI_SQUARE_MCP_RUNTIME_DIR}`：当前版本运行目录；
-- `${PI_SQUARE_MCP_DATA_DIR}`：升级和卸载运行文件时保留的用户数据目录；
-- `${PI_SQUARE_MCP_CACHE_DIR}`：可再生成缓存目录。
-
-Desktop 先下载、校验、解包并验证可执行文件，再解析占位符。最终写入 `mcp.json` 的仍是标准 stdio MCP 配置。
-更新失败时保留原版本；卸载默认只移除运行文件，不删除登录态。完整决策见
-[ADR-0092](./adr/0092-declarative-managed-runtimes-for-mcp-abilities.md)。
+### 非受管 MCP
 
 `server` 接受 Desktop 原生 MCP 配置格式：
 
@@ -292,9 +202,9 @@ Desktop 先下载、校验、解包并验证可执行文件，再解析占位符
 
 ### Bundle 与独立上架
 
-Bundle 没有独立安装产物，只组合本来源的成员。成员支持 `skill`、`scene`、`mcp` 和 `plugin`，不允许嵌套 Bundle。安装和卸载时均由用户在确认弹窗中选择成员，不强制一次处理全部成员。Bundle 自身可以提供可选的 `source.path`，但该目录只能承载下述展示文件。
+Bundle 没有独立安装产物，只组合同一来源中的 `skill`、`mcp` 或 `plugin`，不允许嵌套 Bundle。用户在确认弹窗选择可安装或卸载的成员；自定义来源的插件不可安装。Bundle 自身可提供 `source.path`，该目录只能承载展示文件。
 
-格式 `1` / `2` 都支持以 `(type, slug)` 引用同一 manifest 顶层已注册的能力：
+各版本均可用 `(type, slug)` 引用同一市场清单顶层已注册的能力：
 
 ```json
 {
@@ -305,14 +215,13 @@ Bundle 没有独立安装产物，只组合本来源的成员。成员支持 `sk
   "config": {
     "members": [
       { "type": "skill", "slug": "hello-pi-square" },
-      { "type": "mcp", "slug": "context7" },
-      { "type": "plugin", "slug": "demo-plugin" }
+      { "type": "mcp", "slug": "context7" }
     ]
   }
 }
 ```
 
-格式 `2` 还允许成员提供 `source.path`，指向**市场根目录下**的能力包；这样无需在顶层重复注册：
+格式 `2` 和 `3` 还允许成员提供 `source.path`，指向**市场根目录下**的能力包；这样无需在顶层重复注册：
 
 ```json
 {
@@ -358,10 +267,8 @@ Bundle 没有独立安装产物，只组合本来源的成员。成员支持 `sk
   路径必须一致，仍只保留一个目录身份；图标和详情沿用原有包展示合并规则。无路径的引用仍必须指向顶层条目。
 - 上架/取消独立上架不改变 `sourceId + type + slug`，不迁移安装台账或重置禁用状态、凭据、权限；
   只有展示方式变化时不必改能力的 `version` / `configVersion`，但必须更新 `marketplaceVersion`。
-- 格式 v2 需包含本功能的 Desktop 构建（首个目标版本 `0.5.49`）；已运行的旧构建不会通过刷新自动获得解析能力。
-  旧客户端拒绝 v2 整个来源并沿用可用的旧缓存。先更新客户端再切换源格式；需要兼容旧客户端的仓库应继续用 v1。
 
-参见 [ADR-0094](adr/0094-package-referenced-bundle-members.md)。市场 schemaVersion 与包内的 schemaVersion 独立演进。
+市场的 `schemaVersion` 与包内的 `schemaVersion` 独立演进。
 
 ## 能力自带图标与详情
 
@@ -448,42 +355,29 @@ abilities/mcp/context7/
 
 安装、权限、MCP 参数和 Bundle 成员选择仍由客户端固定区域渲染，详情文件不能覆盖这些安全相关交互。
 
-## 兼容规则
+## 候选验证与正式发布
 
-- 新增字段应优先设计为可选字段，不改变已有字段含义。
-- 客户端版本低于 `minAppVersion` 时不会激活新快照；存在旧的兼容快照时继续使用旧快照。
-- 开发期不兼容缺少 `minAppVersion` 或使用旧字段名的 Manifest；直接修改仓库中的 `.pi-square/marketplace.json`。
-- 旧 Desktop 不理解 schema v3，且会拒绝整个来源并沿用已有缓存。v3 来源应使用
-  单独 ref 或仓库；旧来源保持 v1/v2 和目录构建文件，直到旧客户端退出支持。
-- 当前不使用 `marketplace-index.json`。多版本选择发生在插件条目中，不依赖第二份索引。
+官方市场仓库的 `.github/workflows/marketplace.yml` 对 `main` 的 PR 和推送运行候选校验，不会自动发版。手动触发并将 `confirm` 留空也只做验证。
 
-## 发布规则
+工作流将 `.pi-square/marketplace.source.json` 中 `hostCommit` 指定的 pi-square 提交检出到 `.build/host`，将现有 `gh-pages` 检出到 `.build/previous`。在**市场仓库根目录**，按工作流完成冻结安装和宿主依赖构建后，可执行下列本地验证。`.build/host` 必须是独立的构建副本，市场构建会将插件源码装配到该副本，不要使用日常开发工作树。
 
-1. 修改能力内容或 Manifest 后必须生成新的 `marketplaceVersion`。
-2. 每个 Manifest 都必须设置对应的 `minAppVersion`。
-3. 不从 GitHub 仓库执行 JavaScript、shell、PowerShell 或其它安装/迁移脚本。
-4. 发布前必须校验 Manifest、能力目录、能力版本和来源路径。
-
-### 不接触线上来源的候选验证
-
-先在市场源码分支生成本地候选分发：
-
-```powershell
-$env:PI_SQUARE_PYTHON = python -c "import sys; print(sys.executable)"
-node scripts/marketplace.mjs build --output .marketplace-build/local-e2e
+```bash
+node scripts/build.mjs
+node scripts/verify.mjs
+node --test scripts/*.test.mjs
 ```
 
-再在 Desktop 仓库把候选目录和制品目录分别传给隔离测试：
+候选目录位于 `out/catalog/`，制品位于 `out/artifacts/`。从同一市场仓库根目录继续运行 Desktop 隔离测试：
 
-```powershell
-$env:PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT = 'C:\path\to\marketplace\.marketplace-build\local-e2e\site'
-$env:PI_SQUARE_MARKETPLACE_CANDIDATE_ARTIFACTS = 'C:\path\to\marketplace\.marketplace-build\local-e2e\artifacts'
-bun scripts/quality/run-vitest.mjs --run apps/desktop/src/main/abilities/open-marketplace/marketplace-candidate.local.test.ts
+```bash
+PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT="$PWD/out/catalog" \
+PI_SQUARE_MARKETPLACE_CANDIDATE_ARTIFACTS="$PWD/out/artifacts" \
+pnpm -C .build/host/apps/desktop run test src/main/abilities/open-marketplace/marketplace-candidate.local.test.ts
 ```
 
-该检查读取生成的精简分发目录和真实 `.pisquarepkg`，
-以临时 `PI_SQUARE_HOME` 走 Desktop 同步、版本选择、下载校验和插件安装，再检查旧版客户端的升级提示。
-所有网络请求都由本地文件响应替代；不启动日常 Desktop，也不发布仓库或制品。未设置环境变量时该测试跳过。
+候选测试以本地文件替代市场网络响应，不启动用户的 Desktop，也不发布。未设置 `PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT` 时该测试跳过。构建和校验会核对生产清单、宿主版本、插件身份、API、权限与命令、归档资源和 SHA-256。已发布版本不得原地替换；修订插件必须提高版本。展示内容变化也要生成新的 `marketplaceVersion`。
+
+**正式发布必须另行授权**。仅官方市场仓库的 `main` 分支手动触发 `workflow_dispatch` 并显式填写 `confirm=publish`，才可进入 `marketplace-production` 发布作业。必须先通过候选校验，且对应的最低 Desktop 版本已有带制品的稳定 GitHub Release。工作流核对插件 Release 附件的地址和摘要，运行宿主的[发布检查](../scripts/release/check-plugin-marketplace-publication.mjs)，最后才快进 `gh-pages`。本地构建、PR 合并或仅固定宿主提交均不能代替正式发布。
 
 ## 本地缓存身份
 
@@ -491,12 +385,10 @@ bun scripts/quality/run-vitest.mjs --run apps/desktop/src/main/abilities/open-ma
 
 同一来源身份下，`marketplaceVersion` 对应的内容仍然不可变。来源身份发生变化时，即使新来源暂时使用相同的 `marketplaceVersion`，也允许下载并建立新的缓存快照。
 
-能力页打开时优先立即返回本地快照，并在后台读取 GitHub 上的 `.pi-square/marketplace.json`。只有远端 `marketplaceVersion` 变化时才下载完整仓库归档；更新成功不发送通知，已打开的能力页只静默重读本地快照，未打开时则在下次进入时读取。后台检查失败时继续使用已有快照，不向用户产生干扰；用户主动点击刷新仍会立即执行完整同步并返回结果。
+启用目录自动更新时，能力页优先返回本地快照，并在后台检查远端清单；没有快照或版本变化时再拉取完整归档。手动刷新始终执行完整同步。客户端版本低于 `minAppVersion` 时不会激活新快照，有可用的旧快照时仍可浏览。缓存不能用于离线授权安装官方插件。
 
 ## 内置来源配置
 
-客户端始终注册内置 GitHub 来源，发行方可以用环境变量替换其坐标：
-
-- `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY`：GitHub 仓库 URL；未设置时使用 pi-square 官方市场仓库。
-- `PI_SQUARE_OPEN_MARKETPLACE_REF`：分支或 ref；官方仓库默认 `gh-pages`，发行方 fork 默认 `main`。
-- `PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL`：可选归档地址；未设置时根据仓库与 ref 推导。
+- `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY`：GitHub `owner/repo` 或 HTTPS 仓库 URL；未设置、空串或纯空白时使用 `pi-square-lab/pi-square-marketplace`。
+- `PI_SQUARE_OPEN_MARKETPLACE_REF`：分支名；官方仓库默认 `gh-pages`，其他仓库默认 `main`。
+- `PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL`：通常省略，按仓库和分支推导。覆盖值须为不含凭据、查询参数或片段的公开 HTTPS 归档地址。

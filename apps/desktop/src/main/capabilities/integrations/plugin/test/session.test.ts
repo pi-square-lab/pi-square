@@ -20,6 +20,21 @@ describe("PluginCapabilityAdapter session lifecycle", () => {
 		);
 	});
 
+	it("does not elevate an existing session when the same ID gains new permissions or official trust", () => {
+		let official = false;
+		const permissions: string[] = [];
+		const adapter = new PluginCapabilityAdapter(new RecordingAccessFactory(), {
+			isOfficialPlugin: () => official,
+			resolvePermissions: () => permissions,
+		});
+		const session = adapter.openSession("browser");
+		permissions.push("agent.command.run");
+		official = true;
+		const denied = expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED });
+		expect(() => adapter.pluginIdForSession(session, { permission: "agent.command.run" })).toThrowError(denied);
+		expect(() => adapter.assertOfficialSession(session)).toThrowError(denied);
+	});
+
 	it("keeps the previous session active until its reload activation is explicitly closed", () => {
 		const access = new RecordingAccessFactory();
 		const adapter = new PluginCapabilityAdapter(access, {

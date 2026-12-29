@@ -273,6 +273,12 @@ describe("Desktop release workflow contracts", () => {
 		}
 	});
 
+	it("uses Desktop marketplace defaults without injecting an unauthorized update provider", () => {
+		const build = packagedJobs.smoke.steps.find((step) => step.name === "Build unpacked Desktop package");
+		expect(build.env.PI_SQUARE_BUILD_ENV).toBe("test");
+		expect(Object.keys(build.env).filter((key) => /^PI_SQUARE_(UPDATE_|OPEN_MARKETPLACE_)/.test(key))).toEqual([]);
+	});
+
 	it("runs packaged E2E on the resolved runners, with xvfb for Linux", () => {
 		expect(packagedJobs.smoke["runs-on"]).toBe(`\${{ matrix.runner }}`);
 		expect(packagedWorkflow).toContain("pnpm run test:e2e:packaged");

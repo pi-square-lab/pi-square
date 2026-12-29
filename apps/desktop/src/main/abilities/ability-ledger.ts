@@ -16,7 +16,7 @@ import { ABILITY_LEDGER_SCHEMA_VERSION, migrateAbilityLedgerConfig } from "./abi
  *
  * 只记录「装了哪些能力、什么版本」，**不改变任何物理安装位置**：
  * skill → `~/.pi-square/skills/<slug>`、
- * plugin → `~/.pi-square/plugins/<slug>`、mcp → `~/.pi-square/agent/mcp.json` 的一个 key。
+ * plugin → `~/.pi-square/marketplace-plugins/<slug>/current.json`、mcp → `~/.pi-square/agent/mcp.json` 的一个 key。
  * bundle 不进台账（状态由成员派生）。
  *
  * 并发：所有读改写都在**一个同步 tick** 内完成（主进程 JS 单线程 → 不会与其它
@@ -27,7 +27,7 @@ import { ABILITY_LEDGER_SCHEMA_VERSION, migrateAbilityLedgerConfig } from "./abi
  */
 const ledgerPath = join(getPiSquareHomePath(), "abilities.json");
 const skillsBaseDir = join(getPiSquareHomePath(), "skills");
-const pluginsBaseDir = join(getPiSquareHomePath(), "plugins");
+const pluginsBaseDir = join(getPiSquareHomePath(), "marketplace-plugins");
 const mcpConfigPath = join(getPiSquareHomePath(), "agent", "mcp.json");
 
 const LEDGER_TYPES = new Set<string>(["skill", "plugin", "mcp"]);
@@ -156,7 +156,7 @@ function isAbilityStillInstalled(type: AbilityLedgerType, slug: string, mcpServe
 		case "skill":
 			return existsSync(join(skillsBaseDir, slug));
 		case "plugin":
-			return existsSync(join(pluginsBaseDir, slug));
+			return /^[a-z0-9][a-z0-9-]{0,63}$/.test(slug) && existsSync(join(pluginsBaseDir, slug, "current.json"));
 		case "mcp":
 			return mcpServerNames === null || mcpServerNames.has(slug);
 	}

@@ -193,7 +193,7 @@
 		"permissionsSystemHint": "Granted automatically for system plugins, not editable",
 		"setupDialog": "Enable and permissions",
 		"setupDialogHint": "The plugin is installed. Review its enabled state, host permissions, and executable commands, then confirm to apply.",
-		"updateSetupDialogHint": "The new version is downloaded but not active yet. New permissions are preselected; review the changes before activating it.",
+		"updateSetupDialogHint": "The updated plugin is disabled by default. Review permissions and commands before enabling it again.",
 		"permissionAdded": "Added in update",
 		"permissionRemoved": "Removed in update",
 		"trustNotice": "Plugin code runs directly in the app renderer. Permissions declare and gate host APIs; they are not a security sandbox. Enable only plugins you trust.",
@@ -702,7 +702,7 @@
 			"searchPlaceholder": "Search installed plugins",
 			"importPackage": "Import Plugin",
 			"emptyTitle": "No installed plugins",
-			"emptyHint": "Explore the abilities catalog or import a local plugin package",
+			"emptyHint": "Explore the abilities catalog to install official plugins",
 			"required": "Required",
 			"toggleAria": "Toggle plugin {{name}}"
 		},

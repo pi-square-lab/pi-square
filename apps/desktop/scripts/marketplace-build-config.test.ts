@@ -15,45 +15,59 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+async function buildDefines(mode: string) {
+	if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
+	return (await mainConfig({ command: "build", mode })).define;
+}
+
 describe("independent marketplace build configuration", () => {
-	it.each(["development", "production"])(
-		"leaves the official repository and ref to runtime defaults in %s",
-		async (mode) => {
-		if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
-		const config = await mainConfig({ command: "build", mode });
-		expect(config.define).toMatchObject({
-			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify(""),
-			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REF": "undefined",
+	it.each<[string, string | undefined]>([
+		["development", undefined],
+		["production", ""],
+		["opensource", "   "],
+		["production", "pi-square-lab/pi-square-marketplace"],
+	])("pins the official distribution in %s with repository %j", async (mode, repository) => {
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", repository);
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REF", " ");
+		expect(await buildDefines(mode)).toMatchObject({
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify(
+				"https://github.com/pi-square-lab/pi-square-marketplace",
+			),
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REF": JSON.stringify("gh-pages"),
 			"process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL": JSON.stringify(""),
 		});
-		},
-	);
-
-	it("treats an explicitly blank repository as no default source", async () => {
-		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "   ");
-		if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
-		const config = await mainConfig({ command: "build", mode: "production" });
-		expect(config.define?.["process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY"]).toBe(JSON.stringify(""));
 	});
 
-	it("leaves a custom distribution ref unset so the runtime can fall back to main", async () => {
+	it.each([
+		["PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "https://user@github.com/example/market"],
+		["PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "https://example.org/example/market"],
+		["PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", "https://user@example.org/archive.zip"],
+		["PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", "http://example.org/archive.zip"],
+		["PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", "https://example.org/archive.zip?signature=dummy"],
+		["PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", "https://example.org/archive.zip#fragment"],
+	])("rejects unsafe %s without including the address in errors", async (key, value) => {
+		vi.stubEnv(key, value);
+		const build = buildDefines("production");
+		await expect(build).rejects.toThrow(/^Marketplace (repository|archive URL) must/);
+		await expect(build).rejects.not.toThrow(value);
+	});
+
+	it("uses main for a custom distribution", async () => {
 		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "example/fork");
-		if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
-		const config = await mainConfig({ command: "build", mode: "production" });
-		expect(config.define).toMatchObject({
-			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify("example/fork"),
-			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REF": "undefined",
+		expect(await buildDefines("production")).toMatchObject({
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify("https://github.com/example/fork"),
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REF": JSON.stringify("main"),
 		});
 	});
 
 	it("preserves explicit distribution overrides", async () => {
 		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "example/fork");
 		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REF", "stable");
-		if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
-		const config = await mainConfig({ command: "build", mode: "production" });
-		expect(config.define).toMatchObject({
-			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify("example/fork"),
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", "https://example.org/archive.zip");
+		expect(await buildDefines("production")).toMatchObject({
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify("https://github.com/example/fork"),
 			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REF": JSON.stringify("stable"),
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL": JSON.stringify("https://example.org/archive.zip"),
 		});
 	});
 });

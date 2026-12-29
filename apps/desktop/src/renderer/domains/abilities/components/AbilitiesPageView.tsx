@@ -43,7 +43,6 @@ export function AbilitiesPageView({
 		[],
 	);
 	const skillFileInputRef = useRef<HTMLInputElement>(null);
-	const pluginFileInputRef = useRef<HTMLInputElement>(null);
 	const [sourcesDialogOpen, setSourcesDialogOpen] = useState(false);
 	const isPublic = model.scope === "discover" || (model.scope as string) === "public";
 	const filtered = countActiveAbilityFilters(model.filter) > 0;
@@ -59,17 +58,6 @@ export function AbilitiesPageView({
 					const file = event.target.files?.[0];
 					event.target.value = "";
 					if (file) model.importSkillArchive(file);
-				}}
-			/>
-			<input
-				ref={pluginFileInputRef}
-				type="file"
-				accept=".pisquarepkg,application/vnd.piSquare.plugin+zip,.zip,application/zip"
-				className="hidden"
-				onChange={(event) => {
-					const file = event.target.files?.[0];
-					event.target.value = "";
-					if (file) model.importPluginArchive(file);
 				}}
 			/>
 
@@ -142,9 +130,6 @@ export function AbilitiesPageView({
 								importing={model.importing}
 								onImportSkill={() => {
 									skillFileInputRef.current?.click();
-								}}
-								onImportPlugin={() => {
-									pluginFileInputRef.current?.click();
 								}}
 								onAddMcp={() => {
 									model.startAddManualMcp();

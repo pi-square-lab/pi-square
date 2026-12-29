@@ -20,7 +20,7 @@ export function readDeclaredSkillIconReference(content: string): string | undefi
 	if (!frontmatter) return undefined;
 	const parsed: unknown = parse(frontmatter);
 	if (!isRecord(parsed) || !isRecord(parsed.metadata)) return undefined;
-	const piSquare = parsed.metadata.piSquare;
+	const piSquare = parsed.metadata["pi-square"];
 	if (!isRecord(piSquare) || !isRecord(piSquare.presentation)) return undefined;
 	const icon = piSquare.presentation.icon;
 	return typeof icon === "string" && icon.trim() ? icon.trim() : undefined;

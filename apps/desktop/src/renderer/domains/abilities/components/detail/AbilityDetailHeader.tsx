@@ -38,7 +38,7 @@ export function AbilityDetailHeader({
 	const primary = resolveAbilityPrimaryAction(item, status);
 	const secondaries = resolveAbilitySecondaryActions(item, status);
 	const hasActions = primary !== "none" || Boolean(primaryAside) || secondaries.length > 0;
-	const hasVersionUpdate = Boolean(item.localVersion && item.localVersion !== item.version);
+	const hasVersionUpdate = Boolean(item.localVersion && item.localVersion !== item.version && (item.type !== "plugin" || item.needsUpdate));
 
 	return (
 		<div
@@ -99,7 +99,7 @@ export function AbilityDetailHeader({
 						) : item.version ? (
 							<span>
 								<dt className="sr-only">{t("detail.meta.version")}</dt>
-								<dd className="inline tabular-nums text-foreground/80">{item.version}</dd>
+								<dd className="inline tabular-nums text-foreground/80">{item.localVersion ?? item.version}</dd>
 							</span>
 						) : null}
 						{item.downloadCount > 0 ? (

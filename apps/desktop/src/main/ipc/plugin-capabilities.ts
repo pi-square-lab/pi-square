@@ -76,8 +76,12 @@ export function registerPluginCapabilitiesIpc(): () => void {
 	const adapter = getDesktopCapabilityHost().adapters.plugin;
 	const aiStreams = new Map<string, { readonly sessionId: string; readonly controller: AbortController }>();
 	const aiStreamKey = (senderId: number, requestId: string): string => `${senderId}:${requestId}`;
-	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.OPEN_SESSION, (event, pluginId: unknown) =>
-		adapter.openSession(requireString(pluginId, "pluginId"), `${event.processId}:${event.frameId}`),
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.OPEN_SESSION, (event, pluginId: unknown, entryUrl: unknown) =>
+		adapter.openSession(
+			requireString(pluginId, "pluginId"),
+			`${event.processId}:${event.frameId}`,
+			requireString(entryUrl, "entryUrl"),
+		),
 	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.CLOSE_SESSION, (_event, sessionId: unknown) =>
 		adapter.closeSession(requireString(sessionId, "sessionId")),

@@ -1,28 +1,45 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import AdmZip from "adm-zip";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { listPlugins } from "../../plugins/plugin-catalog";
+import { version as appVersion } from "../../../../package.json";
+import { OFFICIAL_MARKETPLACE_REPOSITORY } from "../../../shared/official-marketplace";
+import { writeBundledPluginIndex } from "../../plugins/bundled-plugin-index";
+import {
+	applyPluginSetup,
+	discoverSystemPlugins,
+	listPlugins,
+	pluginSystemCatalog,
+	uninstallPlugin,
+} from "../../plugins/plugin-catalog";
+import { readAbilityLedger } from "../ability-ledger";
 import { parseMarketplaceManifest } from "./marketplace-schema";
 import { OpenMarketplaceService } from "./open-marketplace-service";
 
-const testPaths = vi.hoisted(() => {
-	const root = `${process.env.TEMP ?? process.cwd()}/pi-square-marketplace-candidate-${process.pid}-${Math.random().toString(36).slice(2)}`;
-	const previousHome = process.env.PI_SQUARE_HOME;
-	if (process.env.PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT) process.env.PI_SQUARE_HOME = `${root}/home`;
-	return { root, home: `${root}/home`, resources: `${root}/resources`, previousHome };
+const paths = vi.hoisted(() => {
+	const root = `${import.meta.dirname}/.candidate-${crypto.randomUUID()}`;
+	return { root, home: `${root}/home`, resources: `${root}/resources` };
 });
-
 vi.mock("electron", () => ({
-	app: { isPackaged: true, resourcesPath: testPaths.resources },
+	app: { isPackaged: true, getAppPath: () => paths.resources },
 	webContents: { getAllWebContents: () => [] },
 }));
-vi.mock("../ability-ledger.js", () => ({ recordAbilityInstall: vi.fn(), removeAbilityLedgerEntry: vi.fn() }));
-vi.mock("../../credentials/desktop-credential-vault.js", () => ({ getDesktopCredentialVault: () => ({}) }));
+vi.mock("@pi-square/action-rpc", () => ({ getPiSquareHomePath: () => paths.home }));
+vi.mock("../../credentials/desktop-credential-vault.js", () => {
+	const values = new Map<string, string>();
+	const vault = {
+		isAvailable: () => true,
+		get: (ref: unknown) => values.get(JSON.stringify(ref)),
+		put: (ref: unknown, value: string) => values.set(JSON.stringify(ref), value),
+		remove: (ref: unknown) => values.delete(JSON.stringify(ref)),
+	};
+	return { getDesktopCredentialVault: () => vault };
+});
 vi.mock("../../skills/skill-service.js", () => ({
 	getSkillBaseDir: vi.fn(),
-	readSkillsManifest: vi.fn(() => ({})),
+	readSkillsManifest: vi.fn(),
 	recordSkillResourceEvent: vi.fn(),
 	writeSkillsManifest: vi.fn(),
 }));
@@ -30,110 +47,233 @@ vi.mock("../../logger", () => ({
 	getAppLogger: () => ({ debug: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() }),
 }));
 
-const candidateRoot = process.env.PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT;
-const isolatedRoot = testPaths.root;
-const originalResourcesPath = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+const candidate = process.env.PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT;
+const artifacts = process.env.PI_SQUARE_MARKETPLACE_CANDIDATE_ARTIFACTS;
+const resources = join(paths.resources, "system-plugins");
+const original = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+const repository = OFFICIAL_MARKETPLACE_REPOSITORY;
+const manifestUrl = `${repository}/raw/refs/heads/gh-pages/.pi-square/marketplace.json`;
+const response = (bytes: Buffer) => new Response(new Uint8Array(bytes), { status: 200 });
+const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 beforeAll(async () => {
-	if (!candidateRoot) return;
-	Object.defineProperty(process, "resourcesPath", { configurable: true, value: testPaths.resources });
-	await mkdir(testPaths.home, { recursive: true });
-	await mkdir(join(testPaths.resources, "system-plugins"), { recursive: true });
+	Object.defineProperty(process, "resourcesPath", { configurable: true, value: paths.resources });
+	await mkdir(paths.home, { recursive: true });
+	await mkdir(resources, { recursive: true });
 });
-
 afterAll(async () => {
 	vi.unstubAllGlobals();
-	if (originalResourcesPath) Object.defineProperty(process, "resourcesPath", originalResourcesPath);
+	if (original) Object.defineProperty(process, "resourcesPath", original);
 	else Reflect.deleteProperty(process, "resourcesPath");
-	if (testPaths.previousHome === undefined) delete process.env.PI_SQUARE_HOME;
-	else process.env.PI_SQUARE_HOME = testPaths.previousHome;
-	const temporaryBase = resolve(process.env.TEMP ?? process.cwd());
-	const relativeRoot = relative(temporaryBase, resolve(isolatedRoot));
-	if (!relativeRoot || relativeRoot === ".." || relativeRoot.startsWith(`..${sep}`)) {
-		throw new Error("Marketplace test root is outside the temporary directory");
-	}
-	await rm(isolatedRoot, { recursive: true, force: true });
+	await rm(paths.root, { recursive: true, force: true });
 });
 
-const manifest = candidateRoot
-	? parseMarketplaceManifest(
-			JSON.parse(readFileSync(join(candidateRoot, ".pi-square", "marketplace.json"), "utf8")) as unknown,
-		)
-	: undefined;
-function distributionFiles(directory: string, prefix = ""): string[] {
-	return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-		if ([".git", "node_modules", ".release-artifacts"].includes(entry.name)) return [];
-		if (entry.isSymbolicLink()) throw new Error("Candidate contains a symbolic link");
-		const path = `${prefix}${entry.name}`;
-		return entry.isDirectory() ? distributionFiles(join(directory, entry.name), `${path}/`) : [path];
-	});
-}
-const entries = candidateRoot ? distributionFiles(candidateRoot) : [];
-const artifactsRoot = process.env.PI_SQUARE_MARKETPLACE_CANDIDATE_ARTIFACTS;
-const sourceArchive = new AdmZip();
-for (const path of entries) {
-	sourceArchive.addFile(
-		`pi-square-marketplace-candidate/${path.replaceAll("\\", "/")}`,
-		readFileSync(join(candidateRoot!, path)),
+function catalogArchive(manifest: unknown) {
+	const zip = new AdmZip();
+	zip.addFile("market-gh-pages/.pi-square/marketplace.json", Buffer.from(JSON.stringify(manifest)));
+	zip.addFile(
+		"market-gh-pages/abilities/plugins/git/ability.json",
+		Buffer.from(
+			JSON.stringify({
+				schemaVersion: 1,
+				type: "plugin",
+				slug: "git",
+				version: "1.0.0",
+			}),
+		),
 	);
+	return zip.toBuffer();
 }
-const archiveBytes = sourceArchive.toBuffer();
-const response = (bytes: Buffer): Response =>
-	new Response(new Uint8Array(bytes), {
-		status: 200,
-		headers: { "content-length": String(bytes.byteLength) },
-	});
 
-it.skipIf(!candidateRoot)(
-	"rejects all external candidate plugins without changing the bundled catalog",
+it("通过官方来源安装、核对真实台账，拒绝篡改和跨仓制品，升级清空授权，卸载恢复随包版", async () => {
+	const entry = "dist/mf-manifest.json";
+	const base = {
+		id: "git",
+		version: "1.0.0",
+		name: "Git",
+		pluginApiVersion: "^2.0.0",
+		entry,
+		moduleFederation: { remoteName: "git", expose: "./plugin" },
+		permissions: ["agent.command.run"],
+		commands: ["git"],
+	};
+	await mkdir(join(resources, "git/dist"), { recursive: true });
+	await writeFile(join(resources, "git/plugin.json"), JSON.stringify(base));
+	await writeFile(join(resources, "git", entry), "bundled");
+	writeBundledPluginIndex(resources, ["git"]);
+	discoverSystemPlugins(true);
+	function release(version: string) {
+		const zip = new AdmZip();
+		zip.addFile("plugin.json", Buffer.from(JSON.stringify({ ...base, version })));
+		zip.addFile(entry, Buffer.from(version));
+		const bytes = zip.toBuffer();
+		const artifact = {
+			url: `${repository}/releases/download/git-v${version}/git-${version}.pisquarepkg`,
+			sha256: hash(bytes),
+		};
+		const row = {
+			version,
+			minAppVersion: appVersion,
+			pluginApiVersion: base.pluginApiVersion,
+			permissions: base.permissions,
+			commands: base.commands,
+			artifact,
+		};
+		const manifest = {
+			schemaVersion: 3,
+			name: "pi-square-marketplace",
+			repository,
+			marketplaceVersion: version,
+			minAppVersion: appVersion,
+			abilities: [
+				{
+					type: "plugin",
+					slug: "git",
+					name: "Git",
+					version,
+					source: { path: "abilities/plugins/git" },
+					releases: [row],
+				},
+			],
+		};
+		return { manifest, artifact, bytes };
+	}
+	let remote = release(base.version);
+	const service = new OpenMarketplaceService({
+		appVersion,
+		rootDir: join(paths.root, "cache"),
+		repository,
+		fetchArchive: async (url) => {
+			expect(url).toBe(`${repository}/archive/refs/heads/gh-pages.zip`);
+			return response(catalogArchive(remote.manifest));
+		},
+		fetchManifest: async (url) => {
+			expect(url).toBe(manifestUrl);
+			return Response.json(remote.manifest);
+		},
+	});
+	const downloads: string[] = [];
+	const download = vi.fn(async (url: URL) => {
+		downloads.push(url.href);
+		expect(url.href).toEqual(remote.artifact.url);
+		return response(remote.bytes);
+	});
+	vi.stubGlobal("fetch", download);
+	expect((await service.refresh()).abilities[0]).toMatchObject({ slug: "git", version: base.version });
+	remote.artifact.url = "https://example.org/git.pisquarepkg";
+	await expect(service.install("plugin", "git")).rejects.toThrow(/Only bundled/);
+	expect(downloads).toEqual([]);
+	expect(listPlugins()[0]?.source).toBe("system");
+	remote = release(base.version);
+	await service.install("plugin", "git");
+	expect(readAbilityLedger()["plugin:git"]).toMatchObject({
+		version: base.version,
+		origin: { repository, sourceId: "pi-square-official", ref: "gh-pages" },
+	});
+	expect(listPlugins()[0]).toMatchObject({
+		enabled: false,
+		grantedPermissions: [],
+		grantedCommandNames: [],
+		source: "remote",
+	});
+	applyPluginSetup("git", { enabled: true, grantedPermissions: ["agent.command.run"], grantedCommands: ["git"] });
+	expect(pluginSystemCatalog.readResource("git", `versions/1.0.0/${entry}`).bytes.toString()).toBe("1.0.0");
+	remote = release("1.1.0");
+	remote.bytes = Buffer.from("tampered");
+	await expect(service.install("plugin", "git")).rejects.toThrow(/SHA-256/);
+	expect(listPlugins()[0]).toMatchObject({ enabled: true, activeVersion: "1.0.0" });
+	remote = release("1.1.0");
+	await service.install("plugin", "git");
+	expect(discoverSystemPlugins(true)[0]).toMatchObject({
+		activeVersion: "1.1.0",
+		enabled: false,
+		grantedPermissions: [],
+		grantedCommandNames: [],
+	});
+	expect(readAbilityLedger()["plugin:git"]?.version).toBe("1.1.0");
+	let finishDownload!: (response: Response) => void;
+	const started = new Promise<void>((resolveStarted) => {
+		download.mockImplementationOnce(
+			() =>
+				new Promise<Response>((resolveDownload) => {
+					finishDownload = resolveDownload;
+					resolveStarted();
+				}),
+		);
+	});
+	remote = release("1.2.0");
+	const update = service.install("plugin", "git");
+	await started;
+	uninstallPlugin("git");
+	finishDownload(response(remote.bytes));
+	await expect(update).rejects.toThrow(/Concurrent marketplace plugin change/);
+	expect(readAbilityLedger()["plugin:git"]).toBeUndefined();
+	expect(pluginSystemCatalog.readResource("git", entry).bytes.toString()).toBe("bundled");
+});
+
+it.skipIf(!candidate)(
+	"核验整个独立市场与实际生产随包清单，逐包安装、启用、读入口、卸载",
 	async () => {
-		if (!candidateRoot || !manifest) throw new Error("Marketplace candidate is missing");
-		vi.stubGlobal("fetch", async (url: URL) => {
-			const filename = url.pathname.split("/").at(-1);
-			if (!filename) throw new Error(`Unexpected artifact URL: ${url}`);
-			return response(readFileSync(join(artifactsRoot ?? join(candidateRoot, ".release-artifacts"), filename)));
-		});
-		const service = new OpenMarketplaceService({
-			appVersion: "0.5.59",
-			rootDir: join(isolatedRoot, "marketplace"),
-			repository: manifest.repository,
-			sourceRef: "gh-pages",
-			fetchArchive: async () => response(archiveBytes),
-			fetchManifest: async () => new Response(JSON.stringify(manifest), { status: 200 }),
-		});
+		if (!candidate || !artifacts) throw new Error("Missing marketplace candidate or artifacts directory");
+		const staging = resolve(import.meta.dirname, "../../../../.artifacts");
+		await cp(join(staging, "system-plugins"), resources, { recursive: true });
+		await cp(join(staging, "system-plugins.index.json"), join(paths.resources, "system-plugins.index.json"));
+		const manifest = parseMarketplaceManifest(
+			JSON.parse(readFileSync(join(candidate, ".pi-square/marketplace.json"), "utf8")),
+		);
+		const archive = new AdmZip();
+		archive.addLocalFolder(candidate, "market-gh-pages");
+		const bytes = archive.toBuffer();
+		const options = {
+			repository,
+			appVersion,
+			rootDir: join(paths.root, "market"),
+			fetchArchive: async () => response(bytes),
+			fetchManifest: async () => Response.json(manifest),
+		};
+		const old = await new OpenMarketplaceService({ ...options, appVersion: "0.0.0" }).refresh();
+		expect(old).toMatchObject({ error: "app-outdated", requiredAppVersion: manifest.minAppVersion, abilities: [] });
+		const service = new OpenMarketplaceService(options);
 		const snapshot = await service.refresh();
 		expect(snapshot.error).toBeUndefined();
-		expect(snapshot.marketplaceVersion).toBe(manifest.marketplaceVersion);
-		const expectedSlugs = new Set<string>(
-			manifest.abilities.flatMap((ability) =>
-				ability.type === "bundle"
-					? [ability.slug, ...ability.config.members.map((member) => member.slug)]
-					: [ability.slug],
-			),
+		const bundled = discoverSystemPlugins(true);
+		expect(bundled.length).toBeGreaterThan(0);
+		expect(snapshot.abilities.map((item) => item.slug).sort()).toEqual(bundled.map((item) => item.id).sort());
+		expect(readdirSync(artifacts).sort()).toEqual(
+			snapshot.abilities.map((a) => `${a.slug}-${a.version}.pisquarepkg`).sort(),
 		);
-		expect(snapshot.abilities.map((ability) => ability.slug).sort()).toEqual([...expectedSlugs].sort());
-		const plugins = snapshot.abilities.filter((ability) => ability.type === "plugin");
-		expect(plugins.length).toBeGreaterThan(0);
-		const before = listPlugins();
-		for (const plugin of plugins)
-			await expect(service.install("plugin", plugin.slug)).rejects.toThrow(/Only bundled/);
-		expect(listPlugins()).toEqual(before);
+		vi.stubGlobal("fetch", async (url: URL) =>
+			response(readFileSync(join(artifacts, url.pathname.split("/").at(-1)!))),
+		);
+		for (const base of bundled) {
+			const row = snapshot.abilities.find((a) => a.slug === base.id)!;
+			if (["pi-square-actions", "pi-square-ui-design", "image-gen"].includes(base.id)) {
+				await expect(service.install("plugin", base.id)).rejects.toThrow(/Only bundled/);
+				continue;
+			}
+			await service.install("plugin", base.id);
+			const installed = listPlugins().find((p) => p.id === base.id)!;
+			expect(installed).toMatchObject({
+				source: "remote",
+				activeVersion: row.version,
+				enabled: false,
+				grantedPermissions: [],
+				grantedCommandNames: [],
+				marketplaceOrigin: row.origin,
+			});
+			const active = applyPluginSetup(base.id, {
+				enabled: true,
+				grantedPermissions: installed.permissions,
+				grantedCommands: installed.declaredCommands,
+			});
+			const entry = new URL(active.entryUrl).pathname.slice(1);
+			expect(JSON.parse(pluginSystemCatalog.readResource(base.id, entry).bytes.toString())).toHaveProperty(
+				"exposes",
+			);
+			uninstallPlugin(base.id);
+			expect(listPlugins().find((p) => p.id === base.id)).toMatchObject({ source: "system", version: base.version });
+		}
+		expect(readAbilityLedger()).toEqual({});
 	},
-	30_000,
+	120_000,
 );
-
-it.skipIf(!candidateRoot)("reports an app upgrade requirement to an older Desktop", async () => {
-	if (!manifest) throw new Error("Marketplace candidate is missing");
-	const service = new OpenMarketplaceService({
-		appVersion: "0.5.58",
-		rootDir: join(isolatedRoot, "old-marketplace"),
-		repository: manifest.repository,
-		sourceRef: "gh-pages",
-		fetchArchive: async () => response(archiveBytes),
-		fetchManifest: async () => new Response(JSON.stringify(manifest), { status: 200 }),
-	});
-	const snapshot = await service.refresh();
-	expect(snapshot.error).toBe("app-outdated");
-	expect(snapshot.requiredAppVersion).toBe(manifest.minAppVersion);
-	expect(snapshot.abilities).toHaveLength(0);
-});

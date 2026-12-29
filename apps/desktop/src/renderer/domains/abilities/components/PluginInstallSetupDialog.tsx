@@ -38,14 +38,10 @@ export function PluginInstallSetupDialog({
 	const { t: tCommon } = useTranslation("common");
 	const confirm = useSetAtom(confirmDialogAtom);
 	const isUpdate = item.setupMode === "update";
-	// 首装默认全开；更新只自动勾选新增权限，保留用户已有授权选择。
-	const [enabled, setEnabled] = useState(() => (isUpdate ? item.enabled : true));
-	const [granted, setGranted] = useState<PluginPermission[]>(() =>
-		isUpdate ? Array.from(new Set([...item.grantedPermissions, ...(item.permissionChanges?.added ?? [])])) : [...item.permissions],
-	);
-	const [grantedCommands, setGrantedCommands] = useState<string[]>(() =>
-		isUpdate ? Array.from(new Set([...item.grantedCommands, ...(item.commandChanges?.added ?? [])])) : [...item.commands],
-	);
+	// 市场包不能继承随包权限、上一个版本的选择或自动勾选的新增权限。
+	const [enabled, setEnabled] = useState(false);
+	const [granted, setGranted] = useState<PluginPermission[]>([]);
+	const [grantedCommands, setGrantedCommands] = useState<string[]>([]);
 	const [submitting, setSubmitting] = useState(false);
 
 	const dirty =

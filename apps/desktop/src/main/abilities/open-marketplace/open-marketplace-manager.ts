@@ -23,7 +23,7 @@ import {
 	marketplaceDownloadStatsUrl,
 } from "./marketplace-download-stats.js";
 import { MarketplaceSourceStore } from "./marketplace-source-store.js";
-import { DEFAULT_MARKETPLACE_SOURCE_ID } from "./official-marketplace-source.js";
+import { DEFAULT_MARKETPLACE_SOURCE_ID, isOfficialMarketplaceSource } from "./official-marketplace-source.js";
 import { OpenMarketplaceService } from "./open-marketplace-service.js";
 
 const log = getAppLogger("open-marketplace");
@@ -53,6 +53,15 @@ export interface OpenMarketplaceManagerOptions {
 	workerFactory?: MarketplaceWorkerFactory;
 	credentialStore?: GitHubMarketplaceCredentialStore;
 	fetchDownloadStats?: (url: string, init?: RequestInit) => Promise<Response>;
+}
+
+function sourceFingerprint(source: MarketplaceSource): string {
+	return createHash("sha256").update(`${source.repository}\n${source.archiveUrl}\n${source.ref}`).digest("hex");
+}
+
+// 内置来源的 IPC ID 固定，不能用它跨发行配置复用令牌。
+function credentialKey(source: MarketplaceSource): string {
+	return source.builtin ? `builtin-${sourceFingerprint(source)}` : source.id;
 }
 
 function withDownloadCounts(
@@ -93,7 +102,7 @@ export class OpenMarketplaceManager {
 					sourceRef: source.ref,
 					repository: source.repository,
 					archiveUrl: source.archiveUrl,
-					getAccessToken: () => this.readCredential(source.id),
+					getAccessToken: () => this.credentialStore.get(credentialKey(source)),
 					appVersion: options.appVersion,
 					onBackgroundUpdate,
 					createTemporaryDirectory: options.cacheRoot
@@ -125,7 +134,7 @@ export class OpenMarketplaceManager {
 	updateSource(id: string, input: UpdateMarketplaceSourceInput): MarketplaceSource {
 		// workerFor replaces workers only when their cache identity changes, preserving in-flight syncs.
 		const source = this.store.update(id, input);
-		if (input.credential?.trim()) this.credentialStore.set(id, input.credential);
+		if (input.credential?.trim()) this.credentialStore.set(credentialKey(source), input.credential);
 		return this.withCredentialState(source);
 	}
 
@@ -136,8 +145,7 @@ export class OpenMarketplaceManager {
 	}
 
 	clearSourceCredential(id: string): void {
-		this.requireSource(id);
-		this.credentialStore.remove(id);
+		this.credentialStore.remove(credentialKey(this.requireSource(id)));
 	}
 
 	async list(): Promise<OpenMarketplaceCatalog> {
@@ -164,8 +172,12 @@ export class OpenMarketplaceManager {
 	}
 
 	async install(type: "skill" | "plugin", slug: string, sourceId = DEFAULT_MARKETPLACE_SOURCE_ID): Promise<void> {
-		if (type === "plugin") return rejectExternalPlugin();
 		const source = this.requireSource(sourceId);
+		if (
+			type === "plugin" &&
+			(!source.builtin || !isOfficialMarketplaceSource(source.id, source.repository, source.ref, source.archiveUrl))
+		)
+			return rejectExternalPlugin();
 		if (!source.enabled) throw new Error(`Marketplace source is disabled: ${sourceId}`);
 		await this.workerFor(source).install(type, slug);
 	}
@@ -258,12 +270,8 @@ export class OpenMarketplaceManager {
 		return source;
 	}
 
-	private readCredential(sourceId: string): string | undefined {
-		return this.credentialStore.get(sourceId);
-	}
-
 	private withCredentialState(source: MarketplaceSource): MarketplaceSource {
-		return this.credentialStore.has(source.id) ? { ...source, credentialConfigured: true } : source;
+		return this.credentialStore.has(credentialKey(source)) ? { ...source, credentialConfigured: true } : source;
 	}
 
 	private notifyUpdated(sourceId: string): void {
@@ -271,23 +279,24 @@ export class OpenMarketplaceManager {
 	}
 
 	private downloadStatsFor(source: MarketplaceSource): MarketplaceDownloadStats {
-		const existing = this.downloadStats.get(source.id);
+		const key = sourceFingerprint(source);
+		const existing = this.downloadStats.get(key);
 		if (existing) return existing;
 		const stats = new MarketplaceDownloadStats({
 			url: marketplaceDownloadStatsUrl(source.repository),
-			cachePath: join(this.cacheRoot, source.id, "download-stats.json"),
+			cachePath: join(this.cacheRoot, source.id, key, "download-stats.json"),
 			onChange: () => this.notifyUpdated(source.id),
 			fetcher: this.fetchDownloadStats,
 		});
-		this.downloadStats.set(source.id, stats);
+		this.downloadStats.set(key, stats);
 		return stats;
 	}
 
 	private workerFor(source: MarketplaceSource): MarketplaceWorker {
-		const fingerprint = `${source.repository}\n${source.archiveUrl}\n${source.ref}`;
+		const fingerprint = sourceFingerprint(source);
 		const existing = this.workers.get(source.id);
 		if (existing?.fingerprint === fingerprint) return existing.worker;
-		const cacheRoot = join(this.cacheRoot, source.id, createHash("sha256").update(fingerprint).digest("hex"));
+		const cacheRoot = join(this.cacheRoot, source.id, fingerprint);
 		const worker = this.workerFactory(source, cacheRoot, () => {
 			this.notifyUpdated(source.id);
 		});

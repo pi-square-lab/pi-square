@@ -1,6 +1,6 @@
 # pi-square 桌面插件开发手册
 
-面向第三方开发者的 pi-square 桌面端插件**对接与开发**完整手册。读完本目录你应当能从零写出、打包、安装、调试一个插件，并用上所有可用扩展点。
+本手册说明 SDK、清单和扩展点。当前 pi-square Desktop 只运行已验证的随包插件及其受管市场版本；工具链能够打包不表示客户端允许加载任意代码。
 
 > 插件运行在 pi-square 桌面 App（Electron）的 renderer 进程内，与宿主共享 JavaScript realm——**没有安全沙箱**。只安装并启用你信任的插件。`@pi-square-lab/plugin-sdk` 权限用于声明与门控宿主 API，不承诺隔离恶意代码（见 [信任模型](#信任模型)）。
 
@@ -18,7 +18,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [getting-started.md](./getting-started.md) | 环境、脚手架、Vite/Module Federation、构建、安装（含本地路径）、调试闭环 |
+| [getting-started.md](./getting-started.md) | 环境、脚手架、Vite/Module Federation、构建、安装与验证 |
 | [logging.md](./logging.md) | **插件持久化日志**：自动绑定插件身份、子作用域、结构化字段、隐私与版本要求 |
 | [ability-details.md](./ability-details.md) | **能力详情页**：`ability.json`、结构化区块、Markdown 文件引用、多语言、资源打包与限制 |
 | [guiding-the-agent.md](./guiding-the-agent.md) | **引导模型用好你的扩展**：三层心智模型、name/description 正反触发段、返回值引导、skill 渐进披露、执行边界、反模式与自检清单 |
@@ -49,7 +49,7 @@
 | **顶层不要出现依赖共享 React 的 JSX** | Module Federation 的加载时序问题。放进组件或 `activate` 内 | [styling-and-pitfalls](./styling-and-pitfalls.md#module-federation-顶层-jsx-陷阱) |
 | **不要写 `agent_mode`** | 已废弃，无运行时语义。想收窄某个工具的使用场景，把「何时不该用它 + 替代做法」写进该工具 description 的反向触发段 | [guiding-the-agent](./guiding-the-agent.md#3-description-反向触发段在选择前说明边界) |
 | **依赖用 registry 上已发布的 semver** | 不要 `workspace:*`——那是仓库内插件专用的，发出去的包在用户机器上装不上 | [getting-started](./getting-started.md#2-packagejson) |
-| **目录市场发布要有构建制品** | 旧版 GitHub 市场通过仓库目录安装时，宿主直接读 `entry` 与 `styles`；新版 schema v3 可把 `.pisquarepkg` 发布为独立制品，市场仓库只保留元数据 | [getting-started](./getting-started.md#6-构建与打包) |
+| **只从官方 v3 市场安装受管版本** | 目录用于展示，安装制品是独立 `.pisquarepkg`，必须通过完整性和宿主版本检查 | [getting-started](./getting-started.md#6-构建与打包) |
 | **信息不足时问用户** | 插件 id、展示名、要用哪些权限、功能边界、是否立刻安装——不要自己假定 | — |
 
 ## 插件能做什么
@@ -102,7 +102,7 @@
 
 ## 信任模型
 
-- 插件按用户明确选择的**可信代码**处理，可以来自官方、市场或本地安装；宿主不把未知第三方代码自动提升为可信。
+- 官方市场版本以 `community` 身份运行，不继承随包插件的官方能力、用户授权或密钥。首次安装和更新均重新确认。自定义市场不能安装外部插件。
 - 插件跑在 renderer 进程内，经 Module Federation 与宿主**共享同一份 React / React DOM / `@pi-square-lab/plugin-sdk` 单例**；可选再共享 **`@pi-square-lab/ui`** 设计系统 primitives（见 [styling-and-pitfalls](./styling-and-pitfalls.md#可选pi-squareui-宿主-primitives)）。
 - SDK 提供宿主能力出口与权限门控，可同步传递 React 组件并读取宿主公开状态，**刻意不做** iframe/worker 沙箱与异步消息桥。
 - 每项公开能力由 `plugin.json` 声明权限、宿主单独授权、运行时校验；缺权限会抛 `Plugin permission denied: <permission>` 或 warn+noop（见 [permissions.md](./permissions.md)）。这套机制服务于知情同意、治理和误用防护，不阻止同 realm 插件绕过 SDK 使用浏览器原生能力。

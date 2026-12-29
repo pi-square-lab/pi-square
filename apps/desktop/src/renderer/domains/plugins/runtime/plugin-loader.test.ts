@@ -1,9 +1,9 @@
 import type { PluginContext, PluginDefinition } from "@pi-square-lab/plugin-sdk";
-import type { InstalledPlugin } from "@preload/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	events: [] as string[],
+	loadDefinition: vi.fn<() => Promise<PluginDefinition>>(),
 	activate: vi.fn<PluginDefinition["activate"]>(),
 	deactivate: vi.fn<NonNullable<PluginDefinition["deactivate"]>>(),
 	createContext: vi.fn(() => ({}) as PluginContext),
@@ -24,7 +24,7 @@ vi.mock("./plugin-agent-context", () => ({
 vi.mock("./plugin-context", () => ({ createPluginContext: mocks.createContext }));
 vi.mock("./plugin-host-apis", () => ({ createPluginSecretsApi: () => ({}) }));
 vi.mock("./plugin-module-loader", () => ({
-	loadPluginDefinition: async () => ({ activate: mocks.activate, deactivate: mocks.deactivate }),
+	loadPluginDefinition: mocks.loadDefinition,
 }));
 vi.mock("./plugin-renderer-capability-host", () => ({
 	pluginRendererCapabilityHost: {
@@ -43,20 +43,16 @@ vi.mock("./plugin-style-loader", () => ({
 	loadPluginStyles: () => ({ dispose: () => mocks.events.push("styles:dispose") }),
 }));
 
+import { installedPluginFixture } from "../test-support/installed-plugin";
 import { loadPlugin } from "./plugin-loader";
 
-const plugin = {
-	id: "demo",
-	name: "Demo",
-	activeVersion: "1.0.0",
-	moduleFederation: { remoteName: "loader_test", expose: "./plugin" },
-	source: "archive",
-	styleUrls: [],
-	defaultLocale: "zh",
-	locales: {},
-} as unknown as InstalledPlugin;
+const plugin = installedPluginFixture("demo");
+
+let currentEntryUrl: string;
 
 beforeEach(() => {
+	currentEntryUrl = plugin.entryUrl;
+	mocks.loadDefinition.mockResolvedValue({ activate: mocks.activate, deactivate: mocks.deactivate });
 	mocks.events.length = 0;
 	vi.clearAllMocks();
 	vi.stubGlobal("window", {
@@ -69,7 +65,11 @@ beforeEach(() => {
 				clearAgentContributions: async () => mocks.events.push("agent:clear"),
 				getSettings: async () => ({}),
 				internalCapabilities: {
-					openSession: async () => "session-1",
+					openSession: async (id: string, entryUrl: string) => {
+						if (id !== plugin.id || !entryUrl) throw new Error("Missing plugin identity");
+						if (entryUrl !== currentEntryUrl) throw new Error("Plugin generation changed");
+						return "session-1";
+					},
 					closeSession: async (sessionId: string) => mocks.events.push(`host:close:${sessionId}`),
 				},
 			},
@@ -78,6 +78,29 @@ beforeEach(() => {
 });
 
 describe("loadPlugin activation lifecycle", () => {
+	it("加载模块期间同版本插件已被替换时，旧代不能激活或获取新代的能力会话", async () => {
+		mocks.loadDefinition.mockImplementationOnce(async () => {
+			// 加载仍返回旧代模块，但宿主在它完成前已切换同 ID、同版本的制品。
+			currentEntryUrl = plugin.entryUrl.replace("reload=first", "reload=second");
+			return {
+				activate: () => {
+					mocks.events.push("stale:activate");
+				},
+			};
+		});
+		await expect(loadPlugin(plugin, () => mocks.events.push("local:changed"))).rejects.toThrow(
+			"Plugin generation changed",
+		);
+		expect(mocks.events).toEqual([
+			"activation:begin",
+			"activation:abort",
+			"agent:clear",
+			"styles:dispose",
+			"labels:clear",
+			"local:changed",
+		]);
+	});
+
 	it("releases plugin cleanup, host contributions, local state, and capability session in order", async () => {
 		mocks.activate.mockImplementation(async () => ({
 			dispose: () => mocks.events.push("activation:cleanup"),

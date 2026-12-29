@@ -35,45 +35,13 @@ cd apps/desktop
 pnpm run build:presets
 ```
 
-开发环境会先把 `development` profile 中当前租户的插件 staging 到
-`apps/desktop/.artifacts/system-plugins/`，再默认为它们建立内存 dev 链接并启动
-开发服务器；关闭 dev 链接时回落 staging。
-Preset 不会安装到 `~/.pi-square/plugins`。
+开发和打包仅根据 [tenants.json](tenants.json) 选取插件，生成 `system-plugins.index.json`；生产使用 `production` 和默认租户 `common`。未入选的目录不作为安装白名单。
 
-## 通过 npm 分发外置插件
+## 官方市场版本
 
-外置插件仍以 Desktop 标准 zip 为安装制品，npm 包只作为分发信封。插件工程在
-`package.json` 中声明稳定制品路径，并让 `plugin-vite` 同时生成它：
+[pi-square-marketplace](https://github.com/pi-square-lab/pi-square-marketplace) 保存生产随包插件源码，复用固定提交的工作区工具链，生成独立静态索引和同仓 Release 制品。见[协议和验收](../../docs/open-marketplace.md)。
 
-```json
-{
-  "name": "@example/pi-square-plugin-demo",
-  "version": "1.0.0",
-  "files": ["release/pi-square-plugin.pisquarepkg"],
-  "pi-square": {
-    "schemaVersion": 1,
-    "type": "desktop-plugin",
-    "pluginId": "demo",
-    "archive": "release/pi-square-plugin.pisquarepkg"
-  }
-}
-```
-
-```ts
-piSquarePluginFederation({
-  name: "demo",
-  package: { npmArchive: true }
-});
-```
-
-发布 npm 包后，用户需要先启动 pi-square Desktop，再执行：
-
-```bash
-npx @pi-square-lab/plugin-cli add @example/pi-square-plugin-demo
-```
-
-CLI 使用 `npm pack --ignore-scripts` 获取包，校验 npm 元数据后仅提取声明的 zip；
-Desktop 会再次校验摘要、插件 id 与版本，然后沿用现有授权、启用和重载流程。
+Desktop 不开放本地、npm、URL 或第三方插件安装。可安装的市场版本默认停用，必须重新授权；卸载后恢复原随包版本。`pi-square-actions`、`image-gen` 和 `pi-square-ui-design` 依赖系统专用接口，不能替换。市场来源不授予系统身份，不支持通过受管版本注册自动启动的 CLI 或服务提供者。
 
 ## CLI Provider
 

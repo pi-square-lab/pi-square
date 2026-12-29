@@ -4,9 +4,11 @@
 
 [中文说明](README.zh-CN.md) · [架构总计划](docs/agent/durable-runtime/README.md) · [后续方向与验收顺序](docs/agent/durable-runtime/12-pi-square.md) · [许可](LICENSE)
 
-**当前是隔离验证中的源码版，不是独立发行版。** Desktop、CLI 和 SDK 的受管会话使用 Pi Durable，缺少授权时不切换至旧执行器。只加载本版随包插件，不导入上游会话、凭据或权限。仅使用合成目录与本地模型替身验证；平台签名、升级及安装尚未验收。
+**当前是隔离验证中的源码版，不是独立发行版。** Desktop、CLI 和 SDK 的受管会话使用 Pi Durable，缺少授权时不切换至旧执行器。只加载本版随包插件及其通过校验的[官方市场版本](docs/open-marketplace.md)，不导入上游会话、凭据或权限。仅使用合成目录与本地模型替身验证；平台签名、升级及安装尚未验收。
 
-以下英文资料记录上游 Tengen 在分离时的功能、命令和链接，不是 pi-square 的安装指南。
+[独立插件市场](https://github.com/pi-square-lab/pi-square-marketplace) 使用生产随包清单，目录展示不代表正式上架。可在「能力 → 市场来源」管理自定义 GitHub 仓库。市场安装和升级需重新授权，卸载恢复随包版本。
+
+以下英文资料仅是分离时的上游历史记录，不是 pi-square 的安装、插件或发布指南。
 
 ## 上游资料（Tengen）
 
@@ -23,7 +25,7 @@
 
 | I want to… | Start with |
 |---|---|
-| Use the desktop app | [Download for macOS, Windows, or Linux](https://tengen.dev/download), then follow [installation and first setup](https://docs.tengen.dev/getting-started/). |
+| Check pi-square distribution status | [pi-square Releases](https://github.com/pi-square-lab/pi-square/releases) |
 | Complete a real task | Follow the [first-task walkthrough](https://docs.tengen.dev/getting-started/first-task/). |
 | Understand the product | Read the [product guide](https://docs.tengen.dev/product/overview/) and [security and data boundaries](https://docs.tengen.dev/reference/security-and-data/). |
 | Build an extension | Choose between [skills, MCP, plugins, themes, SDK, RPC, and CLI](https://docs.tengen.dev/developers/overview/). |
@@ -70,21 +72,6 @@ Review what the agent changed, write the commit message, and commit without leav
 
 Staging only part of a file is not supported yet; use the built-in terminal for that.
 
-### GitHub Workbench
-
-The GitHub Workbench plugin lets you handle issues and pull requests without leaving Tengen. It is not preinstalled: open **Capabilities** in the sidebar, search for **GitHub Workbench**, and add it.
-
-<p align="center">
-  <img src="docs/assets/github-workbench.webp" width="49%" alt="GitHub Workbench page in Tengen with a list of items that need you and an open issue beside it">
-  <img src="docs/assets/github-repository.webp" width="49%" alt="GitHub tab in a Tengen project showing repository stats, the current branch, and open issues">
-</p>
-
-- **See what needs you.** Review requests, your own pull requests with failing CI or requested changes, mentions, and assignments, all in one list.
-- **Hand it to the AI.** Triage an issue, draft a reply, review a pull request, or fix CI in a new session inside your local clone. The AI is told to draft first and wait for your confirmation before it posts, merges, or pushes.
-- **Keep the repository beside your code.** The GitHub tab shows repository stats, the current branch's pull request and checks, and every issue. It can also draft a pull request with AI.
-- **Confirm before anything changes.** Commenting, approving, merging, labeling, and closing from the workbench show the exact command first.
-
-It needs Tengen 0.6.32 or later and the [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`. See the [plugin README](https://github.com/tengen-agent/tengen-marketplace/blob/main/abilities/plugins/gh-workbench/README.md).
 
 ## Remote development
 
@@ -206,9 +193,7 @@ Plugins add new pages, panels, and agent tools to Tengen. Find them under **Capa
 - **Change more than the chat.** A plugin can add a full page, an activity or bottom panel, file previews, message cards, and top bar buttons.
 - **Give the agent new abilities.** Plugins can register tools and hooks, and bundle skills, MCP servers, agents, and teams. They can also connect model, image, video, and OCR services.
 - **You approve the permissions.** Each plugin declares what it needs. You grant permissions when you enable it and can review them later.
-- **Use your own sources.** Add a GitHub repository as an ability source, including private ones, or import a `.tengenpkg` file.
-
-Git, Tengen Design, and the built-in browser are plugins too. To write your own, see [Build a plugin from any directory](#build-a-plugin-from-any-directory).
+- **Use your own sources.** Add GitHub repositories for skills and MCP. Only the [official market](https://github.com/pi-square-lab/pi-square-marketplace) can supply verified versions of eligible bundled plugins.
 
 ## Extension model
 
@@ -222,36 +207,7 @@ Tengen exposes several extension levels so a simple workflow does not need to be
 | **Theme** | Replace the visual system and provide theme-specific pages. | [Theme development](https://docs.tengen.dev/themes/overview/) |
 | **SDK / RPC / CLI** | Embed or drive the agent from another application or process. | [Developer paths](https://docs.tengen.dev/developers/overview/) |
 
-### Build a plugin from any directory
-
-You do not need this repository, or a Tengen source checkout, to build a plugin. Nor does an agent:
-
-```bash
-npx @tengen-agent/plugin-cli init --id my-plugin --name "My Plugin"
-cd my-plugin && npm install
-npx tengen-plugin-cli docs        # where the manual is, and which SDK version it documents
-npm run install:tengen            # build, package, install into the running desktop app
-npx tengen-plugin-cli watch       # hot reload: the host loads the plugin from this directory
-```
-
-`init` also writes an `AGENTS.md`, so **any** coding agent — Claude Code, Cursor, or Tengen's own —
-picks the project up without host-side setup. The plugin manual ships inside
-`@tengen-agent/plugin-sdk`, so the contract an agent reads is the contract the project compiles
-against; `docs` locates it rather than anyone hard-coding a `node_modules` path.
-
-To publish several abilities from one repository, scaffold a marketplace:
-
-```bash
-npx @tengen-agent/plugin-cli init hub --name my-market \
-  --repository https://github.com/me/my-market --min-app-version 0.55.0
-```
-
-That lays down the index, the `abilities/` layout, a repository-level `AGENTS.md`, and CI running
-`tengen-plugin-cli sync --check`, which keeps `.tengen/marketplace.json` reconciled with each ability
-package. Development commands always act on the nearest ability directory, so working inside a
-marketplace is identical to working on a standalone plugin.
-
-Plugins declare capabilities in `plugin.json`; privileged operations are authorized by the host and checked again at runtime. Plugins run inside the desktop renderer and should be treated as curated code, not as an arbitrary-code sandbox. Read the [plugin trust and permission model](https://docs.tengen.dev/plugins/manifest-and-permissions/) before distributing one.
+See the [pi-square SDK handbook](docs/plugin/README.md) and [marketplace contract](docs/open-marketplace.md). The desktop host does not install arbitrary plugin archives or npm packages.
 
 ## Data and build modes
 

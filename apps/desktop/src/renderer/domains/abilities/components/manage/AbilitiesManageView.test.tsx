@@ -54,9 +54,7 @@ function createMinimalAbilitiesModel(overrides: Partial<AbilitiesModel> = {}): A
 		reloadPlugin: () => {},
 		uninstallBundleMembers: () => {},
 		importSkillArchive: () => {},
-		importPluginArchive: () => {},
 		startAddManualMcp: () => {},
-		permissionPromptSlug: null,
 		pendingPluginSetup: null,
 		dismissPermissionPrompt: () => {},
 		setupPromptId: null,
@@ -359,6 +357,7 @@ describe("Abilities home & management workflow", () => {
 	it("allows toggling user and non-required builtin plugins while keeping required system plugin locked", () => {
 		renderWithI18n(<AbilitiesFlowHarness initialRoute="manage" initialTab="plugins" />);
 
+		expect(screen.queryByRole("button", { name: i18n.t("abilities:manage.plugins.importPackage") })).toBeNull();
 		const customSwitch = screen.getByRole("switch", {
 			name: i18n.t("abilities:manage.plugins.toggleAria", { name: "Custom Plugin" }),
 		});

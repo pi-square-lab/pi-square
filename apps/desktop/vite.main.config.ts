@@ -7,6 +7,7 @@ import {
 	resolveSpeechInputBuildConfig,
 	SPEECH_INPUT_ENABLED_ENV,
 } from "./scripts/speech-input-build-config.js";
+import { resolveMarketplaceDefaults } from "./src/main/abilities/open-marketplace/official-marketplace-source.js";
 
 function toolkitSourceAlias(): Plugin {
 	return {
@@ -63,17 +64,14 @@ export default defineConfig(({ mode }) => {
 		if (env[key] !== undefined) define[`process.env.${key}`] = JSON.stringify(env[key]);
 	}
 	define[`process.env.${SPEECH_INPUT_ENABLED_ENV}`] = JSON.stringify(String(speechInputBuildConfig.enabled));
-	// 仅在构建时显式登记市场来源；空配置不能从运行环境或仓库名推导。
-	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY"] = JSON.stringify(
-		env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY?.trim() || "",
+	const marketplace = resolveMarketplaceDefaults(
+		env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY,
+		env.PI_SQUARE_OPEN_MARKETPLACE_REF,
+		env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL,
 	);
-	// 显式配置的市场未指定分支时使用 main。
-	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_REF"] = env.PI_SQUARE_OPEN_MARKETPLACE_REF?.trim()
-		? JSON.stringify(env.PI_SQUARE_OPEN_MARKETPLACE_REF.trim())
-		: "undefined";
-	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL"] = JSON.stringify(
-		env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() || "",
-	);
+	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY"] = JSON.stringify(marketplace.repository);
+	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_REF"] = JSON.stringify(marketplace.ref);
+	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL"] = JSON.stringify(marketplace.archiveUrl);
 
 	return {
 		define,

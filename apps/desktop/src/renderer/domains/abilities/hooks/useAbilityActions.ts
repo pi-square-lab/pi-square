@@ -5,6 +5,7 @@
 import type { McpServerConfigData, OpenMarketplaceMcpRuntimeProgress, PluginPermission } from "@preload/api";
 import { i18n } from "@shared/i18n";
 import type { MarketAbility } from "@shared/lib/api";
+import { isManagedMarketplacePlugin, isOfficialPluginOrigin } from "@shared/lib/marketplace-plugin";
 import { showToast } from "@shared/store/toast-atoms";
 import { useCallback, useMemo, useState } from "react";
 import type { McpSettingsModel } from "../../settings/components/useMcpSettingsModel";
@@ -47,10 +48,6 @@ function changeSet<T extends string>(previous: readonly T[], next: readonly T[])
 	};
 }
 
-function hasChanges<T extends string>(changes: PluginChangeSet<T>): boolean {
-	return changes.added.length > 0 || changes.removed.length > 0;
-}
-
 export interface AbilityActions {
 	busyIds: ReadonlySet<string>;
 	operationById: ReadonlyMap<string, AbilityOperation>;
@@ -70,10 +67,7 @@ export interface AbilityActions {
 	reloadPlugin: (item: PluginAbility) => void;
 	uninstallMembers: (members: AbilityItem[]) => void;
 	importSkillArchive: (file: File) => void;
-	importPluginArchive: (file: File) => void;
 	importing: boolean;
-	/** 刚装好、待提示配置权限的插件 slug；用完由 dismissPermissionPrompt 清空。 */
-	permissionPromptSlug: string | null;
 	pendingPluginSetup: PluginAbility | null;
 	dismissPermissionPrompt: () => void;
 	/** 待提示「安装后还要在对话里完成一步」的 MCP 能力 id。 */
@@ -101,7 +95,6 @@ export function useAbilityActions({
 	const busyIds = useMemo<ReadonlySet<string>>(() => new Set(operationById.keys()), [operationById]);
 	const [error, setError] = useState<string | null>(null);
 	const [importing, setImporting] = useState(false);
-	const [permissionPromptSlug, setPermissionPromptSlug] = useState<string | null>(null);
 	const [pendingPluginSetup, setPendingPluginSetup] = useState<PluginAbility | null>(null);
 	const [setupPromptId, setSetupPromptId] = useState<string | null>(null);
 
@@ -189,70 +182,40 @@ export function useAbilityActions({
 		[],
 	);
 
-	const finishPluginInstall = useCallback(async (item: PluginAbility): Promise<void> => {
-		if (item.installed) {
-			const installedPlugin = (await window.piSquare.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
-			if (installedPlugin) {
-				const permissionChanges = changeSet(item.permissions, installedPlugin.permissions);
-				const commandChanges = changeSet(item.commands, installedPlugin.declaredCommands);
-				if (hasChanges(permissionChanges) || hasChanges(commandChanges)) {
-					setPendingPluginSetup({
-						...item,
-						installed: true,
-						enabled: installedPlugin.enabled,
-						busy: false,
-						plugin: installedPlugin,
-						permissions: installedPlugin.permissions,
-						grantedPermissions: installedPlugin.grantedPermissions,
-						commands: installedPlugin.declaredCommands,
-						grantedCommands: installedPlugin.grantedCommandNames,
-						permissionChanges,
-						commandChanges,
-						setupMode: "update",
-					});
-					setPermissionPromptSlug(item.slug);
-					return;
-				}
-			}
-		}
-		if (item.installed) {
-			showToast({
-				variant: "success",
-				message: i18n.t("abilities:message.updatedAndReloaded", {
-					name: item.title,
-					version: item.version,
-				}),
-			});
-			return;
-		}
-		const installedPlugin = (await window.piSquare.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
-		if (installedPlugin) {
-			setPendingPluginSetup({
-				...item,
-				installed: true,
-				enabled: installedPlugin.enabled,
-				busy: false,
-				plugin: installedPlugin,
-				grantedPermissions: installedPlugin.grantedPermissions,
-				grantedCommands: installedPlugin.grantedCommandNames,
-				setupMode: "install",
-			});
-		}
-		setPermissionPromptSlug(item.slug);
-	}, []);
-
 	const installPlugin = useCallback(
 		async (item: PluginAbility, setOperation?: (next: AbilityOperation) => void): Promise<InstallOutcome> => {
-			if (item.origin?.kind === "github-marketplace") {
-				if (!item.installed) setOperation?.("checkingSource");
-				await window.piSquare.abilities.installOpenAbility("plugin", item.slug, item.origin.sourceId);
-				setOperation?.("installing");
-				await finishPluginInstall(item);
-				return "installed";
+			if (item.readonly || !isOfficialPluginOrigin(item.origin) || (item.installed && !item.needsUpdate)) {
+				return "skipped";
 			}
-			return "skipped";
+			if (!item.installed) setOperation?.("checkingSource");
+			await window.piSquare.abilities.installOpenAbility("plugin", item.slug, item.origin.sourceId);
+			setOperation?.("installing");
+			const plugin = (await window.piSquare.plugins.listAll()).find((candidate) => candidate.id === item.slug);
+			if (!plugin || !isManagedMarketplacePlugin(plugin)) {
+				throw new Error(i18n.t("abilities:error.loadFailed"));
+			}
+			// 在线安装可能选中比当前卡片更新的版本；必须对宿主实际安装的制品重新授权。
+			setPendingPluginSetup({
+				...item,
+				version: plugin.activeVersion,
+				localVersion: plugin.activeVersion,
+				origin: plugin.marketplaceOrigin,
+				needsUpdate: false,
+				installed: true,
+				enabled: plugin.enabled,
+				busy: false,
+				plugin,
+				permissions: plugin.permissions,
+				grantedPermissions: plugin.grantedPermissions,
+				commands: plugin.declaredCommands,
+				grantedCommands: plugin.grantedCommandNames,
+				permissionChanges: item.installed ? changeSet(item.permissions, plugin.permissions) : undefined,
+				commandChanges: item.installed ? changeSet(item.commands, plugin.declaredCommands) : undefined,
+				setupMode: item.installed ? "update" : "install",
+			});
+			return "installed";
 		},
-		[finishPluginInstall],
+		[],
 	);
 
 	const installMcp = useCallback(
@@ -464,12 +427,9 @@ export function useAbilityActions({
 			return run(`${item.id}:setup`, "applyingSetup", async (setOperation) => {
 				setOperation("activating");
 				await window.piSquare.plugins.applySetup(item.slug, next);
-				if (item.setupMode === "update" && item.pendingVersion) {
-					await reloadPluginAndConfirm(item);
-				}
 			});
 		},
-		[reloadPluginAndConfirm, run],
+		[run],
 	);
 
 	const setPluginCommand = useCallback(
@@ -514,27 +474,7 @@ export function useAbilityActions({
 		[refresh],
 	);
 
-	const importPluginArchive = useCallback(
-		(file: File) => {
-			setImporting(true);
-			setError(null);
-			void file
-				.arrayBuffer()
-				.then((buffer) => window.piSquare.plugins.installFromArchive(buffer, { source: "archive" }))
-				.then((plugin) => {
-					setPermissionPromptSlug(plugin.id);
-				})
-				.catch((err: unknown) => setError(errorMessage(err)))
-				.finally(() => {
-					setImporting(false);
-					refresh();
-				});
-		},
-		[refresh],
-	);
-
 	const dismissPermissionPrompt = useCallback(() => {
-		setPermissionPromptSlug(null);
 		setPendingPluginSetup(null);
 	}, []);
 	const promptMcpSetup = useCallback((item: McpAbility) => setSetupPromptId(item.id), []);
@@ -555,9 +495,7 @@ export function useAbilityActions({
 		reloadPlugin,
 		uninstallMembers,
 		importSkillArchive,
-		importPluginArchive,
 		importing,
-		permissionPromptSlug,
 		pendingPluginSetup,
 		dismissPermissionPrompt,
 		setupPromptId,

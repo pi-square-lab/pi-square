@@ -46,13 +46,13 @@ packages/plugins/presets/
 
 - `source: "system"`，`listPlugins()` 运行时发现并与用户插件合并；每条含 **`rootPath`**（staging / Resources 下的插件根）。
 - **不落用户态目录**：不进 `~/.pi-square/plugins`、不写 `plugins-manifest.json`；每次启动从只读 staging 重新发现。
-- **id 冲突**：系统插件优先、id 保留——用户安装同 id 被拒，已存在的同 id 用户插件被遮蔽。
+- **id 冲突**：只允许官方市场为已验证的随包 ID 提供受管版本。`pi-square-actions`、`image-gen`、`pi-square-ui-design` 依赖系统专用接口，仍只随应用更新。随包文件不可覆盖。
 - **权限**：`plugin.json` 声明的权限**自动全量授予**，用户不可撤。
 - **停用**：默认启用，用户可在设置里关闭（偏好存 `~/.pi-square/system-plugin-prefs.json`），但**不可卸载、不可改文件/权限**。
-- **更新**：版本随 App，不走用户插件的 pending/reload 更新流。
+- **更新**：随包基线跟随 App。市场版独立安装，首次允许同版，升级必须更高。每次安装后停用、清空授权；卸载后恢复随包基线和偏好。
 - **硬隔离**：若声明 `contributionMode.hardIsolation`，agent 贡献仍受 mode gate，与用户授权无关。
 
 ## 何时做成系统插件
 
 - 想随 App 默认提供、对所有用户开箱即用、且权限敏感（自动全量授予）→ 系统插件。
-- 想由用户自行选择安装、独立于 App 发版迭代 → 普通插件（[getting-started.md](./getting-started.md) 的 zip / `install-from-path`）。
+- 若只需要随包插件的独立更新，在[官方市场](https://github.com/pi-square-lab/pi-square-marketplace)维护对应源码和 v3 制品。宿主不接受第三方包、直接 URL 或本地路径安装。

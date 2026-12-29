@@ -60,7 +60,8 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 	return {
 		plugins: {
 			internalCapabilities: {
-				openSession: (pluginId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.OPEN_SESSION, pluginId),
+				openSession: (pluginId, entryUrl) =>
+					ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.OPEN_SESSION, pluginId, entryUrl),
 				closeSession: (sessionId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.CLOSE_SESSION, sessionId),
 				browser: {
 					runtimeStatus: (sessionId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.BROWSER_RUNTIME_STATUS, sessionId),

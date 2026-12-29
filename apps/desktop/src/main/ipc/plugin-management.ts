@@ -122,6 +122,7 @@ export function registerPluginManagementIpc(pluginActionService: PluginActionSer
 	});
 
 	return () => {
+		lifecycle.dispose();
 		for (const channel of Object.values(PLUGIN_MANAGEMENT_CHANNELS)) ipcMain.removeHandler(channel);
 		for (const channel of Object.values(PLUGIN_SYSTEM_CHANNELS)) ipcMain.removeHandler(channel);
 	};

@@ -52,9 +52,9 @@ describe("PluginInstallSetupDialog", () => {
 		expect(screen.getByText("node")).toBeTruthy();
 		fireEvent.click(screen.getByText("actions.confirm"));
 		expect(applyPluginSetup).toHaveBeenCalledWith(item, {
-			enabled: true,
+			enabled: false,
 			grantedPermissions: [],
-			grantedCommands: ["node"],
+			grantedCommands: [],
 		});
 	});
 });

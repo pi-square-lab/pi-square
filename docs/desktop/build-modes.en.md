@@ -2,83 +2,48 @@
 
 *[中文](./build-modes.md)*
 
-pi-square Desktop ships in one form: **it never talks to a pi-square server** (serv-less). Account login, subscriptions and credits, the cloud ability marketplace, and the remote model catalog are gone; see [ADR-0156](../adr/0156-desktop-drops-tengen-serv.md).
+pi-square Desktop does not require a pi-square backend. Sessions, the coding agent, plugins, themes, the IM gateway and the knowledge base run locally. Models use the API keys you configure. The ability marketplace reads GitHub repositories directly.
 
-Everything the client needs runs locally: local sessions, the coding agent, the plugin system, themes, bring-your-own-key models, the IM gateway, the knowledge base, and an ability marketplace served from GitHub repositories.
+The built-in source `pi-square-official` points to the `gh-pages` branch of the [official pi-square plugin marketplace](https://github.com/pi-square-lab/pi-square-marketplace). **No environment variables are required.** You can refresh this source and toggle automatic catalog updates, but you cannot disable, rename, retarget or delete it in the UI. Refreshing the catalog does not upgrade plugins.
 
-Ability sources come only from GitHub repositories and the local install state. A distribution registers an optional built-in
-source only when `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` is explicitly configured; unset, empty, or whitespace-only means
-no registration, and there is no hard-coded repository fallback.
-Under Abilities → Marketplace sources, users can add multiple GitHub repositories and independently enable,
-auto-update, or refresh each source. A failing source does not block others. Same-name abilities retain their
-source identities; physical installation conflicts still require explicit resolution instead of silent overwrites.
+Under Abilities → Marketplace sources, add, edit, enable, disable or remove custom GitHub sources without rebuilding. Sources sync independently. Disabling or removing a source does not uninstall abilities. Custom sources can supply skills, MCP servers and other supported non-plugin abilities, but cannot install external plugins.
 
-`PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` optionally declares the distribution's built-in source.
-Removing it does not delete persisted sources or uninstall abilities; existing sources can be disabled in the UI.
-Adding sources through the UI does not require rebuilding. Normally omit `PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL`
-so it follows the repository and ref. Restart development processes after editing environment files;
-subsequent repository content changes only require Refresh. See [GitHub marketplace format](../open-marketplace.md)
-for source and upgrade semantics.
+Only the official source can install a marketplace version of a verified bundled plugin with the same ID. `pi-square-actions`, `image-gen` and `pi-square-ui-design` require system APIs and can only be updated with Desktop. The first install may match the bundled version; subsequent updates must be newer. Each install or update starts disabled. Review permissions and commands and confirm activation anew. Uninstalling the marketplace version restores the bundled version. See the [GitHub marketplace format](../open-marketplace.md).
 
 ---
 
 ## Building a package
 
-Windows, macOS, and Linux use the same entry point. It selects the host platform and uses updates from the `pi-square-lab/pi-square` GitHub Releases page. GitHub ability sources come only from environment configuration, not script defaults.
+Windows, macOS and Linux share the following commands. Use the Node.js and pnpm versions pinned by the repository and install dependencies at the repository root first:
 
 ```bash
 cd apps/desktop
-bun run dist:opensource
+pnpm run dist:opensource --target dir  # Unpacked directory for local verification
+pnpm run dist:opensource               # Unsigned QA package for the host platform
 ```
 
-To create an unpacked directory for verification:
-
-```bash
-bun run dist:opensource -- --target dir
-```
-
-Forks can override GitHub and marketplace coordinates in `apps/desktop/.env.opensource`:
-
-```bash
-PI_SQUARE_UPDATE_GITHUB_OWNER=your-org
-PI_SQUARE_UPDATE_GITHUB_REPO=your-fork
-PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY=your-org/your-marketplace
-```
-
-Build environments reject `PI_SQUARE_SERVER_URL` and `PI_SQUARE_SITE_URL`: login, the official marketplace, and the remote model catalog are absent from the bundle, and setting them fails the pre-flight check.
+`dist:opensource` reads `.env.opensource` and clears the unsupported `PI_SQUARE_SERVER_URL` and `PI_SQUARE_SITE_URL` variables. Direct packaging fails preflight if either variable is nonempty.
 
 ## Environment files
 
-No `.env.*` file is tracked in git. `apps/desktop/.env.example` is the variable index — copy it to `.env.development` and edit.
+See [.env.example](../../apps/desktop/.env.example) for the variable index. Put local overrides in `apps/desktop/.env.<mode>` and keep them out of Git. Restart the development process or rebuild after changing these values. To pick up new marketplace content, just refresh the catalog.
 
 When packaging, `PI_SQUARE_BUILD_ENV=<mode>` selects which `.env.<mode>` to load:
 
 ```bash
-PI_SQUARE_BUILD_ENV=production bun run pack     # reads .env.production
-bun run pack:test                           # same as PI_SQUARE_BUILD_ENV=test
+PI_SQUARE_BUILD_ENV=production pnpm run pack  # Reads .env.production
+pnpm run pack:test                          # Equivalent to PI_SQUARE_BUILD_ENV=test pnpm run pack
 ```
 
 Precedence: **inline on the command line > process environment > `.env.<mode>` > `.env` > code defaults**.
 
-### Reference: a typical `.env.production`
+### Overriding the built-in source
 
-This is what our team uses for official releases. Your production endpoint, update source and tenant are almost certainly different:
-
-```bash
-PI_SQUARE_UPDATE_PROVIDER=generic
-PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/stable
-PI_SQUARE_R2_BUCKET=pi-square-releases
-PI_SQUARE_R2_PREFIX=desktop/stable
-PI_SQUARE_TENANT=common
-PI_SQUARE_SPEECH_INPUT_ENABLED=false
-```
-
-### Reference: a typical `.env.test`
+Only set these values if you distribute a build that **replaces** the built-in source. A different repository, branch or archive URL does not confer permission to install official plugins. Clearing the overrides restores the defaults without promoting user-added sources.
 
 ```bash
-# The default provider is stable; override PI_SQUARE_UPDATE_URL for a dedicated test feed.
-PI_SQUARE_UPDATE_PROVIDER=generic
-PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
+PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY=your-org/your-marketplace
+PI_SQUARE_OPEN_MARKETPLACE_REF=main
 ```
 
 ---
@@ -89,9 +54,9 @@ PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
 
 | Variable | Description |
 | --- | --- |
-| `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` | Optional built-in GitHub source; empty means no registration, with no default repository address |
-| `PI_SQUARE_OPEN_MARKETPLACE_REF` | Branch or tag, defaults to `main` |
-| `PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL` | Explicit archive URL; derived from repository and ref when omitted |
+| `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` | GitHub `owner/repo` or HTTPS repository URL. Unset, empty or whitespace-only values select `pi-square-lab/pi-square-marketplace` |
+| `PI_SQUARE_OPEN_MARKETPLACE_REF` | Branch name. Defaults to `gh-pages` for the official repository and `main` for other repositories |
+| `PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL` | Normally derived from the repository and branch. Overrides must be public HTTPS archive URLs without credentials, query strings or fragments |
 
 ### Build-time trimming
 
@@ -103,9 +68,9 @@ PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
 
 ### What default packages leave out
 
-No default package contains speech model data or a Node.js / Python interpreter ([ADR-0164](../adr/0164-on-demand-speech-models.md), [ADR-0165](../adr/0165-local-first-node-python-runtimes.md)). Building and packaging never contact the model or interpreter download sources, and there is no extra "bundled model" or "bundled runtime" build mode:
+Default packages contain neither speech model data nor Node.js or Python interpreters. Building and packaging do not contact model or interpreter download sources:
 
-- Users download the speech model inside the app after confirming; `bun run prepare:speech-models[:dev]` exists only for development and real-model smoke tests.
+- Users confirm the speech model download in the app. `pnpm run prepare:speech-models` and `pnpm run prepare:speech-models:dev` are for development and real-model testing only.
 - Node.js / Python prefer a compatible installation already on the machine; when none exists, users can install a private copy for pi-square from Settings → Environment.
 - `PI_SQUARE_VENDOR_PLATFORM` is still a target platform tag for the CLI, IM gateway, native dependencies and speech target resolution; it no longer downloads interpreters. `PI_SQUARE_SKIP_VENDOR` has no effect.
 - During packaging, `prepare-pack.js` refuses to register `speech-models` / `vendor` resources, and the electron-builder `afterPack` hook checks the real output: neither directory may exist, and Sherpa may only appear in a speech-enabled Windows x64 package.
@@ -116,17 +81,11 @@ No default package contains speech model data or a Node.js / Python interpreter 
 | --- | --- |
 | `PI_SQUARE_SHOW_UI_THEME` | `true` reveals the "UI theme" section in appearance settings |
 
-### Auto-update
+### Application and plugin updates
 
-| Variable | Description |
-| --- | --- |
-| `PI_SQUARE_UPDATE_PROVIDER` | `github` for official releases, `generic` for your own feed |
-| `PI_SQUARE_UPDATE_URL` | For `generic`: R2, self-hosted object storage, or any static HTTP/CDN root |
-| `PI_SQUARE_UPDATE_GITHUB_OWNER` · `PI_SQUARE_UPDATE_GITHUB_REPO` | Repository coordinates for GitHub updates and the in-app releases link. Actions uses the current repository by default. |
-| `PI_SQUARE_R2_BUCKET` · `PI_SQUARE_R2_PREFIX` | R2 upload target, used only by `publish:updates:r2` |
+Desktop currently supports unsigned QA builds only. The packager sets `publish: null` and `--publish=never` and does not infer an app update feed. It rejects nonempty `PI_SQUARE_UPDATE_*`, `PI_SQUARE_E2E_UPDATE_*` and `PI_SQUARE_PUBLISH_*` variables. In-app update checks, downloads and installation are disabled.
 
-The update source is build configuration; switching providers requires no client code changes. A macOS ad-hoc build has no automatic update configuration. Its **View releases** action opens the build repository's GitHub Releases page.
-An existing Windows install that still points upstream needs a manual install of a stable package from the fork before it can receive fork updates. Platform details: [macOS](./macos-auto-update.md), [Windows](./windows-auto-update.md).
+The plugin marketplace distributes `.pisquarepkg` files independently. Changing the marketplace source does not configure Desktop updates. Building Desktop does not publish plugins.
 
 ### Observability
 
@@ -141,44 +100,16 @@ An existing Windows install that still points upstream needs a manual install of
 
 ## Secrets
 
-**Never put these in any `.env` file.** Inject them through the shell environment or CI secrets:
-
-- **Cloudflare R2 upload credentials**: `PI_SQUARE_R2_ACCOUNT_ID`, `PI_SQUARE_R2_ACCESS_KEY_ID`, `PI_SQUARE_R2_SECRET_ACCESS_KEY`
-- **macOS signing and notarization**: `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_API_*`
-  CI variants: `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`, `APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`
-  Developer ID signing and notarization require the applicable credentials; see [Apple code signing](../deploy/apple-code-signing.md).
-  With no Apple credentials, explicitly set `PI_SQUARE_MAC_SIGNING_MODE=adhoc` for a manual-install DMG. This mode does not notarize the app and cannot be combined with production-signature requirements or Apple signing credentials.
-- **Langfuse**: `LANGFUSE_SECRET_KEY`
-
-`PI_SQUARE_REQUIRE_MAC_SIGNATURE=1` is only used by the macOS CI artifact verification step; it is not client configuration.
+Keep PATs, upload credentials, signing certificates and `LANGFUSE_SECRET_KEY` out of `.env` files and the repository. Configure a read-only token for each private GitHub source in the app. QA packaging rejects signing and notarization credentials as well as `PI_SQUARE_MAC_SIGNING_MODE=adhoc`. Do not reuse another product's credentials, signatures or grants.
 
 ---
 
 ## CI
 
-`.github/workflows/desktop-release.yml` resolves build configuration in the `prepare` job, which uses the `desktop-production` Environment. Precedence:
+The `prepare` job in the [Desktop workflow](../../.github/workflows/desktop-release.yml) resolves the marketplace coordinates. Manual inputs `marketplace_repository` and `marketplace_ref` take precedence over the corresponding Environment or repository variables `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` and `PI_SQUARE_OPEN_MARKETPLACE_REF`. Desktop applies the defaults above if neither is set. The workflow form does not authorize signing or publishing.
 
-1. **Actions → desktop-release → Run workflow form** (`workflow_dispatch` only; `default` / empty means no override)
-2. **Environment / repository Variables** (when the job sets `environment: desktop-production`, Environment values overlay same-named repository variables)
-3. Built-in defaults: `PI_SQUARE_RELEASE_TARGET=github` publishes to GitHub Releases
+**Plugin releases use a separate workflow in the marketplace repository.** `main` holds the source for the 12 plugins in the `production/common` [bundled inventory](../../packages/plugins/tenants.json). `gh-pages` serves `.pi-square/marketplace.json` and presentation assets.
 
-The `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` Variable declares the built-in GitHub source, optionally overridden by the
-`marketplace_repository` input on manual runs. If neither is configured, no GitHub source is bundled.
-To include the official source in a distribution, set the Variable to
-`https://github.com/pi-square-lab/pi-square-marketplace`; no code changes are needed.
-
-**A fork with no `PI_SQUARE_CLIENT_BUILD_PROFILE` repository variable uses `desktop-only`.** Windows can ship stable releases; macOS builds are ad-hoc packages for manual installation. Linux installers and mobile application builds are paused. Set the repository variable to `full` to restore all platforms.
-Stable GitHub builds use the current repository for updates. Release configuration can still be set in Settings → Environments → `desktop-production` → Environment variables (credentials stay in Environment secrets):
-
-```
-PI_SQUARE_RELEASE_TARGET = github
-PI_SQUARE_UPDATE_PROVIDER = github
-```
-
-Optional: `PI_SQUARE_UPDATE_URL_TEST` / `PI_SQUARE_R2_PREFIX_TEST` (and `_STABLE`). Choosing channel `test` on a manual run prefers those; otherwise a trailing `stable` / `test` / `beta` / `prod` / `production` segment is rewritten.
-
-The form can override the tenant, speech input, publish target, and channel. **Do not type R2 keys, certificates, or DSNs into the form** — those stay in Secrets.
-
-A `v*` tag on `main` matching the Desktop version (tags not on `main` are skipped automatically), or a manual run that resolves to channel `stable` or `test`, enters the release path. By default it builds Windows (x64/ARM64) and macOS (ARM64/x64, ad-hoc) in parallel, uploading each architecture's installers to the GitHub Release as soon as it finishes. To verify builds without publishing, enable `artifacts_only`: it uploads only Actions Artifacts regardless of the repository's default channel. To publish only the two ad-hoc DMGs to a separate, non-Latest GitHub pre-release with no updater metadata, instead enable `publish_macos_adhoc`. Leave `channel` at `default` when enabling either switch.
-
-The release matrix starts after the quality job passes. A macOS ad-hoc build verifies the app signature and architecture from the final DMG; official macOS signing and notarization requirements are unchanged. The form appears after the workflow exists on the default branch. See the [release workflow guide](./release-ci.md).
+- Pull requests, pushes and unconfirmed manual runs only validate candidates.
+- To publish, a maintainer must select the official marketplace's `main` branch and manually trigger `workflow_dispatch` with `confirm=publish`. Validation must pass and the required stable Desktop release must exist.
+- Plugin assets live in that repository at `/releases/download/<id>-v<version>/<id>-<version>.pisquarepkg`. No official release has been made. Source code and local candidates are not installable releases.

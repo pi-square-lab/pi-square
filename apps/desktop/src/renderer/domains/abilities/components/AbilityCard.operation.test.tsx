@@ -54,6 +54,12 @@ function ability(overrides: Partial<SkillAbility> = {}): SkillAbility {
 afterEach(cleanup);
 
 describe("AbilityCard operation feedback", () => {
+	it("keeps a read-only marketplace entry visible without offering installation", () => {
+		render(<AbilityCard item={ability({ readonly: true, fromMarket: true })} model={model} />);
+		expect(screen.getByRole("heading", { name: "Demo ability" })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "actions.add" })).toBeNull();
+	});
+
 	it("shows a download count only when one is known", () => {
 		const view = render(<AbilityCard item={ability()} model={model} />);
 		expect(screen.queryByText("card.downloads")).toBeNull();

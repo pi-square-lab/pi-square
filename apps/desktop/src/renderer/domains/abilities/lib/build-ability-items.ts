@@ -1,7 +1,7 @@
 /**
  * 市场行 + 本地状态 → AbilityItem。全部为纯函数，便于单独推理与测试。
- * installed / localVersion / needsUpdate 一律以安装台账为准（ADR-0049），
- * enabled 才回各自运行时读（skills 清单 / mcp.json / 插件注册表）。
+ * 技能和 MCP 由台账关联来源；插件以宿主实际加载的来源和版本为准，
+ * 避免卸载回到随包版本后仍把同名市场行标为已安装。
  */
 
 import {
@@ -21,7 +21,10 @@ import type {
 } from "@preload/api";
 import type { AbilityMember, MarketAbility } from "@shared/lib/api";
 import { builtinSkillIconUrl } from "@shared/lib/builtin-skill-icons";
+import { isManagedMarketplacePlugin, isOfficialPluginOrigin } from "@shared/lib/marketplace-plugin";
 import type { TFunction } from "i18next";
+import { compareAppVersions, isValidAppVersion } from "../../../../shared/marketplace-compatibility";
+import { supportsMarketplaceOverlay } from "../../../../shared/official-marketplace";
 import {
 	type BuiltinMcpPreset,
 	isBuiltinMcpServer,
@@ -99,7 +102,7 @@ function ledgerEntryMatchesCatalog(
 	return originsMatchSource(entry, source);
 }
 
-function catalogSourceFromLedger(entry: AbilityLedgerEntry | undefined): AbilityCatalogSource {
+function catalogSourceFromLedger(entry: Pick<AbilityLedgerEntry, "origin"> | undefined): AbilityCatalogSource {
 	if (entry?.origin?.kind === "github-marketplace") {
 		return {
 			kind: "github",
@@ -502,22 +505,34 @@ export function buildPluginAbilities(
 	state: LocalAbilityState,
 	trPlugin: PluginTextResolver,
 ): PluginAbility[] {
-	const { ledger, plugins, busyIds } = state;
+	const { plugins, busyIds } = state;
 	const installedById = new Map(plugins.map((plugin) => [plugin.id, plugin]));
 	const items: PluginAbility[] = [];
 
 	const create = (slug: string, entry: MarketAbility | undefined, plugin: InstalledPlugin | null): PluginAbility => {
 		const catalogSource = entry ? getMarketCatalogSource(entry) : LOCAL_SOURCE;
 		const id = entry ? buildMarketAbilityId(entry) : abilityId("plugin", slug);
-		const ledgerEntry = ledger[physicalLedgerKey("plugin", slug)];
-		const installed =
-			plugin !== null &&
-			(!entry ||
-				ledgerEntryMatchesCatalog(ledgerEntry, id, catalogSource) ||
-				(!ledgerEntry && catalogSource.kind === "server"));
-		const installedPlugin = installed ? plugin : null;
+		const origin = entry ? getOpenCatalogOrigin(entry) : plugin?.marketplaceOrigin;
+		const official =
+			isOfficialPluginOrigin(origin) &&
+			catalogSource.kind === "github" &&
+			catalogSource.id === origin.sourceId &&
+			catalogSource.repository === origin.repository;
+		const installedPlugin = plugin && (!entry || (official && isManagedMarketplacePlugin(plugin))) ? plugin : null;
+		const installed = installedPlugin !== null;
 		const isSystem = installedPlugin?.source === "system";
-		const localVersion = installed ? (ledgerEntry?.version ?? plugin?.activeVersion) : undefined;
+		const localVersion = installedPlugin?.activeVersion;
+		const versionOrder =
+			entry && plugin && isValidAppVersion(entry.version) && isValidAppVersion(plugin.activeVersion)
+				? compareAppVersions(entry.version, plugin.activeVersion)
+				: -1;
+		// 首装允许相同版本的市场包；后续只允许严格升级，不能覆盖必需插件。
+		const canOverlay =
+			official &&
+			plugin?.source === "system" &&
+			!plugin.required &&
+			supportsMarketplaceOverlay(slug) &&
+			versionOrder >= 0;
 		// manifest 的 name/description 可能是 `%key%` NLS 占位符（ADR-0033），必须过 catalog 解析。
 		// 已装插件一律用它自带的 catalog：注册表只有已启用且加载成功的插件，刚装完（默认未启用）
 		// 查不到就会把裸 key 显示成名字。
@@ -545,18 +560,15 @@ export function buildPluginAbilities(
 			sha256: entry?.sha256 || undefined,
 			installed,
 			enabled: installedPlugin?.enabled ?? false,
-			readonly: isSystem || Boolean(installedPlugin?.required),
-			needsUpdate:
-				Boolean(installedPlugin) && !isSystem && Boolean(entry && localVersion) && localVersion !== entry?.version,
+			readonly: isSystem || Boolean(installedPlugin?.required) || (!installed && !canOverlay),
+			needsUpdate: installed && official && versionOrder > 0,
 			setupRequired: false,
 			busy: busyIds.has(id),
 			downloadCount: entry?.download_count ?? 0,
 			isCustom: installedPlugin?.source === "archive" || installedPlugin?.source === "npm",
 			isBuiltin: isSystem,
 			fromMarket: Boolean(entry),
-			origin:
-				(entry ? getOpenCatalogOrigin(entry) : undefined) ??
-				(ledgerEntry?.origin?.kind === "github-marketplace" ? ledgerEntry.origin : undefined),
+			origin,
 			market: entry,
 			plugin: installedPlugin,
 			permissions: installedPlugin ? installedPlugin.permissions : toPluginPermissions(entry?.config.permissions),
@@ -574,12 +586,13 @@ export function buildPluginAbilities(
 	}
 	for (const plugin of plugins) {
 		if (items.some((item) => item.slug === plugin.id && item.installed)) continue;
-		const ledgerEntry = ledger[physicalLedgerKey("plugin", plugin.id)];
 		const item = create(plugin.id, undefined, plugin);
+		const source =
+			plugin.source === "system" ? BUILTIN_SOURCE : catalogSourceFromLedger({ origin: plugin.marketplaceOrigin });
 		items.push({
 			...item,
-			id: ledgerEntry?.catalogId ?? item.id,
-			catalogSource: plugin.source === "system" ? BUILTIN_SOURCE : catalogSourceFromLedger(ledgerEntry),
+			id: source.kind === "github" ? abilityId("plugin", plugin.id, source) : item.id,
+			catalogSource: source,
 		});
 	}
 	return items;
@@ -633,7 +646,9 @@ export function buildBundleAbilities(
 		const memberItems = resolved.filter((item): item is AbilityItem => item !== undefined);
 		const installable = memberItems.filter((item) => !item.readonly);
 		// 解析不到的成员（已下架 / 未上架）视为未满足，否则 bundle 会假装已装完
-		const installed = declared.length > 0 && resolved.every((item) => Boolean(item?.readonly || item?.installed));
+		const installed =
+			declared.length > 0 &&
+			resolved.every((item) => Boolean(item?.installed || (item?.readonly && item.type !== "plugin")));
 		items.push({
 			type: "bundle",
 			id: buildMarketAbilityId(entry),

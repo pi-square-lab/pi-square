@@ -1,3 +1,4 @@
+import { isOfficialPluginOrigin } from "@shared/lib/marketplace-plugin";
 import type { AbilityItem } from "../types";
 
 function normalizedName(item: AbilityItem): string {
@@ -48,6 +49,14 @@ export function decorateAbilityConflicts(items: AbilityItem[]): AbilityItem[] {
 		if (installed.length === 0) continue;
 		for (const item of group) {
 			if (item.installed) continue;
+			// 已通过目录资格校验的官方版本另存于受管目录，不占用随包目录。
+			if (
+				item.type === "plugin" &&
+				!item.readonly &&
+				isOfficialPluginOrigin(item.origin) &&
+				installed.every((candidate) => candidate.isBuiltin)
+			)
+				continue;
 			installConflictIds.set(
 				item.id,
 				installed.map((candidate) => candidate.id),

@@ -85,6 +85,53 @@ describe("loadPluginDefinition", () => {
 		expect(mocks.loadRemote).not.toHaveBeenCalled();
 	});
 
+	it("同版本市场和随包入口独立注册，不给不匹配的受管身份加载模块", async () => {
+		const requests: string[] = [];
+		vi.stubGlobal("fetch", async (url: string) => {
+			requests.push(url);
+			return Response.json({});
+		});
+		mocks.loadRemote.mockResolvedValue({ default: { activate: vi.fn() } });
+		const bundled = installedPlugin("git", "git_plugin", "pi-square-plugin://git/dist/mf-manifest.json?v=1");
+		const managed: InstalledPlugin = {
+			...bundled,
+			source: "remote",
+			trustLevel: "community",
+			entryUrl: "pi-square-plugin://git/dist/mf-manifest.json?v=1-market",
+			marketplaceOrigin: {
+				kind: "github-marketplace",
+				sourceId: "pi-square-official",
+				marketplace: "pi-square",
+				marketplaceVersion: "1",
+				repository: "https://github.com/pi-square-lab/pi-square-marketplace",
+				ref: "gh-pages",
+			},
+		};
+		for (const override of [
+			{ source: "archive" },
+			{ source: "npm" },
+			{ trustLevel: "official" },
+			{ enabled: false },
+			{ required: true },
+			{ marketplaceOrigin: undefined },
+			{ id: "image-gen", entryUrl: "pi-square-plugin://image-gen/dist/mf-manifest.json" },
+			{ id: "pi-square-ui-design", entryUrl: "pi-square-plugin://pi-square-ui-design/dist/mf-manifest.json" },
+			{ marketplaceOrigin: { ...managed.marketplaceOrigin, ref: "main" } },
+			{ marketplaceOrigin: { ...managed.marketplaceOrigin, sourceId: "other" } },
+			{ marketplaceOrigin: { ...managed.marketplaceOrigin, repository: "https://github.com/example/other" } },
+			{ devWatch: { origin: "http://127.0.0.1" } },
+		]) {
+			await expect(loadPluginDefinition({ ...managed, ...override } as InstalledPlugin)).rejects.toThrow(
+				/untrusted/i,
+			);
+		}
+		expect(requests).toEqual([]);
+		for (const plugin of [bundled, managed, bundled]) {
+			await loadPluginDefinition(plugin);
+			expect(mocks.remotes).toEqual([{ name: "git_plugin", entry: plugin.entryUrl }]);
+		}
+	});
+
 	it("loads bundled content even when a development module has the same id", async () => {
 		vi.stubGlobal("__PI_SQUARE_PLUGIN_DEV_MODULES__", new Map([["single-loader", { activate: vi.fn() }]]));
 		const activate = vi.fn<PluginDefinition["activate"]>();

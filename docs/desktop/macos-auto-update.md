@@ -1,5 +1,7 @@
 # macOS 自动更新、R2 发版与排障
 
+> **历史设计，不适用于当前 pi-square。** Desktop 只支持未签名 QA 构建，自动更新和发布未授权。下方地址仅为不可用的历史示例，不得执行旧发布步骤或读取旧凭据。插件独立更新见[市场协议](../open-marketplace.md)。
+
 本文说明采用 Developer ID 签名并公证的 pi-square Desktop macOS 版本如何自动更新，与 [Windows 自动更新](./windows-auto-update.md) 平行。
 默认临时构建的 macOS ad-hoc 自用 DMG **不参与自动更新**，请从设置的「查看发布版本」打开 GitHub Releases，再下载新版手动替换。参见[发版下载与失败恢复](./release-ci.md)。
 
@@ -239,7 +241,7 @@ security find-identity -v -p codesigning        # 期望 1 valid identity
 ```dotenv
 # apps/desktop/.env.development
 PI_SQUARE_UPDATE_PROVIDER=generic
-PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
+PI_SQUARE_UPDATE_URL=https://releases.example.invalid/desktop/test
 ```
 
 ```bash
@@ -248,7 +250,7 @@ export PI_SQUARE_R2_ACCESS_KEY_ID=<access-key-id>
 export PI_SQUARE_R2_SECRET_ACCESS_KEY=<secret-access-key>
 export PI_SQUARE_R2_BUCKET=pi-square-releases
 export PI_SQUARE_R2_PREFIX=desktop/test
-export PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
+export PI_SQUARE_UPDATE_URL=https://releases.example.invalid/desktop/test
 export PI_SQUARE_REQUIRE_MAC_SIGNATURE=1
 ```
 

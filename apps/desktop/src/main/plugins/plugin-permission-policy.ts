@@ -1,14 +1,27 @@
 import type { InstalledPlugin, PluginPermission } from "../../preload/api-types/plugins.js";
 import type { DesktopPluginAgentHandlerKind } from "./coding-agent-handler-registry.js";
 
+// 市场来源字段不是通行证。只接受本进程目录刚验证的对象，不接受序列化的旧安装快照。
+const managed = new WeakMap<InstalledPlugin, () => boolean>();
+
+export function markManagedPlugin(plugin: InstalledPlugin, isCurrent: () => boolean) {
+	managed.set(plugin, isCurrent);
+}
+
+export function isRuntimePlugin(plugin: InstalledPlugin) {
+	return (
+		!plugin.devWatch &&
+		((plugin.source === "system" && plugin.trustLevel === "official") || managed.get(plugin)?.() === true)
+	);
+}
+
 // 即使旧授权快照仍留在调用方，也不能仅凭同名命令运行本地或远端程序。
 export function requireBundledCommand(
 	plugin: InstalledPlugin,
 	file: string,
 	permission: "agent.command.run" | "agent.command.spawn",
 ): void {
-	if (plugin.source !== "system" || plugin.trustLevel !== "official" || plugin.devWatch)
-		throw new Error("Only bundled pi-square plugins can run commands");
+	if (!isRuntimePlugin(plugin)) throw new Error("Only bundled or managed pi-square plugins can run commands");
 	if (!plugin.enabled) throw new Error(`Plugin disabled: ${plugin.id}`);
 	if (!plugin.permissions.includes(permission) || !plugin.grantedPermissions.includes(permission))
 		throw new Error(`Plugin permission denied: ${permission}`);
