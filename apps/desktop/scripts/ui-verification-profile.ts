@@ -165,8 +165,9 @@ export function createProfileEnvironment(
     const profile = join(dirname(layout.piSquareHome), "profile");
     profileEnvironment.HOME = profile;
     profileEnvironment.USERPROFILE = profile;
-    profileEnvironment.APPDATA = join(profile, "roaming");
-    profileEnvironment.LOCALAPPDATA = join(profile, "local");
+    // Windows 已知文件夹解析还会从 USERPROFILE 推导路径，不能只设置环境值。
+    profileEnvironment.APPDATA = join(profile, "AppData", "Roaming");
+    profileEnvironment.LOCALAPPDATA = join(profile, "AppData", "Local");
   }
   if (layout.profile !== "dev") {
     profileEnvironment.PI_SQUARE_UI_VERIFICATION = "1";

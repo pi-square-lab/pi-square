@@ -50,7 +50,7 @@ describe("UI verification profiles", () => {
     expect(environment).toMatchObject({ Path: "runtime-path", SystemRoot: "system", TEMP: "scratch", PI_SQUARE_HOME: layout.piSquareHome });
     expect(Object.keys(inherited).filter(key => key in environment)).toEqual(["Path", "SystemRoot", "TEMP"]);
     const profile = join(layout.runtimeDir, "runs", layout.runId!, "profile");
-    expect(environment).toMatchObject({ HOME: profile, USERPROFILE: profile, APPDATA: join(profile, "roaming"), LOCALAPPDATA: join(profile, "local") });
+    expect(environment).toMatchObject({ HOME: profile, USERPROFILE: profile, APPDATA: join(profile, "AppData", "Roaming"), LOCALAPPDATA: join(profile, "AppData", "Local") });
   });
 
   test("Runtime Canary publishes RPC under the fixture home without redirecting the regular profile", () => {
