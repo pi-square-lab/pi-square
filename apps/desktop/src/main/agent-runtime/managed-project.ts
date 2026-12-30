@@ -32,6 +32,7 @@ import {
 import { getModePrompt } from "../agent-modes/index.js";
 import { mainT } from "../i18n/index.js";
 import { imageCacheRoot } from "../image-cache/image-cache-service.js";
+import { managedAnnotations } from "../message-annotations/managed.js";
 import { getDesktopRuntimeConfigurationService } from "../runtime-configuration/runtime-configuration-composition.js";
 import type { contentOperations } from "./coexist-content.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
@@ -262,6 +263,20 @@ export function createManagedDesktopProject(
 			resolve: (family) => (canAccessDurable(family) ? binding.resolveScope(family) : undefined),
 			connection: (family) => connections?.hostConnection(family),
 		});
+	const annotations =
+		desktopText?.confirmOperation && !remote
+			? managedAnnotations({
+					entries,
+					models,
+					confirm: desktopText.confirmOperation,
+					proxy: options.proxy,
+					useProxy: options.useProxy,
+					signal: closing.signal,
+					lease: binding.leaseSignal,
+					resolveCredential: options.resolveCredential,
+					additionalService: desktopText.additionalService,
+				})
+			: undefined;
 	const reader = managedDirectoryReader(entries, closing.signal);
 	function read<T>(request: object, requiredFamily?: string) {
 		return reader.read<T>(request, () => {
@@ -329,6 +344,7 @@ export function createManagedDesktopProject(
 					modelKeys: binding.modelKeys,
 					reasoningFor: binding.reasoningFor,
 					skillReferences: !!interactiveSkills,
+					annotation: annotations?.capture,
 					verify: desktopText.verify,
 				}
 			: undefined,
@@ -643,7 +659,7 @@ export function createManagedDesktopProject(
 				},
 				async close() {
 					closing.abort();
-					await reader.drain();
+					await Promise.all([reader.drain(), annotations?.drain()]);
 					try {
 						await group.close();
 					} finally {

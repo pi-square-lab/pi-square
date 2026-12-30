@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AssistantMessage } from "@pi-square/ai";
 import type { HistoryEntry } from "@pi-square/runtime-core";
@@ -47,8 +46,8 @@ describe("message annotation lifecycle", () => {
 	let events: AnnotationChanged[];
 	let request: AnnotationAsk;
 	beforeEach(async () => {
-		directory = await mkdtemp(join(tmpdir(), "pi-square-annotations-"));
-		path = join(directory, "session.jsonl");
+		directory = await mkdtemp(join(import.meta.dirname, ".annotations-"));
+		path = join(directory, "session.sqlite");
 		await writeFile(path, "main transcript");
 		events = [];
 		request = { id: randomUUID(), entryId: "reply", quote: "A queue preserves order", question: "Why?" };
@@ -64,6 +63,17 @@ describe("message annotation lifecycle", () => {
 		service.onChanged((event) => events.push(event));
 		return service;
 	};
+
+	it("拒绝旧 JSONL 路径，既不打开批注也不派发请求", async () => {
+		const old = join(directory, "old.jsonl");
+		await writeFile(old, "untrusted");
+		const model = vi.fn(async () => completion);
+		const service = makeService(() => ({ path: old, modelKey: "test/model", history }), model);
+		await expect(service.list("session")).rejects.toThrow();
+		await expect(service.ask("session", request)).rejects.toThrow();
+		expect(events).toEqual([]);
+		await expect(readFile(`${old}.annotations.json`)).rejects.toMatchObject({ code: "ENOENT" });
+	});
 
 	it("asks, follows up, restores saved notes, and never writes the main conversation", async () => {
 		const model = vi.fn(async () => completion);
@@ -165,6 +175,8 @@ describe("message annotation lifecycle", () => {
 		});
 		const service = makeService(() => ({ path, modelKey: "test/model", history }));
 		expect((await service.list("session"))[0].turns[0].status).toBe("interrupted");
+		await expect(service.ask("session", { ...request, retry: true })).rejects.toThrow();
+		await expect(service.ask("session", { ...request, question: "Next" })).rejects.toThrow();
 		await writeFile(annotationFile(path), '{"schemaVersion":999}');
 		await expect(service.ask("session", request)).rejects.toThrow();
 		expect(await readFile(annotationFile(path), "utf8")).toBe('{"schemaVersion":999}');

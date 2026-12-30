@@ -141,6 +141,20 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		});
 	}
 
+	captureManagedAnnotation(sessionId: string) {
+		const path = this.getSessionPath(sessionId);
+		const selected = () => {
+			const model = this.getState(sessionId).model;
+			return model && `${model.provider}/${model.id}`;
+		};
+		const key = path && selected();
+		if (!path || !key) return;
+		return this.project?.captureAnnotation(sessionId, path, key, () => {
+			if (this.getSessionPath(sessionId) !== path || selected() !== key)
+				throw new Error("Retired annotation source");
+		});
+	}
+
 	captureGoalStart(sessionId: string) {
 		return this.project?.captureGoalStart(sessionId);
 	}

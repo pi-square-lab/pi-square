@@ -206,6 +206,7 @@
 		"managedPendingOperations": "Some tool operations need verification",
 		"managedPendingDetail": "Operations with no result committed to this session: {{count}}. Short IDs (up to 8):\n{{references}}\n\nThese operations may have run. Keep the original session and receipts. Compare the history with project changes or the original service records before sending anything again. Closing this notice will not retry or resume anything.",
 		"managedRecoveryBlocked": "This session could not be safely resumed. Check the saved history and verify the last request and any actions before sending anything again.",
+		"annotationScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nThis request sends the selection, conversation text through the quoted reply, and this annotation’s questions and answers to the service. Charges may apply. No file or tool access is granted.\n\nQuestion: {{question}}",
 		"managedProjectRejected": "Cannot open the managed session. Check project access, use the sandbox and the original session mode, and make sure an active slot is available.",
 		"selectManagedMcp": "Choose a local MCP tool for this project",
 		"workspaceTools": "Use project file tools",

@@ -206,6 +206,7 @@
 		"managedPendingOperations": "此会话有工具操作需要核实",
 		"managedPendingDetail": "没有找到以下操作在会话中的提交结果，共 {{count}} 项。短编号（最多显示 8 项）：\n{{references}}\n\n操作可能已在外部执行。请保留原会话和收据，对照历史检查项目变更或原服务的记录。核实前不要重复发送。关闭此提示不会重试或解除暂停。",
 		"managedRecoveryBlocked": "无法确认此会话能否安全恢复。请先查看已保存的历史，核实上次请求和操作的结果，不要重复发送。",
+		"annotationScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n本次追问会向该服务发送所选片段、截至所引回复的对话文字，以及这条批注的问答记录，可能产生费用。不会授予文件或工具权限。\n\n问题：{{question}}",
 		"managedProjectRejected": "无法打开受管会话。请确认项目授权仍有效，使用沙盒与原会话模式，并检查是否有可用的活动名额。",
 		"selectManagedMcp": "为这个项目选择一个本机 MCP 工具",
 		"workspaceTools": "使用项目文件工具",

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { HistoryEntry } from "@pi-square/runtime-core";
 import type {
 	AnnotationAsk,
@@ -7,12 +8,14 @@ import type {
 } from "../../shared/message-annotations.js";
 import { annotationAskSchema } from "../../shared/message-annotations.js";
 import { annotationContext } from "./context.js";
+import type { AnnotationGrant } from "./managed.js";
 import { AnnotationStore, type StoredAnnotation } from "./store.js";
 
 export interface AnnotationSource {
 	path: string;
 	modelKey: string;
 	history: readonly HistoryEntry[];
+	grant?: AnnotationGrant;
 }
 export interface AnnotationCompletion {
 	answer: string;
@@ -26,16 +29,31 @@ export interface AnnotationServiceDependencies {
 		modelKey: string,
 		signal: AbortSignal,
 		onText: (text: string) => void,
+		grant: AnnotationGrant | undefined,
+		replay: boolean,
 	): Promise<AnnotationCompletion>;
 }
 
-function publicNote({ context: _context, ...note }: StoredAnnotation): MessageAnnotation {
+export class UnconfirmedAnnotation extends Error {}
+export class AnnotationTerminalFailure extends Error {
+	constructor(readonly status: "cancelled" | "failed") {
+		super("Annotation turn did not complete");
+	}
+}
+
+function publicNote({ context: _context, requestKey: _requestKey, ...note }: StoredAnnotation): MessageAnnotation {
 	return structuredClone(note);
+}
+
+interface AnnotationRun {
+	controller: AbortController;
+	authorization?: AbortSignal;
+	note?: StoredAnnotation;
 }
 
 export class MessageAnnotationService {
 	private readonly listeners = new Set<(event: AnnotationChanged) => void>();
-	private readonly running = new Map<string, { controller: AbortController; note?: StoredAnnotation }>();
+	private readonly running = new Map<string, AnnotationRun>();
 	constructor(
 		private readonly dependencies: AnnotationServiceDependencies,
 		private readonly store = new AnnotationStore(),
@@ -49,11 +67,14 @@ export class MessageAnnotationService {
 	}
 
 	async list(runtimeId: string): Promise<MessageAnnotation[]> {
-		const { path } = this.dependencies.source(runtimeId);
+		const { path, grant } = this.dependencies.source(runtimeId);
 		const notes = await this.store.read(path);
+		grant?.check();
 		return notes
 			.map((note) => {
-				const live = this.running.get(`${path}:${note.id}`)?.note;
+				// 同一路径可以在旧审批返回前被重新挂接；只有原授权存活时才交付流中状态。
+				const run = this.running.get(`${path}:${note.id}`);
+				const live = run?.authorization?.aborted ? undefined : run?.note;
 				return publicNote(
 					live ?? {
 						...note,
@@ -71,10 +92,14 @@ export class MessageAnnotationService {
 		const source = this.dependencies.source(runtimeId);
 		const key = `${source.path}:${input.id}`;
 		if (this.running.has(key)) throw new Error("Annotation already answering");
-		const run: { controller: AbortController; note?: StoredAnnotation } = { controller: new AbortController() };
+		const run: AnnotationRun = { controller: new AbortController(), authorization: source.grant?.signal };
 		this.running.set(key, run);
 		try {
 			const existing = (await this.store.read(source.path)).find((note) => note.id === input.id);
+			const { grant } = source;
+			grant?.check();
+			if (!existing) grant?.requireCreation();
+			else if (grant && !existing.requestKey) throw new Error("Missing managed annotation receipt");
 			if (existing && (existing.entryId !== input.entryId || existing.quote !== input.quote))
 				throw new Error("Annotation source cannot change");
 			const note: StoredAnnotation = existing ?? {
@@ -85,22 +110,27 @@ export class MessageAnnotationService {
 				context: annotationContext(source.history, input.entryId),
 				turns: [],
 			};
-			note.turns = note.turns.map((turn) => (turn.status === "pending" ? { ...turn, status: "interrupted" } : turn));
+			const last = note.turns.at(-1);
+			const replay = last?.status === "pending" || last?.status === "interrupted";
+			if (replay && (!input.retry || !note.requestKey || !grant || last.modelKey !== source.modelKey))
+				throw new Error("Unconfirmed annotation request");
 			if (input.retry) {
-				const last = note.turns.at(-1);
 				if (!last || last.status === "completed" || last.question !== input.question)
 					throw new Error("No failed question to retry");
 				note.turns.pop();
 			}
+			if (!replay) note.requestKey = randomUUID();
 			const turn: AnnotationTurn = {
 				question: input.question,
-				answer: "",
+				answer: replay ? last.answer : "",
 				status: "pending",
 				modelKey: source.modelKey,
 			};
 			note.turns.push(turn);
 			run.note = note;
-			await this.store.put(source.path, note);
+			const save = () => this.store.put(source.path, note, grant?.familyPath, grant?.check);
+			await save();
+			grant?.check();
 			const emit = () => {
 				const event = { sessionPath: source.path, annotation: publicNote(note) };
 				for (const listener of this.listeners) listener(event);
@@ -109,20 +139,29 @@ export class MessageAnnotationService {
 			let lastEmission = 0;
 			try {
 				run.controller.signal.throwIfAborted();
-				const result = await this.dependencies.complete(note, source.modelKey, run.controller.signal, (text) => {
-					if (run.controller.signal.aborted) return;
-					turn.answer = text;
-					if (Date.now() - lastEmission >= 60) {
-						lastEmission = Date.now();
-						emit();
-					}
-				});
-				run.controller.signal.throwIfAborted();
+				const result = await this.dependencies.complete(
+					note,
+					source.modelKey,
+					run.controller.signal,
+					(text) => {
+						if (run.controller.signal.aborted || grant?.signal.aborted) return;
+						turn.answer = text;
+						if (Date.now() - lastEmission >= 60) {
+							lastEmission = Date.now();
+							emit();
+						}
+					},
+					grant,
+					replay,
+				);
 				Object.assign(turn, result, { status: "completed" });
-			} catch {
-				turn.status = run.controller.signal.aborted ? "cancelled" : "failed";
+			} catch (error) {
+				if (error instanceof AnnotationTerminalFailure) turn.status = error.status;
+				else if (error instanceof UnconfirmedAnnotation || replay) turn.status = "interrupted";
+				else turn.status = run.controller.signal.aborted ? "cancelled" : "failed";
 			}
-			await this.store.put(source.path, note);
+			await save();
+			grant?.check();
 			emit();
 			return publicNote(note);
 		} finally {

@@ -29,7 +29,7 @@ describe("annotation preload/main contract", () => {
 
 	it("runs the public API through registered handlers, saves results, scopes events and removes subscriptions", async () => {
 		directory = await mkdtemp(join(tmpdir(), "pi-square-note-ipc-"));
-		const path = join(directory, "main.jsonl");
+		const path = join(directory, "session.sqlite");
 		await writeFile(path, "main");
 		const complete = vi.fn(async () => ({
 			answer: "Explanation",

@@ -23,6 +23,7 @@ import { isSshProjectUri, normalizeProjectCwd } from "@pi-square/ssh-transport";
 import { mainT } from "../i18n/index.js";
 import type { KnowledgeRecords } from "../knowledge/managed-records.js";
 import { getAppLogger } from "../logger.js";
+import type { AnnotationGrant, AnnotationSourceLease } from "../message-annotations/managed.js";
 import type { CoexistBatch } from "./coexist-batch.js";
 import { type DesktopApprovalBinding, desktopDurableApprovals, type MobileApprovalOffer } from "./durable-approvals.js";
 import type { bindAutomation } from "./durable-automation.js";
@@ -60,6 +61,7 @@ export interface DesktopDurableProject
 		readonly modelKeys?: readonly string[];
 		reasoningFor?(key: string): { readonly levels: readonly string[]; readonly default: string } | undefined;
 		readonly skillReferences?: boolean;
+		annotation?(source: AnnotationSourceLease): AnnotationGrant;
 		verify(): void;
 	};
 	mobileApproval?(family: string, pairing: string): { tool: string; signal: AbortSignal } | undefined;
@@ -458,6 +460,35 @@ export function bindDesktopDurableProject(
 				mode: desktop?.modeFor?.(id) ?? "work",
 				forkDisabled: !!creationPaused?.aborted || !desktop?.canFork?.(id),
 			};
+		},
+		captureAnnotation(id: string, path: string, modelKey: string, current: () => void) {
+			const scope = scopeFor(id);
+			const connection = controller.hostConnection(id);
+			const family = controller.activeFamilies().find((entry) => entry.activeId === id);
+			const row = family?.rows.find((entry) => entry.id === id && entry.path === path);
+			if (!desktop?.annotation || !scope || !connection || !row || !trusted(row) || row.bound === false || remote)
+				return;
+			const check = () => {
+				connection.throwIfAborted();
+				if (
+					controller.hostConnection(id) !== connection ||
+					!project.allowsTextInteraction?.(id) ||
+					family?.available?.() === false
+				)
+					throw new Error("Inactive annotation source");
+				desktop.verify();
+				current();
+			};
+			check();
+			return desktop.annotation({
+				path,
+				familyPath: row.familyPath,
+				modelKey,
+				scope,
+				connection,
+				check,
+				requireCreation,
+			});
 		},
 		captureGoalStart(id: string) {
 			if (!scopeFor(id)) return;
