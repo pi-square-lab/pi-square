@@ -16,7 +16,7 @@ export function getDesktopTurnSnapshotStore(): NodeTurnSnapshotStore {
 		snapshotStore = new NodeTurnSnapshotStore({
 			rootDir: join(getPiSquareHomePath(), "desktop-app", TURN_SNAPSHOTS_DIR),
 		});
-		void snapshotStore.sweepOrphanSnapshots().catch(() => {});
+		// 逻辑分支没有实体文件；只有会话删除确认后才按原键回收快照。
 	}
 	return snapshotStore;
 }

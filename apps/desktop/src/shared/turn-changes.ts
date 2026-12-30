@@ -52,7 +52,7 @@ export interface TurnChangesGetDiffRequest {
 	readonly sessionPath: string;
 	readonly turnId: string;
 	readonly path: string;
-	/** Fallback metadata when the session file has not yet flushed to disk. */
+	/** Renderer hint only. The host uses the committed change from authorized history. */
 	readonly item?: TurnFileChangeItem;
 }
 
@@ -63,7 +63,7 @@ export interface TurnChangesApplyFilesRequest {
 	readonly paths: readonly string[];
 	readonly direction: "revert" | "restore";
 	readonly force?: boolean;
-	/** Fallback metadata list when the session file has not yet flushed to disk. */
+	/** Renderer hints only. They never authorize writes or replace committed changes. */
 	readonly items?: readonly TurnFileChangeItem[];
 }
 

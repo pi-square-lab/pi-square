@@ -1,12 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve } from "node:path";
-import {
-	parseTurnFileChangesData,
-	TURN_FILE_CHANGES_CUSTOM_TYPE,
-	type TurnFileChangeItem,
-	type TurnFileChangesRecord,
-} from "@pi-square/runtime-core";
+import type { TurnFileChangeItem, TurnFileChangesRecord } from "@pi-square/runtime-core";
 import { parseProjectLocation, type SshConnection } from "@pi-square/ssh-transport";
 import { createTwoFilesPatch } from "diff";
 import type {
@@ -19,6 +14,9 @@ import type {
 	TurnReviewSessionState,
 	TurnReviewTurnState,
 } from "../../shared/turn-changes.js";
+import { type SessionReview, withSessionReview } from "../conversations/managed-session-review.js";
+import { inspectSessionPath, isSessionStorageEntry } from "../conversations/session-directory-protection.js";
+import { mainT } from "../i18n/index.js";
 import type { NodeTurnSnapshotStore } from "./turn-snapshot-store.js";
 
 const textDecoder = new TextDecoder("utf-8", { fatal: false });
@@ -50,27 +48,33 @@ function assertSafeRelativePath(relPath: string): string {
 		throw new Error(`Invalid workspace-relative path: ${relPath}`);
 	}
 	const parts = normalized.split("/");
-	if (parts.some((part) => part === "" || part === "." || part === "..")) {
+	if (parts.some((part) => part === "" || part === "." || part === ".." || isSessionStorageEntry(part))) {
 		throw new Error(`Path escapes workspace root: ${relPath}`);
 	}
 	return normalized;
 }
 
-function createLocalFilePort(cwd: string): TargetFilePort {
+function createLocalFilePort(cwd: string, check: () => void): TargetFilePort {
 	const root = resolve(cwd);
-	const resolveInside = (relPath: string): string => {
+	const resolveInside = async (relPath: string): Promise<string> => {
 		const safe = assertSafeRelativePath(relPath);
 		const full = resolve(root, safe);
 		const rel = relative(root, full);
-		if (rel.length === 0 || rel.startsWith("..") || isAbsolute(rel)) {
+		if (
+			rel.length === 0 ||
+			rel.startsWith("..") ||
+			isAbsolute(rel) ||
+			(await inspectSessionPath(full, "file")) === "unsafe"
+		) {
 			throw new Error(`Path escapes workspace root: ${relPath}`);
 		}
+		check();
 		return full;
 	};
 	return {
 		async tryReadFile(relPath) {
 			try {
-				return await readFile(resolveInside(relPath));
+				return await readFile(await resolveInside(relPath));
 			} catch (error: unknown) {
 				if (
 					typeof error === "object" &&
@@ -84,13 +88,14 @@ function createLocalFilePort(cwd: string): TargetFilePort {
 			}
 		},
 		async writeFile(relPath, bytes) {
-			const full = resolveInside(relPath);
+			const full = await resolveInside(relPath);
 			await mkdir(dirname(full), { recursive: true });
+			check();
 			await writeFile(full, bytes);
 		},
 		async deleteFile(relPath) {
 			try {
-				await unlink(resolveInside(relPath));
+				await unlink(await resolveInside(relPath));
 			} catch (error: unknown) {
 				if (
 					typeof error === "object" &&
@@ -110,7 +115,7 @@ function shellQuotePosix(value: string): string {
 	return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-function createSshFilePort(connection: SshConnection, remoteCwd: string): TargetFilePort {
+function createSshFilePort(connection: SshConnection, remoteCwd: string, check: () => void): TargetFilePort {
 	const normalizedRoot = posix.normalize(remoteCwd);
 	const resolveRemote = async (relPath: string): Promise<string> => {
 		const safe = assertSafeRelativePath(relPath);
@@ -119,18 +124,22 @@ function createSshFilePort(connection: SshConnection, remoteCwd: string): Target
 		if (rel.length === 0 || rel.startsWith("..") || posix.isAbsolute(rel)) {
 			throw new Error(`Path escapes remote workspace root: ${relPath}`);
 		}
-		return connection.expandRemotePath(target);
+		const expanded = await connection.expandRemotePath(target);
+		check();
+		return expanded;
 	};
 	return {
 		async tryReadFile(relPath) {
 			const target = await resolveRemote(relPath);
 			const entry = await connection.stat(target);
 			if (entry === null) return null;
+			check();
 			return connection.readFile(target);
 		},
 		async writeFile(relPath, bytes) {
 			const target = await resolveRemote(relPath);
 			await connection.makeDirectory(posix.dirname(target));
+			check();
 			await connection.writeFile(target, bytes);
 		},
 		async deleteFile(relPath) {
@@ -143,34 +152,16 @@ function createSshFilePort(connection: SshConnection, remoteCwd: string): Target
 	};
 }
 
-/**
- * Reads persisted `pi-square.turn_file_changes` entries for a given `turnId` from a
- * session `.jsonl` file (last matching record wins).
- */
-async function readTurnChangesFromSessionFile(
-	sessionPath: string,
-	turnId: string,
-): Promise<TurnFileChangesRecord | null> {
-	let raw: string;
-	try {
-		raw = await readFile(sessionPath, "utf-8");
-	} catch {
-		return null;
-	}
-	let found: TurnFileChangesRecord | null = null;
-	for (const line of raw.split("\n")) {
-		const trimmed = line.trim();
-		if (!trimmed || !trimmed.includes(TURN_FILE_CHANGES_CUSTOM_TYPE)) continue;
-		try {
-			const parsed = JSON.parse(trimmed) as { type?: unknown; customType?: unknown; data?: unknown };
-			if (parsed.type !== "custom" || parsed.customType !== TURN_FILE_CHANGES_CUSTOM_TYPE) continue;
-			const record = parseTurnFileChangesData(parsed.data);
-			if (record && record.turnId === turnId) found = record;
-		} catch {
-			// Skip malformed lines.
+// 按最新提交优先查找；请求中的 item、items 和 cwd 都不能充当历史或写入授权。
+async function readTurnChanges(review: SessionReview, turnId: string): Promise<TurnFileChangesRecord | undefined> {
+	for await (const page of review.pages()) {
+		for (let i = page.length - 1; i >= 0; i--) {
+			const entry = page[i];
+			if (entry.type !== "turn_file_changes" || entry.changes.turnId !== turnId) continue;
+			if (entry.changes.cwd !== review.row.cwd) throw new Error(mainT("runtime.managedProjectRejected"));
+			return entry.changes;
 		}
 	}
-	return found;
 }
 
 /** Build a git-style unified diff string consumable by `@pierre/diffs` `PatchDiff`. */
@@ -198,24 +189,24 @@ export class TurnChangesService {
 	}
 
 	getSessionState(sessionPath: string): Promise<TurnReviewSessionState> {
-		return this.#snapshotStore.readSessionState(sessionPath);
+		return withSessionReview(sessionPath, "read", () => this.#snapshotStore.readSessionState(sessionPath));
 	}
 
 	async getFileDiff(request: TurnChangesGetDiffRequest): Promise<TurnFileDiffResult> {
-		const record = await readTurnChangesFromSessionFile(request.sessionPath, request.turnId);
-		const item =
-			record?.files.find((file) => file.path === request.path) ??
-			(request.item?.path === request.path ? request.item : undefined);
-		if (!item) return { status: "not-found" };
+		return withSessionReview<TurnFileDiffResult>(request.sessionPath, "read", async (review) => {
+			const record = await readTurnChanges(review, request.turnId);
+			const item = record?.files.find((file) => file.path === request.path);
+			if (!item) return { status: "not-found" };
+			return this.#readDiff(request.sessionPath, item);
+		});
+	}
+
+	async #readDiff(sessionPath: string, item: TurnFileChangeItem): Promise<TurnFileDiffResult> {
 		if (item.oversized) return { status: "oversized" };
 		if (item.binary) {
 			const [beforeBytes, afterBytes] = await Promise.all([
-				item.beforeBlobId
-					? this.#snapshotStore.getBlob(request.sessionPath, item.beforeBlobId)
-					: Promise.resolve(null),
-				item.afterBlobId
-					? this.#snapshotStore.getBlob(request.sessionPath, item.afterBlobId)
-					: Promise.resolve(null),
+				item.beforeBlobId ? this.#snapshotStore.getBlob(sessionPath, item.beforeBlobId) : Promise.resolve(null),
+				item.afterBlobId ? this.#snapshotStore.getBlob(sessionPath, item.afterBlobId) : Promise.resolve(null),
 			]);
 			return {
 				status: "binary",
@@ -225,13 +216,13 @@ export class TurnChangesService {
 		}
 		if (!item.afterBlobId) return { status: "missing-snapshot" };
 
-		const afterBytes = await this.#snapshotStore.getBlob(request.sessionPath, item.afterBlobId);
+		const afterBytes = await this.#snapshotStore.getBlob(sessionPath, item.afterBlobId);
 		if (!afterBytes) return { status: "missing-snapshot" };
 
 		let beforeBytes: Uint8Array | null = null;
 		if (item.status === "M") {
 			if (!item.beforeBlobId) return { status: "missing-snapshot" };
-			beforeBytes = await this.#snapshotStore.getBlob(request.sessionPath, item.beforeBlobId);
+			beforeBytes = await this.#snapshotStore.getBlob(sessionPath, item.beforeBlobId);
 			if (!beforeBytes) return { status: "missing-snapshot" };
 		}
 
@@ -244,25 +235,39 @@ export class TurnChangesService {
 	}
 
 	async applyFiles(request: TurnChangesApplyFilesRequest): Promise<TurnApplyFilesResult> {
-		const record = await readTurnChangesFromSessionFile(request.sessionPath, request.turnId);
-		const sourceFiles: readonly TurnFileChangeItem[] = record?.files ?? request.items ?? [];
+		return withSessionReview(request.sessionPath, "write", async (review) => {
+			const record = await readTurnChanges(review, request.turnId);
+			if (!record || request.cwd !== review.row.cwd) throw new Error(mainT("runtime.managedProjectRejected"));
+			return this.#applyFiles(request, record, review);
+		});
+	}
+
+	async #applyFiles(
+		request: TurnChangesApplyFilesRequest,
+		record: TurnFileChangesRecord,
+		review: SessionReview,
+	): Promise<TurnApplyFilesResult> {
+		const sourceFiles = record.files;
 		const currentState = (await this.#snapshotStore.readSessionState(request.sessionPath)).turns[request.turnId] ?? {
 			revertedPaths: [],
 			feedback: { comments: [], note: "" },
 		};
 		const revertedSet = new Set(currentState.revertedPaths);
 		const wanted = new Set(request.paths);
-		const targets = sourceFiles.filter(
-			(file) =>
-				wanted.has(file.path) &&
-				file.reversible &&
-				revertedSet.has(file.path) === (request.direction === "restore"),
-		);
+		for (const path of wanted) assertSafeRelativePath(path);
+		const selected = sourceFiles.filter((file) => wanted.has(file.path) && file.reversible);
+		if (
+			!wanted.size ||
+			selected.length !== wanted.size ||
+			new Set(selected.map((file) => file.path)).size !== wanted.size
+		)
+			throw new Error(mainT("runtime.managedProjectRejected"));
+		const targets = selected.filter((file) => revertedSet.has(file.path) === (request.direction === "restore"));
 		if (targets.length === 0) {
 			return { status: "done", revertedPaths: currentState.revertedPaths };
 		}
 
-		const filePort = this.#resolveFilePort(record?.cwd ?? request.cwd);
+		const filePort = this.#resolveFilePort(review.row.cwd, review.check);
 
 		// Preload required blobs before mutating any file on disk.
 		const planned: Array<{
@@ -291,6 +296,7 @@ export class TurnChangesService {
 		if (!request.force) {
 			const conflicts: string[] = [];
 			for (const { item } of planned) {
+				review.check();
 				const currentBytes = await filePort.tryReadFile(item.path);
 				const currentHash = currentBytes ? sha256Hex(currentBytes) : null;
 				const expectedHash =
@@ -302,7 +308,9 @@ export class TurnChangesService {
 			}
 		}
 
+		await review.authorize();
 		for (const { item, targetBytes } of planned) {
+			review.check();
 			if (targetBytes === null) {
 				await filePort.deleteFile(item.path);
 			} else {
@@ -311,6 +319,7 @@ export class TurnChangesService {
 		}
 
 		const updatedState = await this.#snapshotStore.updateTurnState(request.sessionPath, request.turnId, (prev) => {
+			review.check();
 			const nextReverted = new Set(prev.revertedPaths);
 			for (const { item } of planned) {
 				if (request.direction === "revert") nextReverted.add(item.path);
@@ -319,6 +328,7 @@ export class TurnChangesService {
 			return { ...prev, revertedPaths: [...nextReverted] };
 		});
 
+		review.check();
 		this.#onStateUpdated?.({
 			sessionPath: request.sessionPath,
 			turnId: request.turnId,
@@ -330,27 +340,31 @@ export class TurnChangesService {
 	}
 
 	async saveFeedback(request: TurnChangesSaveFeedbackRequest): Promise<TurnReviewTurnState> {
-		const updated = await this.#snapshotStore.updateTurnState(request.sessionPath, request.turnId, (prev) => ({
-			...prev,
-			feedback: request.feedback,
-		}));
-		this.#onStateUpdated?.({
-			sessionPath: request.sessionPath,
-			turnId: request.turnId,
-			revertedPaths: updated.revertedPaths,
-			feedback: updated.feedback,
+		return withSessionReview(request.sessionPath, "write", async (review) => {
+			if (!(await readTurnChanges(review, request.turnId))) throw new Error(mainT("runtime.managedProjectRejected"));
+			const updated = await this.#snapshotStore.updateTurnState(request.sessionPath, request.turnId, (prev) => {
+				review.check();
+				return { ...prev, feedback: request.feedback };
+			});
+			review.check();
+			this.#onStateUpdated?.({
+				sessionPath: request.sessionPath,
+				turnId: request.turnId,
+				revertedPaths: updated.revertedPaths,
+				feedback: updated.feedback,
+			});
+			return updated;
 		});
-		return updated;
 	}
 
-	#resolveFilePort(cwd: string): TargetFilePort {
+	#resolveFilePort(cwd: string, check: () => void): TargetFilePort {
 		const location = parseProjectLocation(cwd);
 		if (location.kind === "ssh") {
 			if (!this.#resolveSshConnection) {
 				throw new Error("SSH connection resolver is unavailable for remote turn rollback");
 			}
-			return createSshFilePort(this.#resolveSshConnection(location.hostId), location.remotePath);
+			return createSshFilePort(this.#resolveSshConnection(location.hostId), location.remotePath, check);
 		}
-		return createLocalFilePort(cwd);
+		return createLocalFilePort(cwd, check);
 	}
 }

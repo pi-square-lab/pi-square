@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { TURN_FILE_CHANGES_CUSTOM_TYPE, type TurnFileChangesRecord } from "@pi-square/runtime-core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { TurnFileChangesRecord } from "@pi-square/runtime-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TurnChangesStateUpdatedEvent } from "../../shared/turn-changes.js";
 import { TurnChangesService } from "./turn-changes-service.js";
 import { NodeTurnSnapshotStore } from "./turn-snapshot-store.js";
@@ -12,16 +11,24 @@ function sha256(text: string): string {
 	return createHash("sha256").update(Buffer.from(text, "utf-8")).digest("hex");
 }
 
-function writeSessionRecord(sessionPath: string, record: TurnFileChangesRecord): void {
-	const line = JSON.stringify({
-		type: "custom",
-		id: `turn-file-changes:${record.turnId}`,
-		parentId: null,
-		timestamp: new Date().toISOString(),
-		customType: TURN_FILE_CHANGES_CUSTOM_TYPE,
-		data: record,
-	});
-	writeFileSync(sessionPath, `${line}\n`, "utf-8");
+const host = vi.hoisted(() => ({
+	resolveManagedSession: vi.fn(),
+	managedHistorySignal: vi.fn(),
+	readDesktopHistoryPage: vi.fn(),
+	resolveSearchAccess: vi.fn(),
+	readOnlyRecordsFor: vi.fn(),
+	onTeamClaim: vi.fn(),
+}));
+vi.mock("../runtime.js", () => ({ getSharedRuntime: () => host }));
+vi.mock("../conversations/desktop-conversation-service.js", () => ({ getDesktopConversationService: () => host }));
+vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
+
+function publish(record: TurnFileChangesRecord) {
+	host.readDesktopHistoryPage.mockImplementation(async (_path: string, { before }: { before?: string }) =>
+		before === "older"
+			? { revision: 2, total: 2, entries: [{ type: "turn_file_changes", changes: record }] }
+			: { revision: 2, total: 2, entries: [{ type: "custom_marker" }], before: "older" },
+	);
 }
 
 describe("TurnChangesService and NodeTurnSnapshotStore", () => {
@@ -33,9 +40,18 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 	let service: TurnChangesService;
 
 	beforeEach(() => {
-		workspace = mkdtempSync(join(tmpdir(), "pi-square-tc-ws-"));
-		snapshotRoot = mkdtempSync(join(tmpdir(), "pi-square-tc-snaps-"));
-		sessionPath = join(snapshotRoot, "session-1.jsonl");
+		workspace = mkdtempSync(join(import.meta.dirname, ".tc-ws-"));
+		snapshotRoot = mkdtempSync(join(import.meta.dirname, ".tc-snaps-"));
+		sessionPath = join(snapshotRoot, "branch-1");
+		host.resolveManagedSession.mockImplementation(async (path: string) => ({
+			id: path === sessionPath ? "branch-1" : "branch-2",
+			path,
+			cwd: workspace,
+			agentId: "agent",
+		}));
+		host.managedHistorySignal.mockReturnValue(new AbortController().signal);
+		host.resolveSearchAccess.mockResolvedValue({ readHistory: true, resume: true });
+		host.readDesktopHistoryPage.mockResolvedValue({ revision: 0, total: 0, entries: [] });
 		store = new NodeTurnSnapshotStore({ rootDir: join(snapshotRoot, "store") });
 		events = [];
 		service = new TurnChangesService({
@@ -93,7 +109,7 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 				},
 			],
 		};
-		writeSessionRecord(sessionPath, record);
+		publish(record);
 
 		const diffMod = await service.getFileDiff({ sessionPath, turnId: "turn-1", path: "app.ts" });
 		expect(diffMod.status).toBe("ok");
@@ -164,6 +180,27 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 
 	it("rejects paths escaping the workspace root and isolates state across sessions", async () => {
 		const blob = await store.putBlob(sessionPath, Buffer.from("x", "utf-8"));
+		publish({
+			schemaVersion: 1,
+			turnId: "t1",
+			cwd: workspace,
+			additions: 1,
+			deletions: 0,
+			files: [
+				{
+					path: "../escape.txt",
+					status: "A",
+					additions: 1,
+					deletions: 0,
+					binary: false,
+					beforeBlobId: null,
+					afterBlobId: blob,
+					beforeHash: null,
+					afterHash: sha256("x"),
+					reversible: true,
+				},
+			],
+		});
 		await expect(
 			service.applyFiles({
 				sessionPath,
@@ -171,20 +208,6 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 				turnId: "t1",
 				paths: ["../escape.txt"],
 				direction: "revert",
-				items: [
-					{
-						path: "../escape.txt",
-						status: "A",
-						additions: 1,
-						deletions: 0,
-						binary: false,
-						beforeBlobId: null,
-						afterBlobId: blob,
-						beforeHash: null,
-						afterHash: sha256("x"),
-						reversible: true,
-					},
-				],
 			}),
 		).rejects.toThrow(/escapes workspace root/);
 
@@ -208,7 +231,7 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 			},
 		});
 		const state1 = await service.getSessionState(sessionPath);
-		const state2 = await service.getSessionState(join(snapshotRoot, "session-2.jsonl"));
+		const state2 = await service.getSessionState(join(snapshotRoot, "branch-2"));
 		expect(state1.turns.t1.feedback.note).toBe("fix naming");
 		expect(state1.turns.t1.feedback.comments).toHaveLength(1);
 		expect(state2.turns).toEqual({});
@@ -219,6 +242,61 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 		expect((await service.getSessionState(sessionPath)).turns).toEqual({});
 	});
 
+	it("不采信请求的文件、快照和工作区，也不向旧路径交付审阅状态", async () => {
+		const path = "created.txt";
+		writeFileSync(join(workspace, path), "x");
+		const blob = await store.putBlob(sessionPath, Buffer.from("x"));
+		const item = {
+			path,
+			status: "A" as const,
+			additions: 1,
+			deletions: 0,
+			binary: false,
+			beforeBlobId: null,
+			afterBlobId: blob,
+			beforeHash: null,
+			afterHash: blob,
+			reversible: true,
+		};
+		const request = {
+			sessionPath,
+			cwd: workspace,
+			turnId: "unknown",
+			paths: [path],
+			direction: "revert" as const,
+			items: [item],
+		};
+		await expect(service.getFileDiff({ ...request, path, item })).resolves.toEqual({ status: "not-found" });
+		await expect(service.applyFiles(request)).rejects.toThrow();
+		publish({ schemaVersion: 1, turnId: "unknown", cwd: snapshotRoot, additions: 1, deletions: 0, files: [item] });
+		await expect(service.applyFiles({ ...request, cwd: snapshotRoot, force: true })).rejects.toThrow();
+		publish({ schemaVersion: 1, turnId: "unknown", cwd: workspace, additions: 1, deletions: 0, files: [item] });
+		await expect(service.applyFiles({ ...request, paths: ["other"], force: true })).rejects.toThrow();
+		await expect(service.applyFiles({ ...request, paths: [".tengen/old.jsonl"], force: true })).rejects.toThrow(
+			/escapes/,
+		);
+		linkSync(join(workspace, path), join(workspace, "other"));
+		await expect(service.applyFiles({ ...request, force: true })).rejects.toThrow(/escapes/);
+		expect(readFileSync(join(workspace, path), "utf8")).toBe("x");
+		await expect(service.getSessionState(join(workspace, ".tengen", "old.jsonl"))).rejects.toThrow();
+		expect(events).toEqual([]);
+	});
+
+	it("只读或撤权时拒绝快照变更和迟到的反馈", async () => {
+		const request = { sessionPath, turnId: "t1", feedback: { note: "draft", comments: [] } };
+		host.resolveSearchAccess.mockResolvedValue({ readHistory: true, resume: false });
+		await expect(service.saveFeedback(request)).rejects.toThrow();
+		host.resolveSearchAccess.mockResolvedValue({ readHistory: true, resume: true });
+		const lease = new AbortController();
+		host.managedHistorySignal.mockReturnValue(lease.signal);
+		vi.spyOn(store, "readSessionState").mockImplementationOnce(async () => {
+			lease.abort();
+			return { turns: {} };
+		});
+		await expect(service.getSessionState(sessionPath)).rejects.toThrow();
+		expect(events).toEqual([]);
+	});
+
 	it("returns before and after base64 payloads for binary turn snapshots", async () => {
 		const store = new NodeTurnSnapshotStore({ rootDir: snapshotRoot });
 		const service = new TurnChangesService({ snapshotStore: store });
@@ -226,7 +304,7 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 		const afterBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0x02]);
 		const beforeBlobId = await store.putBlob(sessionPath, beforeBytes);
 		const afterBlobId = await store.putBlob(sessionPath, afterBytes);
-		writeSessionRecord(sessionPath, {
+		publish({
 			schemaVersion: 1,
 			turnId: "turn-bin",
 			cwd: workspace,

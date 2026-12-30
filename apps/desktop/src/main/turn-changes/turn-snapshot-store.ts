@@ -13,12 +13,6 @@ const BLOB_ID_RE = /^[0-9a-f]{64}$/;
 const DEFAULT_MAX_SESSION_BYTES = 100 * 1024 * 1024; // 100 MiB per session
 const REVIEW_STATE_VERSION = 1;
 
-interface PersistedMeta {
-	readonly version: 1;
-	readonly sessionPath: string;
-	readonly updatedAt: number;
-}
-
 interface PersistedReviewState {
 	readonly version: 1;
 	readonly turns: Record<string, TurnReviewTurnState>;
@@ -143,10 +137,6 @@ export class NodeTurnSnapshotStore implements TurnFileSnapshotStore {
 		return join(this.#sessionDir(sessionKey), "review-state.json");
 	}
 
-	#metaPath(sessionKey: string): string {
-		return join(this.#sessionDir(sessionKey), "meta.json");
-	}
-
 	async putBlob(sessionKey: string, bytes: Uint8Array): Promise<string> {
 		const blobId = sha256Hex(bytes);
 		const blobsDir = this.#blobsDir(sessionKey);
@@ -157,7 +147,6 @@ export class NodeTurnSnapshotStore implements TurnFileSnapshotStore {
 		} catch {
 			await atomicWriteFile(blobPath, bytes);
 		}
-		await this.#writeMeta(sessionKey);
 		void this.#enforceQuota(sessionKey).catch(() => {});
 		return blobId;
 	}
@@ -209,47 +198,12 @@ export class NodeTurnSnapshotStore implements TurnFileSnapshotStore {
 			await mkdir(this.#sessionDir(sessionKey), { recursive: true });
 			const payload: PersistedReviewState = { version: REVIEW_STATE_VERSION, turns: nextTurns };
 			await atomicWriteFile(this.#reviewStatePath(sessionKey), JSON.stringify(payload, null, 2));
-			await this.#writeMeta(sessionKey);
 			return normalized;
 		});
 	}
 
 	async deleteSessionSnapshots(sessionKey: string): Promise<void> {
 		await rm(this.#sessionDir(sessionKey), { recursive: true, force: true });
-	}
-
-	/** Removes snapshot directories whose owning `.jsonl` session file no longer exists on disk. */
-	async sweepOrphanSnapshots(): Promise<void> {
-		let entries: string[];
-		try {
-			entries = await readdir(this.#rootDir);
-		} catch {
-			return;
-		}
-		for (const name of entries) {
-			const dir = join(this.#rootDir, name);
-			try {
-				const raw = await readFile(join(dir, "meta.json"), "utf-8");
-				const meta = JSON.parse(raw) as Partial<PersistedMeta>;
-				if (typeof meta.sessionPath !== "string" || !meta.sessionPath.endsWith(".jsonl")) continue;
-				try {
-					await access(meta.sessionPath);
-				} catch {
-					await rm(dir, { recursive: true, force: true });
-				}
-			} catch {
-				// Ignore unreadable or in-flight directories.
-			}
-		}
-	}
-
-	async #writeMeta(sessionKey: string): Promise<void> {
-		const meta: PersistedMeta = {
-			version: 1,
-			sessionPath: sessionKey,
-			updatedAt: Date.now(),
-		};
-		await atomicWriteFile(this.#metaPath(sessionKey), JSON.stringify(meta));
 	}
 
 	async #enforceQuota(sessionKey: string): Promise<void> {

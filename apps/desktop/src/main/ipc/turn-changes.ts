@@ -32,18 +32,24 @@ export function registerTurnChangesIpc(webContents: WebContents): () => void {
 		assertNonEmptyString(request?.sessionPath, "sessionPath");
 		assertNonEmptyString(request?.turnId, "turnId");
 		assertNonEmptyString(request?.path, "path");
-		return service.getFileDiff(request);
+		const { sessionPath, turnId, path } = request;
+		return service.getFileDiff({ sessionPath, turnId, path });
 	});
 
 	ipcMain.handle(CHANNELS.APPLY_FILES, async (_event, request: TurnChangesApplyFilesRequest) => {
 		assertNonEmptyString(request?.sessionPath, "sessionPath");
 		assertNonEmptyString(request?.cwd, "cwd");
 		assertNonEmptyString(request?.turnId, "turnId");
-		if (!Array.isArray(request?.paths)) throw new Error("Invalid turn-changes parameter: paths");
+		if (!Array.isArray(request?.paths) || !request.paths.length)
+			throw new Error("Invalid turn-changes parameter: paths");
+		for (const path of request.paths) assertNonEmptyString(path, "path");
+		if (request.force !== undefined && typeof request.force !== "boolean")
+			throw new Error("Invalid turn-changes parameter: force");
 		if (request.direction !== "revert" && request.direction !== "restore") {
 			throw new Error("Invalid turn-changes parameter: direction");
 		}
-		return service.applyFiles(request);
+		const { sessionPath, turnId, cwd, paths, direction, force } = request;
+		return service.applyFiles({ sessionPath, turnId, cwd, paths, direction, force });
 	});
 
 	ipcMain.handle(CHANNELS.SAVE_FEEDBACK, async (_event, request: TurnChangesSaveFeedbackRequest) => {

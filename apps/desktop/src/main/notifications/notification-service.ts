@@ -1,6 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { Notification, shell, type WebContents } from "electron";
 import type { NotificationEventType } from "../../shared/notification-preferences.js";
+import { withSessionReview } from "../conversations/managed-session-review.js";
 import { mainT } from "../i18n/index.js";
 import { readConfigSync } from "../ipc/fs.js";
 import { PANE_URLS } from "../ipc/permission-panes.js";
@@ -28,7 +28,7 @@ export const NOTIFICATION_SOUND_CHANNEL = "pi-square:notification:sound";
 export type AppNotification =
 	| {
 			type: "agent-turn-complete";
-			/** session jsonl 路径，既是点击路由目标，也是「同 session 合并」的 key。 */
+			/** 受管会话路由，既是点击目标，也是同会话合并的 key。 */
 			sessionPath: string;
 			cwd: string;
 			/** agent_end 正常完成 vs error 收尾——只影响正文文案。 */
@@ -168,7 +168,7 @@ async function buildDescriptor(n: AppNotification): Promise<NotificationDescript
 	switch (n.type) {
 		case "agent-turn-complete": {
 			return {
-				title: await resolveSessionTitle(n.sessionPath),
+				title: await resolveSessionTitle(n.sessionPath, n.cwd),
 				body: n.outcome === "error" ? mainT("notification.turnError") : mainT("notification.turnComplete"),
 				coalesceKey: n.sessionPath,
 				navigate: { type: "agent-turn-complete", sessionPath: n.sessionPath, cwd: n.cwd },
@@ -176,7 +176,7 @@ async function buildDescriptor(n: AppNotification): Promise<NotificationDescript
 		}
 		case "agent-question-pending": {
 			return {
-				title: await resolveSessionTitle(n.sessionPath),
+				title: await resolveSessionTitle(n.sessionPath, n.cwd),
 				body: mainT("notification.questionPending"),
 				// 与完成通知用不同 key，避免两类事件互相覆盖。
 				coalesceKey: `question:${n.sessionPath}`,
@@ -272,19 +272,6 @@ export async function notify(n: AppNotification): Promise<void> {
 	notification.show();
 }
 
-/** 从 user message 的 content（string 或 block 数组）里抽出纯文本。 */
-function extractUserText(content: unknown): string {
-	if (typeof content === "string") return content;
-	if (!Array.isArray(content)) return "";
-	const parts: string[] = [];
-	for (const block of content as Array<Record<string, unknown>>) {
-		if (block && block.type === "text" && typeof block.text === "string") {
-			parts.push(block.text);
-		}
-	}
-	return parts.join("\n");
-}
-
 /** 抹掉首条用户消息里的 @file / /skill: 前缀行，只留真正的诉求文本。 */
 function stripPrefixLines(text: string): string {
 	return text
@@ -297,38 +284,19 @@ function stripPrefixLines(text: string): string {
 		.trim();
 }
 
-/**
- * 解析通知标题=session 名：优先 jsonl header 的 name（重命名/auto-title 后写入），
- * 否则回退首条用户消息截断；都没有则「新会话」。
- */
-async function resolveSessionTitle(sessionPath: string): Promise<string> {
+/** 仅投影已授权的目录摘要；未授权、已关闭或无可见摘要时仍可发送无正文提示。 */
+async function resolveSessionTitle(sessionPath: string, cwd: string): Promise<string> {
 	const fallback = mainT("notification.sessionFallback");
-	if (!sessionPath) return fallback;
 	try {
-		const text = await readFile(sessionPath, "utf8");
-		let firstUser: string | undefined;
-		for (const line of text.split("\n")) {
-			if (!line.trim()) continue;
-			let entry: Record<string, unknown>;
-			try {
-				entry = JSON.parse(line) as Record<string, unknown>;
-			} catch {
-				continue;
-			}
-			if (entry.type === "session" && typeof entry.name === "string" && entry.name.trim()) {
-				return entry.name.trim();
-			}
-			if (firstUser === undefined && entry.type === "message") {
-				const msg = entry.message as { role?: string; content?: unknown } | undefined;
-				if (msg?.role === "user") firstUser = stripPrefixLines(extractUserText(msg.content));
-			}
-		}
-		if (firstUser) {
-			const normalized = firstUser.replace(/\s+/g, " ").trim();
-			if (normalized) return normalized.length > 40 ? `${normalized.slice(0, 40)}…` : normalized;
-		}
+		return await withSessionReview(sessionPath, "read", async ({ row }) => {
+			if (row.cwd !== cwd) return fallback;
+			const name = row.name?.trim();
+			if (name) return name;
+			const text = stripPrefixLines(row.firstMessage).replace(/\s+/g, " ").trim();
+			return text.length > 40 ? `${text.slice(0, 40)}…` : text || fallback;
+		});
 	} catch {
-		// 读不到就回退
+		// 查权失败不能暴露标题，也不能影响无正文的系统事件和提示音。
+		return fallback;
 	}
-	return fallback;
 }

@@ -46,10 +46,12 @@ import { HistoryPreview } from "../conversations/history-preview.js";
 import { searchManagedSessions } from "../conversations/managed-session-search.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { runningSessionCwd } from "../conversations/session-paths.js";
+import { readSessionToolCalls } from "../conversations/session-tool-calls.js";
 import { DesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { DesktopRemoteDeviceHub } from "../remote-control/desktop-remote-device-hub.js";
 import { DesktopRemoteMirror } from "../remote-control/desktop-remote-mirror.js";
 import { toRemoteError } from "../remote-control/remote-error-mapping.js";
+import { getSharedRuntime } from "../runtime.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import type { AutomationAuthority } from "./durable-automation.js";
@@ -2646,6 +2648,41 @@ it("受管会话运行时解析原工作区，空闲与撤权都不代表写者�
 	expect(runtime.protectedSessionRoots()).toEqual([]);
 	expect(calls).toHaveLength(1);
 }, 30000);
+
+it("调试面板在受管文件调用后在线及离线读取同一结果，撤权不重开或重新派发", async () => {
+	const { workspace: cwd, open, calls, live, lease } = await fixture(true);
+	const directory = codingAgentSessionShardPath(cwd);
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const owners = new ConversationOwnershipCatalog(join(cwd, "owners.json"));
+	const service = vi.spyOn(conversationServices, "getDesktopConversationService");
+	onTestFinished(() => {
+		service.mockRestore();
+		vi.mocked(getSharedRuntime).mockReset();
+	});
+	function connect() {
+		const runtime = open(cwd, directory);
+		vi.mocked(getSharedRuntime).mockReturnValue(runtime);
+		service.mockReturnValue(new conversationServices.DesktopConversationService(runtime, owners));
+		return runtime;
+	}
+	const runtime = connect();
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	onTestFinished(getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => "allow_once"));
+	expect((await session.prompt("create")).status).toBe("completed");
+	const path = session.sessionPath!;
+	const records = await readSessionToolCalls(path);
+	expect(records).toMatchObject([{ toolName: "create_project_file", args: { content: "generated" }, isError: false }]);
+	expect(records[0].result).toEqual(expect.arrayContaining([expect.objectContaining({ type: "text" })]));
+	await runtime.close();
+	connect();
+	expect(await readSessionToolCalls(path)).toEqual(records);
+	lease.abort();
+	await expect(readSessionToolCalls(path)).rejects.toThrow();
+	expect(live()).toHaveLength(0);
+	expect(allowedRoots.has(cwd)).toBe(false);
+	expect(calls).toHaveLength(2);
+}, 60000);
 
 it("受管检索在线与离线都能命中尾页之前正文，不启动写者、不授权文件或交付 Team 历史", async () => {
 	const { workspace: cwd, open, calls, live, lease } = await fixture();

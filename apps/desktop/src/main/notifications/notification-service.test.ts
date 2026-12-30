@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_NOTIFICATION_PREFERENCES } from "../../shared/notification-preferences.js";
 
@@ -17,6 +18,11 @@ const mocks = vi.hoisted(() => {
 	return {
 		Notification,
 		readConfigSync: vi.fn(),
+		resolveManagedSession: vi.fn(),
+		managedHistorySignal: vi.fn(),
+		resolveSearchAccess: vi.fn(),
+		readOnlyRecordsFor: vi.fn(),
+		onTeamClaim: vi.fn(),
 		isFocused: vi.fn(() => false),
 		send: vi.fn(),
 		dock: { label: "", bounces: 0 },
@@ -36,6 +42,8 @@ vi.mock("electron", () => ({
 		},
 	},
 }));
+vi.mock("../runtime.js", () => ({ getSharedRuntime: () => mocks }));
+vi.mock("../conversations/desktop-conversation-service.js", () => ({ getDesktopConversationService: () => mocks }));
 vi.mock("../ipc/fs.js", () => ({ readConfigSync: mocks.readConfigSync }));
 vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
 vi.mock("../window-manager.js", () => ({
@@ -65,6 +73,26 @@ beforeEach(() => {
 });
 
 describe("agent notification delivery", () => {
+	it("仅以授权目录中同一项目的名称或首条消息作标题，撤权后不再展示正文", async () => {
+		const cwd = import.meta.dirname;
+		const sessionPath = join(cwd, "logical-branch");
+		const row = { id: "branch", agentId: "agent", cwd, path: sessionPath, firstMessage: "@file\nfirst line" };
+		const lease = new AbortController();
+		mocks.resolveManagedSession.mockResolvedValueOnce({ ...row, name: " Branch name " }).mockResolvedValue(row);
+		mocks.managedHistorySignal.mockReturnValue(lease.signal);
+		mocks.resolveSearchAccess.mockResolvedValue({ readHistory: true });
+		const complete = () => service.notify({ type: "agent-turn-complete", sessionPath, cwd, outcome: "completed" });
+		await complete();
+		await complete();
+		lease.abort();
+		await complete();
+		expect(mocks.Notification.instances.map((n) => n.options.title)).toEqual([
+			"Branch name",
+			"first line",
+			"notification.sessionFallback",
+		]);
+	});
+
 	it("uses a silent system banner and independently dispatches the configured sound", async () => {
 		await service.notify({
 			type: "agent-turn-complete",
