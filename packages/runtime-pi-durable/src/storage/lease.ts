@@ -94,13 +94,11 @@ async function sourceFiles(path: string) {
 }
 
 // 排他预留所有可能留下的库与 WAL 文件；先固化物理身份，再允许复制会话内容。
-async function prepareScratch(scratch: string, expected: string, journal: boolean) {
+async function prepareScratch(scratch: string, expected: string, journal: boolean, restore: boolean) {
 	const marker = join(scratch, "owner");
-	const files = ["source.sqlite", "backup.sqlite", "restore.sqlite"].flatMap((name) => [
-		name,
-		`${name}-wal`,
-		`${name}-shm`,
-	]);
+	const databases = ["source.sqlite", "backup.sqlite"];
+	if (restore) databases.push("restore.sqlite");
+	const files = databases.flatMap((name) => [name, `${name}-wal`, `${name}-shm`]);
 	if (journal) files.push("source.sqlite-journal");
 	const pending = await settleFiles(
 		files.map(async (name) => {
@@ -231,7 +229,7 @@ export async function isolated<T>(
 	scratch: string,
 	path: string,
 	expected: string,
-	options: CopyOptions | undefined,
+	options: (CopyOptions & { restore?: true }) | undefined,
 	verifyLease: () => Promise<void>,
 	read: (db: DatabaseSync, target: string, restoreTarget: () => Promise<string>) => Promise<T>,
 	verifyArchive?: (copy: string) => Promise<void>,
@@ -256,6 +254,7 @@ export async function isolated<T>(
 		staging,
 		expected,
 		source.files.some(({ suffix }) => suffix === "-journal"),
+		options?.restore === true,
 	);
 	await moveScratch(
 		staging,
@@ -271,6 +270,7 @@ export async function isolated<T>(
 	try {
 		// SQLite 会写入已存在的目标文件。清理时才发现替换已经太晚，写入前先查全套预留。
 		async function emptyTarget(name: "source.sqlite" | "backup.sqlite" | "restore.sqlite") {
+			if (!ownership.identities[name]) throw new Error("Unreserved Durable scratch target");
 			await ensureDirectory(scratch, false);
 			await settleFiles(
 				SUFFIXES.map((suffix) => {
@@ -504,9 +504,16 @@ export async function readFamily<T>(
 	key: string,
 	options: CopyOptions,
 	read: (copy: string, restoreTarget: () => Promise<string>, contextDelivery: boolean) => Promise<T>,
+	purpose?: "verify-backup",
 ) {
 	options.signal?.throwIfAborted();
-	const lease = await acquire(directory, key, false, options);
+	// 只有显式演练需要第三套库文件。外部查询参数不能改变临时槽布局。
+	const { maxBytes, signal } = options;
+	const lease = await acquire(directory, key, false, {
+		maxBytes,
+		signal,
+		restore: purpose === "verify-backup" ? true : undefined,
+	});
 	let result: T;
 	try {
 		result = await lease.offline((copy, restore) => read(copy, restore, lease.contextDelivery));
@@ -602,7 +609,7 @@ async function acquire(
 	directory: string,
 	key: string,
 	fresh: boolean,
-	offline?: CopyOptions,
+	offline?: CopyOptions & { restore?: true },
 	ledger?: { signal: AbortSignal },
 ) {
 	const path = familyPath(directory, key);

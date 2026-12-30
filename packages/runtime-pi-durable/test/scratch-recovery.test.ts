@@ -158,6 +158,24 @@ it("并行回收失败要等在途删除结束才交锁，留下凭据供下次�
 	expect(await files(path)).toEqual(before);
 });
 
+it("普通读取与重开不占还原槽，整族还原演练必须取得该槽", async () => {
+	const { root, path, history, before, verify } = await fixture();
+	fault.reserve = async (name) => {
+		if (name.startsWith("restore.sqlite")) throw new Error("restore unavailable");
+	};
+	expect(await readDurableHistory(root, sessionId, path)).toEqual(history);
+	expect(await listDurableSessions(root, { ownershipOnly: true })).toMatchObject([{ id: sessionId }]);
+	await expect(verify()).rejects.toThrow("restore unavailable");
+	expect(await files(path)).toEqual(before);
+	const reopened = await openQueue(root, {}, path);
+	onTestFinished(() => reopened.host.close());
+	expect(reopened.session.readHistory()).toEqual(history);
+	expect(reopened.calls).toEqual([]);
+	await reopened.host.close();
+	fault.reserve = undefined;
+	await expect(verify()).resolves.toMatchObject([{ id: sessionId }]);
+});
+
 it("绑定窗口每次只取得一份备份，取消不交付或遗留临时槽", async () => {
 	const { root, path, history, before, calls } = await fixture();
 	const binding = { cwd: root, agentId: "queue", revision: "r1" };
