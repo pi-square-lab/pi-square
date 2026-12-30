@@ -18,6 +18,7 @@ import { openQueue, sessionId } from "./queue-fixture.js";
 
 // 只在文件系统改名和 SQLite 备份交界处注入故障；排他锁、快照、还原仍由原实现执行。
 const fault = vi.hoisted(() => ({
+	remove: undefined as ((name: string) => Promise<void>) | undefined,
 	reserve: undefined as ((name: string) => Promise<void>) | undefined,
 	move: undefined as ((from: string, to: string) => Promise<void>) | undefined,
 	afterBackup: undefined as ((to: string) => Promise<void>) | undefined,
@@ -41,7 +42,12 @@ vi.mock("node:fs/promises", async (original) => {
 		if (typeof path === "string" && dirname(path).includes(".preparing-")) await fault.reserve?.(basename(path));
 		return native.writeFile(path, data, options);
 	};
-	return { ...native, rename, writeFile };
+	const unlink: typeof fs.unlink = async (path) => {
+		if (typeof path === "string" && basename(dirname(path)).startsWith(".offline-"))
+			await fault.remove?.(basename(path));
+		return native.unlink(path);
+	};
+	return { ...native, rename, writeFile, unlink };
 });
 
 async function files(path: string) {
@@ -52,6 +58,7 @@ async function files(path: string) {
 async function fixture() {
 	const root = await fs.mkdtemp(join(import.meta.dirname, ".scratch-test-"));
 	onTestFinished(async () => {
+		fault.remove = undefined;
 		fault.reserve = undefined;
 		fault.move = undefined;
 		fault.afterBackup = undefined;
@@ -110,6 +117,45 @@ it("并行预留遇到失败时等全部在途写退出再交锁，不复制正�
 	await expect(fs.lstat(scratch)).rejects.toMatchObject({ code: "ENOENT" });
 	expect(await files(path)).toEqual(before);
 	expect(await readDurableHistory(root, sessionId, path)).toEqual(history);
+});
+
+it("并行回收失败要等在途删除结束才交锁，留下凭据供下次重开核实", async () => {
+	const { root, path, before, history, scratch } = await fixture();
+	let release!: () => void;
+	const blocked = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let pending = false;
+	let overlap = false;
+	let failed: string | undefined;
+	fault.remove = async (name) => {
+		if (!pending) {
+			pending = true;
+			await blocked;
+			pending = false;
+		} else if (!failed) {
+			failed = name;
+			overlap = true;
+			throw new Error("cleanup failed");
+		}
+	};
+	const result = readDurableHistory(root, sessionId, path).then(
+		() => "unexpected history",
+		(error: Error) => error.message,
+	);
+	try {
+		await expect.poll(() => overlap).toBe(true);
+		await expect(acquireFamily(root, sessionId, path)).rejects.toThrow(/writer/);
+	} finally {
+		release();
+		await result;
+		fault.remove = undefined;
+	}
+	expect(await result).toBe("cleanup failed");
+	expect((await fs.readdir(scratch)).sort()).toEqual(["owner", failed].sort());
+	expect(await readDurableHistory(root, sessionId, path)).toEqual(history);
+	await expect(fs.lstat(scratch)).rejects.toMatchObject({ code: "ENOENT" });
+	expect(await files(path)).toEqual(before);
 });
 
 it("绑定窗口每次只取得一份备份，取消不交付或遗留临时槽", async () => {

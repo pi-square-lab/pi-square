@@ -66,16 +66,26 @@ function checkedFile(info: BigIntStats) {
 	return { identity, size: info.size, stamp: `${identity}:${info.size}:${info.mtimeNs}:${info.ctimeNs}` };
 }
 
+// 只处理固定数量的同级文件。即使有失败，也不能在交锁后留下在途文件操作。
+async function settleFiles<T>(operations: Promise<T>[]) {
+	return (await Promise.allSettled(operations)).map((result) => {
+		if (result.status === "rejected") throw result.reason;
+		return result.value;
+	});
+}
+
 async function sourceFiles(path: string) {
-	const files = [];
-	for (const suffix of SUFFIXES) {
-		try {
-			files.push({ suffix, ...(await fileInfo(path + suffix)) });
-		} catch (error) {
-			if (suffix && (error as NodeJS.ErrnoException).code === "ENOENT") continue;
-			throw error;
-		}
-	}
+	const entries = await settleFiles(
+		SUFFIXES.map(async (suffix) => {
+			try {
+				return { suffix, ...(await fileInfo(path + suffix)) };
+			} catch (error) {
+				if (suffix && (error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+				throw error;
+			}
+		}),
+	);
+	const files = entries.filter((entry) => entry !== undefined);
 	return {
 		files,
 		stamp: files.map(({ suffix, stamp }) => `${suffix}:${stamp}`).join("|"),
@@ -92,8 +102,7 @@ async function prepareScratch(scratch: string, expected: string, journal: boolea
 		`${name}-shm`,
 	]);
 	if (journal) files.push("source.sqlite-journal");
-	// 仅并行处理固定的 9–10 个空占位；任一失败也须等其余写入退出才能交锁。
-	const pending = await Promise.allSettled(
+	const pending = await settleFiles(
 		files.map(async (name) => {
 			const target = join(scratch, name);
 			await writeFile(target, "", { flag: "wx", mode: 0o600 });
@@ -101,10 +110,7 @@ async function prepareScratch(scratch: string, expected: string, journal: boolea
 		}),
 	);
 	const identities: Record<string, string> = {};
-	for (const [index, result] of pending.entries()) {
-		if (result.status === "rejected") throw result.reason;
-		identities[files[index]] = result.value;
-	}
+	for (const [index, identity] of pending.entries()) identities[files[index]] = identity;
 	const handle = await open(marker, "wx", 0o600);
 	try {
 		const owner = (await fileInfo(marker)).identity;
@@ -202,16 +208,17 @@ async function reclaimScratch(scratch: string, expected: string, verifyLease: ()
 	)
 		throw new Error("Unverified Durable scratch directory");
 	const identities = new Map(Object.entries(proof.identities));
-	for (const name of names) {
-		if (name === "owner") continue;
-		if (
-			!/^(source|backup|restore)\.sqlite(-wal|-shm|-journal)?$/.test(name) ||
-			identities.get(name) !== (await fileInfo(join(scratch, name))).identity
-		)
-			throw new Error("Unverified Durable scratch file");
-	}
-	// 清理被强退打断时，留下的数据库仍有归属证据。未知条目不得递归删除。
-	for (const name of names) if (name !== "owner") await unlink(join(scratch, name));
+	const files = names.filter((name) => name !== "owner");
+	if (files.some((name) => !/^(source|backup|restore)\.sqlite(-wal|-shm|-journal)?$/.test(name)))
+		throw new Error("Unverified Durable scratch file");
+	await settleFiles(
+		files.map(async (name) => {
+			if (identities.get(name) !== (await fileInfo(join(scratch, name))).identity)
+				throw new Error("Unverified Durable scratch file");
+		}),
+	);
+	// 全套身份核实后才开始删除；失败或强退时凭据仍能证明剩余文件的归属。
+	await settleFiles(files.map((name) => unlink(join(scratch, name))));
 	// 先释放固定槽，再注销归属。此时只剩凭据，强退不会留下阻塞下次读取的空槽。
 	const retired = `${scratch}.retired-${randomUUID()}`;
 	await moveScratch(scratch, retired, { owner: info.identity, proof: encoded, identities: {} }, verifyLease);
@@ -265,13 +272,14 @@ export async function isolated<T>(
 		// SQLite 会写入已存在的目标文件。清理时才发现替换已经太晚，写入前先查全套预留。
 		async function emptyTarget(name: "source.sqlite" | "backup.sqlite" | "restore.sqlite") {
 			await ensureDirectory(scratch, false);
-			for (const suffix of SUFFIXES) {
-				const file = name + suffix;
-				const target = join(scratch, file);
-				const identity = ownership.identities[file];
-				if (identity) await checkEmpty(target, identity);
-				else await requireVacant(target);
-			}
+			await settleFiles(
+				SUFFIXES.map((suffix) => {
+					const file = name + suffix;
+					const target = join(scratch, file);
+					const identity = ownership.identities[file];
+					return identity ? checkEmpty(target, identity) : requireVacant(target);
+				}),
+			);
 			signal?.throwIfAborted();
 			return join(scratch, name);
 		}
