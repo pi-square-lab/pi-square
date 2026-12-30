@@ -22,6 +22,7 @@ import { normalizeOpenAISdkError } from "../sdk-connection-errors.js";
 import type { OpenAIResponsesStreamOptions } from "./events.js";
 import { processResponsesStream } from "./events.js";
 import type { OpenAIResponsesOptions } from "./options.js";
+import { applyServiceTierPricing, buildOpenAIResponsesParams, openAIResponsesClientOptions } from "./request.js";
 import { runResponsesWebSocket } from "./websocket.js";
 
 export interface ResponsesAdapterExecutionContext<
@@ -48,23 +49,22 @@ export const openAIResponsesAdapter = createResponsesAdapter<"openai-responses",
 			options?.apiKey || getEnvApiKey(model.provider),
 			"OpenAI API key is required. Set OPENAI_API_KEY environment variable or pass it as an argument.",
 		);
-		const {
-			applyServiceTierPricing,
-			buildOpenAIResponsesParams,
-			createOpenAIResponsesClient,
-			resolveOpenAIResponsesHeaders,
-		} = await import("./request.js");
-		signal?.throwIfAborted();
+		// 先固定完整请求和传输选择，不能让加载期间的配置变更改变本次投递。
+		const clientOptions = openAIResponsesClientOptions(model, context, apiKey, options);
 		const params = buildOpenAIResponsesParams(model, context, options);
 		const streamOptions = {
 			serviceTier: options?.serviceTier,
 			applyServiceTierPricing,
 		};
 
-		const client = createOpenAIResponsesClient(model, context, apiKey, options);
 		const transport = options?.transport ?? (model.transportPreference === "prefer-websocket" ? "auto" : "sse");
+		const route = transport === "sse" ? undefined : resolveWebSocketRoute(model, options?.fetch);
+		const { onPayload, sessionId } = options ?? {};
+		const { provider } = model;
+		const { default: OpenAI } = await import("openai");
+		signal?.throwIfAborted();
+		const client = new OpenAI(clientOptions);
 		if (transport !== "sse") {
-			const route = resolveWebSocketRoute(model, options?.fetch);
 			if (!route && transport === "websocket")
 				throw new Error("WebSocket cannot use the configured fetch transport");
 			if (route) {
@@ -74,13 +74,13 @@ export const openAIResponsesAdapter = createResponsesAdapter<"openai-responses",
 				const handled = await runResponsesWebSocket(
 					{
 						client,
-						provider: model.provider,
-						headers: resolveOpenAIResponsesHeaders(model, context, options),
-						sessionId: options?.sessionId,
+						provider,
+						headers: clientOptions.defaultHeaders,
+						sessionId,
 						signal,
 						proxyUrl: route.proxyUrl,
 						owner: route.owner,
-						onPayload: options?.onPayload,
+						onPayload,
 					},
 					payload,
 					transport === "auto",
@@ -91,7 +91,7 @@ export const openAIResponsesAdapter = createResponsesAdapter<"openai-responses",
 			}
 		}
 		signal?.throwIfAborted();
-		options?.onPayload?.(params);
+		onPayload?.(params);
 		beginRequest("sse");
 		const providerStream = await client.responses.create(params, signal ? { signal } : undefined);
 		start();

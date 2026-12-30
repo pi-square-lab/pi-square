@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type { ClientOptions } from "@anthropic-ai/sdk";
 import type { FetchFunction, Model } from "../../types.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
 
@@ -25,7 +25,7 @@ export function normalizeAnthropicBaseUrl(baseUrl: string | undefined): string |
 	}
 }
 
-export function createAnthropicClient(
+export function anthropicClientOptions(
 	model: Model<"anthropic-messages">,
 	apiKey: string,
 	interleavedThinking: boolean,
@@ -33,68 +33,17 @@ export function createAnthropicClient(
 	dynamicHeaders?: Record<string, string>,
 	providerFetch?: FetchFunction,
 	maxRetries?: number,
-): { client: Anthropic; isOAuthToken: boolean } {
+): { clientOptions: ClientOptions; isOAuthToken: boolean } {
 	const resolvedMaxRetries = resolveProviderMaxRetries(maxRetries);
 	const baseURL = normalizeAnthropicBaseUrl(model.gatewayUrl || model.baseUrl);
 	const betaFeatures = interleavedThinking ? ["interleaved-thinking-2025-05-14"] : [];
 
-	if (model.provider === "github-copilot") {
-		return {
-			client: new Anthropic({
-				apiKey: null,
-				authToken: apiKey,
-				webhookKey: null,
-				baseURL,
-				dangerouslyAllowBrowser: true,
-				defaultHeaders: buildAnthropicDefaultHeaders(
-					{
-						accept: "text/event-stream",
-						"anthropic-dangerous-direct-browser-access": "true",
-						...(betaFeatures.length > 0 ? { "anthropic-beta": betaFeatures.join(",") } : {}),
-					},
-					model.headers,
-					dynamicHeaders,
-					optionsHeaders,
-				),
-				fetch: providerFetch,
-				maxRetries: resolvedMaxRetries,
-			}),
-			isOAuthToken: false,
-		};
-	}
-
-	if (isOAuthToken(apiKey)) {
-		const oauthBetas = ["claude-code-20250219", "oauth-2025-04-20", ...betaFeatures];
-		return {
-			client: new Anthropic({
-				apiKey: null,
-				authToken: apiKey,
-				webhookKey: null,
-				baseURL,
-				dangerouslyAllowBrowser: true,
-				defaultHeaders: buildAnthropicDefaultHeaders(
-					{
-						accept: "text/event-stream",
-						"anthropic-dangerous-direct-browser-access": "true",
-						"anthropic-beta": oauthBetas.join(","),
-						"user-agent": `claude-cli/${claudeCodeVersion} (external, cli)`,
-						"x-app": "cli",
-					},
-					model.headers,
-					optionsHeaders,
-				),
-				fetch: providerFetch,
-				maxRetries: resolvedMaxRetries,
-			}),
-			isOAuthToken: true,
-		};
-	}
-
-	// 新版 @anthropic-ai/sdk@1.x（API 2026-10-21）统一采用 Authorization: Bearer 鉴权。
-	// 始终显式传入 authToken 与 apiKey: null / webhookKey: null，阻断 SDK 隐式读取
-	// ANTHROPIC_AUTH_TOKEN、ANTHROPIC_API_KEY 或本地默认 credential chain。
+	const copilot = model.provider === "github-copilot";
+	const oauth = !copilot && isOAuthToken(apiKey);
+	const betas = oauth ? ["claude-code-20250219", "oauth-2025-04-20", ...betaFeatures] : betaFeatures;
 	return {
-		client: new Anthropic({
+		// 显式屏蔽 SDK 隐式读取宿主凭据和本地默认 credential chain。
+		clientOptions: {
 			apiKey: null,
 			authToken: apiKey,
 			webhookKey: null,
@@ -104,15 +53,17 @@ export function createAnthropicClient(
 				{
 					accept: "text/event-stream",
 					"anthropic-dangerous-direct-browser-access": "true",
-					...(betaFeatures.length > 0 ? { "anthropic-beta": betaFeatures.join(",") } : {}),
+					...(betas.length > 0 ? { "anthropic-beta": betas.join(",") } : {}),
+					...(oauth ? { "user-agent": `claude-cli/${claudeCodeVersion} (external, cli)`, "x-app": "cli" } : {}),
 				},
 				model.headers,
+				copilot ? dynamicHeaders : undefined,
 				optionsHeaders,
 			),
 			fetch: providerFetch,
 			maxRetries: resolvedMaxRetries,
-		}),
-		isOAuthToken: false,
+		},
+		isOAuthToken: oauth,
 	};
 }
 

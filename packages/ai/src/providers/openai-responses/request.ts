@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import type { ClientOptions } from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import type { Context, Model, Usage } from "../../types.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "../github-copilot-headers.js";
@@ -29,16 +29,16 @@ export function resolveOpenAIResponsesHeaders(
 	return headers;
 }
 
-export function createOpenAIResponsesClient(
+export function openAIResponsesClientOptions(
 	model: Model<"openai-responses">,
 	context: Context,
 	apiKey: string,
 	options?: OpenAIResponsesOptions,
-): OpenAI {
+) {
 	// 旧 WS 端点允许直接填完整路径；SDK 在 HTTP 和 WebSocket 下都会追加 /responses。
 	const baseURL = (model.gatewayUrl || model.baseUrl).replace(/\/responses\/*(?=[?#]|$)/, "");
 	const isOfficialOpenAI = URL.parse(baseURL)?.origin === "https://api.openai.com";
-	return new OpenAI({
+	return {
 		apiKey,
 		adminAPIKey: null,
 		webhookSecret: null,
@@ -49,7 +49,7 @@ export function createOpenAIResponsesClient(
 		defaultHeaders: resolveOpenAIResponsesHeaders(model, context, options),
 		fetch: options?.fetch,
 		maxRetries: resolveProviderMaxRetries(options?.maxRetries),
-	});
+	} satisfies ClientOptions;
 }
 
 export function buildOpenAIResponsesParams(

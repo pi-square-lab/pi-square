@@ -1,4 +1,4 @@
-import { AzureOpenAI } from "openai";
+import type { AzureClientOptions } from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import type { Context, Model } from "../../types.js";
 import { convertResponsesMessages, convertResponsesTools } from "../openai-responses/messages.js";
@@ -18,16 +18,16 @@ export function resolveDeploymentName(
 	return parseDeploymentNameMap(process.env.AZURE_OPENAI_DEPLOYMENT_NAME_MAP).get(model.id) || model.id;
 }
 
-export function createAzureOpenAIResponsesClient(
+export function azureOpenAIResponsesClientOptions(
 	model: Model<"azure-openai-responses">,
 	apiKey: string,
 	options?: AzureOpenAIResponsesOptions,
-): AzureOpenAI {
+): AzureClientOptions {
 	const headers = { ...model.headers };
 	Object.assign(headers, options?.headers);
 	const { baseUrl, apiVersion } = resolveAzureConfig(model, options);
 
-	return new AzureOpenAI({
+	return {
 		apiKey,
 		adminAPIKey: null,
 		organization: null,
@@ -39,7 +39,7 @@ export function createAzureOpenAIResponsesClient(
 		baseURL: baseUrl,
 		fetch: options?.fetch,
 		maxRetries: resolveProviderMaxRetries(options?.maxRetries),
-	});
+	};
 }
 
 export function buildAzureOpenAIResponsesParams(

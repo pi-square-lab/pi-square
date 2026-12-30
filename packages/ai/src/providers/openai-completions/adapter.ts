@@ -31,6 +31,7 @@ import { normalizeOpenAISdkError } from "../sdk-connection-errors.js";
 import { buildBaseOptions } from "../simple-options.js";
 import { type ThinkingTagSegment, ThinkingTagSplitter } from "../thinking-tag-splitter.js";
 import type { OpenAICompletionsOptions } from "./options.js";
+import { buildOpenAICompletionsParams, openAICompletionsClientOptions } from "./request.js";
 import { openAIChatCompletionChunkSchema } from "./response-schema.js";
 
 type PartialToolCall = ToolCall & { partialArgs?: string };
@@ -106,9 +107,7 @@ async function produceOpenAICompletions(
 	let systemFingerprint: string | undefined;
 	try {
 		const apiKey = requireProviderCredential(model, options?.apiKey || getEnvApiKey(model.provider));
-		const { buildOpenAICompletionsParams, createOpenAICompletionsClient } = await import("./request.js");
-		requestAbort.signal?.throwIfAborted();
-		const client = createOpenAICompletionsClient(
+		const clientOptions = openAICompletionsClientOptions(
 			model,
 			context,
 			apiKey,
@@ -117,7 +116,11 @@ async function produceOpenAICompletions(
 			options?.maxRetries,
 		);
 		const params = buildOpenAICompletionsParams(model, context, options);
-		options?.onPayload?.(params);
+		const onPayload = options?.onPayload;
+		const { default: OpenAI } = await import("openai");
+		requestAbort.signal?.throwIfAborted();
+		const client = new OpenAI(clientOptions);
+		onPayload?.(params);
 		diagnostics.begin("sse");
 		const response = await client.chat.completions.create(params, { signal: requestAbort.signal });
 		diagnostics.streamStarted();
@@ -263,7 +266,7 @@ async function produceOpenAICompletions(
 
 		for (const segment of contentSplitter.flush()) emitContentSegment(segment);
 		finishCurrentBlock(currentBlock);
-		if (options?.signal?.aborted) throw new AIAbortedError();
+		if (requestAbort.signal?.aborted) throw new AIAbortedError();
 		if (output.stopReason === "aborted" || output.stopReason === "error") {
 			throw new Error("An unknown error occurred");
 		}
@@ -280,7 +283,7 @@ async function produceOpenAICompletions(
 		);
 		stream.push({ type: "done", reason: output.stopReason, message: output });
 	} catch (error) {
-		const normalized = options?.signal?.aborted
+		const normalized = requestAbort.signal?.aborted
 			? new AIAbortedError(undefined, { cause: error })
 			: diagnostics.failure(normalizeOpenAISdkError(error, model), output);
 		resolveMetadata({

@@ -1,14 +1,16 @@
+import Anthropic from "@anthropic-ai/sdk";
+import OpenAI, { AzureOpenAI } from "openai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { normalizeProviderError } from "../src/provider-kit/index.js";
 import { createBedrockClient } from "../src/providers/amazon-bedrock/client.js";
-import { createAnthropicClient } from "../src/providers/anthropic/client.js";
-import { createAzureOpenAIResponsesClient } from "../src/providers/azure-openai-responses/request.js";
+import { anthropicClientOptions } from "../src/providers/anthropic/client.js";
+import { azureOpenAIResponsesClientOptions } from "../src/providers/azure-openai-responses/request.js";
 import { createGoogleClient } from "../src/providers/google/client.js";
 import { fetchGoogleCloudCodeResponse } from "../src/providers/google-gemini-cli/retry.js";
 import { sendGoogleSdkRequestWithRetries } from "../src/providers/google-stream/retry.js";
 import { createGoogleVertexClient } from "../src/providers/google-vertex/client.js";
-import { createOpenAICompletionsClient } from "../src/providers/openai-completions/request.js";
-import { createOpenAIResponsesClient } from "../src/providers/openai-responses/request.js";
+import { openAICompletionsClientOptions } from "../src/providers/openai-completions/request.js";
+import { openAIResponsesClientOptions } from "../src/providers/openai-responses/request.js";
 import type { Model } from "../src/types.js";
 
 const modelDefaults = {
@@ -42,18 +44,19 @@ describe("provider retry ownership", () => {
 	it("disables SDK retries by default while preserving explicit opt-in", async () => {
 		const context = { messages: [{ role: "user" as const, content: "hello", timestamp: 1 }] };
 
-		expect(createOpenAIResponsesClient(responsesModel, context, "key").maxRetries).toBe(0);
-		expect(createOpenAIResponsesClient(responsesModel, context, "key", { maxRetries: 2 }).maxRetries).toBe(2);
-		expect(createOpenAICompletionsClient(completionsModel, context, "key").maxRetries).toBe(0);
-		expect(createOpenAICompletionsClient(completionsModel, context, "key", undefined, undefined, 2).maxRetries).toBe(
-			2,
-		);
-		expect(createAnthropicClient(anthropicModel, "key", false).client.maxRetries).toBe(0);
-		expect(
-			createAnthropicClient(anthropicModel, "key", false, undefined, undefined, undefined, 2).client.maxRetries,
-		).toBe(2);
-		expect(createAzureOpenAIResponsesClient(azureResponsesModel, "key").maxRetries).toBe(0);
-		expect(createAzureOpenAIResponsesClient(azureResponsesModel, "key", { maxRetries: 2 }).maxRetries).toBe(2);
+		for (const maxRetries of [undefined, 2]) {
+			const responses = new OpenAI(openAIResponsesClientOptions(responsesModel, context, "key", { maxRetries }));
+			const completions = new OpenAI(
+				openAICompletionsClientOptions(completionsModel, context, "key", undefined, undefined, maxRetries),
+			);
+			const anthropic = new Anthropic(
+				anthropicClientOptions(anthropicModel, "key", false, undefined, undefined, undefined, maxRetries)
+					.clientOptions,
+			);
+			const azure = new AzureOpenAI(azureOpenAIResponsesClientOptions(azureResponsesModel, "key", { maxRetries }));
+			for (const client of [responses, completions, anthropic, azure])
+				expect(client.maxRetries).toBe(maxRetries ?? 0);
+		}
 
 		const bedrock = await createBedrockClient({ region: "us-east-1" });
 		const optedInBedrock = await createBedrockClient({ region: "us-east-1", maxRetries: 2 });
@@ -186,7 +189,7 @@ describe("provider retry ownership", () => {
 	});
 
 	it("rejects invalid retry counts before sending a request", () => {
-		expect(() => createOpenAIResponsesClient(responsesModel, { messages: [] }, "key", { maxRetries: -1 })).toThrow(
+		expect(() => openAIResponsesClientOptions(responsesModel, { messages: [] }, "key", { maxRetries: -1 })).toThrow(
 			"maxRetries must be a non-negative safe integer",
 		);
 	});
