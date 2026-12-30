@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync } from "node:fs";
-import { join, resolve, win32 } from "node:path";
+import { basename, dirname, join, resolve, win32 } from "node:path";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type { App } from "electron";
 import { APP_RUNTIME_NAME, DESKTOP_APP_ID } from "../../shared/app-identity.js";
@@ -19,8 +19,18 @@ export function registerDesktopDeepLink(
 	devMainEntryPath: string,
 	env: NodeJS.ProcessEnv,
 	platform: NodeJS.Platform = process.platform,
+	executable = process.execPath,
 ) {
 	if (env.PI_SQUARE_UI_VERIFICATION === "1" || env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1") return;
+	// Inno 将协议绑定到根启动器。内层 Electron 重注册会改写处理程序，破坏卸载归属检查。
+	if (app.isPackaged && platform === "win32") {
+		const versions = dirname(dirname(executable));
+		if (
+			basename(versions) === "versions" &&
+			lstatSync(join(dirname(versions), "uninstall-inno"), { throwIfNoEntry: false })
+		)
+			return;
+	}
 	if (!app.isPackaged && platform === "win32") {
 		app.setAsDefaultProtocolClient(APP_RUNTIME_NAME, process.execPath, [devMainEntryPath]);
 	} else {

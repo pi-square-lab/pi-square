@@ -104,6 +104,78 @@ test("requires a fresh per-user QA target and rejects reparse points before writ
 	assert.match(installerScript, /^DisableDirPage=yes\r?$/m);
 });
 
+// 只检查 Inno 源码合同；此处不运行安装器或访问系统登记。真实行为留给 W1/W4 隔离客体。
+const protocolScript = async () => readFile(join(import.meta.dirname, "..", "build", "installer.iss"), "utf8");
+
+test("protocol: pre-existing or unreadable user and machine registrations stop setup before writing", async () => {
+	const script = await protocolScript();
+	assert.doesNotMatch(script, /^\[Registry\]/im);
+	assert.match(script, /function PrepareToInstall[\s\S]*not ProtocolAvailable[\s\S]*CustomMessage\('ProtocolConflict'\)/);
+	for (const hive of ["HKCU", "HKLM"]) {
+		for (const view of ["KEY_WOW64_32KEY", "KEY_WOW64_64KEY"]) {
+			assert.ok(script.includes(`ProtocolAbsent(${hive}, ${view})`), `${hive} ${view}`);
+		}
+	}
+	assert.match(script, /Result := Status = ERROR_FILE_NOT_FOUND;/);
+	assert.match(script, /RegCreateKeyTransactedW[\s\S]*Disposition = REG_CREATED_NEW_KEY/);
+});
+
+test("protocol: uninstall checks the owner and exact handler, icon and URL values before deleting anything", async () => {
+	const script = await protocolScript();
+	assert.doesNotMatch(script, /uninsdelete(?:key|value)|RegDeleteKeyIncludingSubkeys|RegDeleteTree/i);
+	assert.match(script, /CurUninstallStepChanged[\s\S]*usUninstall[\s\S]*Log\('pi-square protocol conflict/);
+	assert.match(script, /ValueType = REG_SZ[\s\S]*Size = ExpectedSize[\s\S]*Actual = Expected/);
+	for (const value of [
+		"ProtocolValue(Key, '', 'URL:pi-square Protocol', Removing)",
+		"ProtocolValue(Key, 'URL Protocol', '', Removing)",
+		"ProtocolValue(Key, 'pi-square Owner', Owner, Removing)",
+		"ProtocolValue(Key, '', Launcher + ',0', Removing)",
+		`ProtocolValue(Key, '', '"' + Launcher + '" "%1"', Removing)`,
+	]) assert.ok(script.includes(value), value);
+	assert.match(script, /Launcher := ExpandConstant\('\{app\}\\pi-square\.exe'\)/);
+	assert.match(script, /if not CheckProtocol\(Transaction, True\) then Exit;[\s\S]*RegDeleteKeyTransactedW/);
+});
+
+test("protocol: foreign values or children at any level prevent committing even a partial removal", async () => {
+	const script = await protocolScript();
+	assert.match(script, /RegQueryInfoKeyW[\s\S]*Children = ExpectedChildren[\s\S]*Values = ExpectedValues/);
+	for (const [suffix, children, values] of [
+		["", 2, 3],
+		["\\DefaultIcon", 0, 1],
+		["\\shell", 1, 0],
+		["\\shell\\open", 1, 0],
+		["\\shell\\open\\command", 0, 1],
+	]) {
+		assert.ok(script.includes(`ProtocolKey(Transaction, '${suffix}', ${children}, ${values}, Removing, Key)`), suffix);
+	}
+	const removal = script.slice(script.indexOf("function RemoveOwnedProtocol"), script.indexOf("procedure CurUninstall"));
+	const deletes = removal.split(/\r?\n/).filter((line) => line.includes("RegDeleteKeyTransactedW"));
+	assert.deepEqual(
+		deletes.map((line) => line.trim()),
+		["\\shell\\open\\command", "\\shell\\open", "\\shell", "\\DefaultIcon", ""].map(
+			(suffix) =>
+				`if RegDeleteKeyTransactedW(HKCU, ProtocolPath${suffix ? ` + '${suffix}'` : ""}, KEY_WOW64_64KEY, 0, Transaction, 0) <> 0 then Exit;`,
+		),
+	);
+	assert.match(removal, /CommitTransaction\(Transaction\)[\s\S]*finally[\s\S]*CloseHandle\(Transaction\)/);
+});
+
+test("protocol: only a fresh installation stages the registration and installation failure closes it", async () => {
+	const script = await protocolScript();
+	assert.match(script, /ProtocolPath = 'Software\\Classes\\pi-square';/);
+	assert.match(script, /Owner := '[^']*\{#AppVersion\}[^']*'[^;]*Info\.CreatedHigh[^;]*Info\.CreatedLow/);
+	assert.match(script, /^Source: .*app\.asar";[^\r\n]*AfterInstall: StageProtocol$/m);
+	assert.match(script, /procedure StageProtocol[\s\S]*not ProtocolAvailable[\s\S]*not CheckProtocol\(PendingProtocol, False\)/);
+	assert.match(script, /ssPostInstall[\s\S]*not CommitTransaction\(PendingProtocol\)[\s\S]*RaiseException/);
+	assert.match(script, /procedure DeinitializeSetup[\s\S]*CloseHandle\(PendingProtocol\)/);
+});
+
+test("protocol: Inno keeps its uninstall files in the dedicated installer-managed directory", async () => {
+	const script = await protocolScript();
+	const setup = script.slice(script.indexOf("[Setup]"), script.indexOf("[Languages]"));
+	assert.deepEqual(setup.match(/^UninstallFilesDir=.*$/gim), ["UninstallFilesDir={app}\\uninstall-inno"]);
+});
+
 test("uses a pi-square-exclusive Inno AppId synced across installer.iss, Go shell, and packager", async () => {
 	const installerScript = await readFile(join(import.meta.dirname, "..", "build", "installer.iss"), "utf8");
 	const goVersionFile = await readFile(

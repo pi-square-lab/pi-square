@@ -54,6 +54,26 @@ it("隔离验收不改系统协议关联，普通 Windows 开发版仍传入主�
 	expect(registrations).toEqual([["pi-square", process.execPath, ["entry.js"]], ["pi-square"]]);
 });
 
+it("Inno 安装后的首次启动和冷重开均保留安装器维护的协议登记", () => {
+	const root = mkdtempSync(join(tmpdir(), "pi-square-inno-"));
+	onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+	const inner = join(root, "versions", "0.1.14", "pi-square.exe");
+	mkdirSync(join(root, "uninstall-inno"));
+	const registrations: string[] = [];
+	const app = {
+		isPackaged: true,
+		setAsDefaultProtocolClient(scheme: string) {
+			registrations.push(scheme);
+			return true;
+		},
+	};
+	registerDesktopDeepLink(app, "entry.js", {}, "win32", inner);
+	registerDesktopDeepLink(app, "entry.js", {}, "win32", inner);
+	expect(registrations).toEqual([]);
+	registerDesktopDeepLink(app, "entry.js", {}, "win32", join(root, "other", "versions", "0.1.14", "pi-square.exe"));
+	expect(registrations).toEqual(["pi-square"]);
+});
+
 it("refuses mismatched Windows executables and previous product identities", () => {
 	expect(isWindowsCoexistBuild(false, "win32", "Electron", "electron.exe")).toBe(false);
 	expect(isWindowsCoexistBuild(true, "win32", "pi-square", "C:\\App\\pi-square.exe")).toBe(true);
