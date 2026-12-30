@@ -2,7 +2,7 @@
 
 2026-12-30 · [总计划](README.md) · [S7 复测](14-s7-retest.md) · [V6/V8](08-verification-rollout.md#本轮工程核验)
 
-**G0，停在安装前。** 本轮真实安装、升级、回滚、卸载均为 0 次。未验证安装版用户数据保留、卸载残留或与 Tengen 共存。旧产品 MSI、CLI 离线安装、Fresh、打包合同、文件副本和空库存都不能记入这四项。未签发、未推送、未发布。
+**G0，停在安装前。** 本轮真实安装、升级、回滚、卸载均为 0 次。未验证安装版用户数据保留、卸载残留或与 Tengen 共存。旧产品 MSI、CLI 离线安装、Fresh、打包合同、文件副本和空库存都不能记入这四项。仅沙盒源码已推送至独立仓，未签发或发布制品。
 
 ## 本轮实测与停止点
 
@@ -30,7 +30,9 @@
 
 ## 路线 A：独立命令沙盒（2026-12-30 接续）
 
-**从缺少本地三件套推进至 x64 本地 QA，仍为 G0。** 按 Apache-2.0 从 [Tengen Sandbox 固定源码](https://github.com/tengen-agent/tengen-sandbox/tree/95b234401387c0246bad5ec774551ef83c46cb9f)独立分离，保留 OpenAI Codex 上游声明。匿名取得的是源码，不是旧发行包。新仓未关联发布远端，移除自动发布工作流。独立仓未配置 Git 作者，不从旧仓借用；本地候选按 Git **树** `38983439edc5e4aa47cf62a83c15ca24de44d644` 标识，`commit: null`，不能将上游提交当作本次提交。源码 ZIP 的 429 个文件逐一与索引对象核对，SHA-256 `af5458ad533fbc380bbb15b7320cd958544d433efbd8cb50deb0a1fae407a3fb`。
+**从缺少本地三件套推进至 x64 本地 QA，仍为 G0。** 按 Apache-2.0 从 [Tengen Sandbox 固定源码](https://github.com/tengen-agent/tengen-sandbox/tree/95b234401387c0246bad5ec774551ef83c46cb9f)独立分离，保留 OpenAI Codex 上游声明。匿名取得的是源码，不是旧发行包。已移除自动发布工作流。首次构建时临时仓未配置 Git 作者；本地候选按 Git **树** `38983439edc5e4aa47cf62a83c15ca24de44d644` 标识，`commit: null`，不能将上游提交当作本次提交。源码 ZIP 的 429 个文件逐一与索引对象核对，SHA-256 `af5458ad533fbc380bbb15b7320cd958544d433efbd8cb50deb0a1fae407a3fb`。
+
+**后续维护入口：[pi-square-lab/pi-square-sandbox](https://github.com/pi-square-lab/pi-square-sandbox)**。该公开仓独立维护 Rust 源码和原生测试，默认分支 `main`。[首个提交](https://github.com/pi-square-lab/pi-square-sandbox/commit/d5a8dca376170a0d328257a2dc59b88ec16b4c52)与上述 QA 源码树一致；不追改旧包清单。客户端仍只消费经独立核准的制品，不能把源码提交直接替换为发布固定源。
 
 - 独立账户、组、服务、注册表、管道、私有桌面、辅助程序和状态目录；14 个 WFP 标识与上游无交集。首次设置拒绝替换同名账户或组，WFP 失败不完成初始化。停用旧 Home 环境回退。`--codex-home` 只保留为[受管命令](../../../packages/runtime-node/src/sandbox/commands/windows-host.ts)已有的显式路径参数，必须是专属目录。非提权路径不追加共享空设备 ACL，不写旧用户的命令辅助目录。
 - Windows x64，Rust/Cargo 1.99.1 MSVC，独立用户环境、缓存和临时目录，冻结依赖、低优先级双任务编译、单线程测试。上游空遥测测试缺两个字段，修复后 `setup.rs:491` 复现同版异账户标记仍被接受。身份校验收紧后两项旧代理测试使用非产品账户名，改用专属名称并保留原断言。真实 `cmd /d /s /c` 带引号文件名在 `restricted_command.rs:67` 失败，修复脚本引号处理后通过。
