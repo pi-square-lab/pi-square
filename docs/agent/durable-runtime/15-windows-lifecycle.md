@@ -2,9 +2,11 @@
 
 2026-12-30 · [总计划](README.md) · [S7 复测](14-s7-retest.md) · [V6/V8](08-verification-rollout.md#本轮工程核验)
 
-**G0，停在安装前。** 本轮真实安装、升级、回滚、卸载均为 0 次。未验证安装版用户数据保留、卸载残留或与 Tengen 共存。旧产品 MSI、CLI 离线安装、Fresh、打包合同、文件副本和空库存都不能记入这四项。仅沙盒源码已推送至独立仓，未签发或发布制品。
+**G0，停在安装前。** 真实安装、升级、回滚、卸载均为 0 次。未验证安装版用户数据保留、卸载残留或与 Tengen 共存。旧产品 MSI、CLI 离线安装、Fresh、打包合同、文件副本和空库存都不能记入这四项。未签发、未发布。以下基线记录与后续接入记录按轮次区分。
 
-## 本轮实测与停止点
+**本轮新增结论：** [0.1.14 G0 未签名 Inno EXE 本地构建通过](#本地-inno-构建记录)。沙盒 v2 真实 ZIP 和随包五件已核对；没有远端运行、完整沙盒或系统安装结论。
+
+## 接手前实测与停止点
 
 基线 `dev` 的 `1b7dfecb`，独立 Git 工作树 `test/windows-lifecycle`。Windows x64，Node 24.24.0、pnpm 12.29.0、Go 1.25.3。独立依赖目录、合成用户根、临时目录和 Go 缓存。未在主仓构建、附着 Desktop、读写长稳样本或管理长稳进程。工作树和环境变量不能隔离 Windows Installer、HKCU、已知文件夹或系统协议。
 
@@ -48,6 +50,35 @@
 | Setup | 1601024 | `035dbc314563f0f6a0156bc836dc77f15b0254adcc5f0eebb160b1fa92efca82` |
 | Runner | 2047488 | `fef30c316dbc10074a8f1812676f4da4d15210e9159dab393d8b10a3a40df27e` |
 
+## 独立仓 v2 与 Inno 接入复测（2026-12-30）
+
+- 独立仓远端 `main` 只读复核为 `d5a8dca`，匿名 GitHub API 观测到工作流、Artifact、Release 均为 0。以下 `acf9fa3f0841a2062e4dbdc9d9e8f0a8d434bc7f` 是**本地提交**，树 `b18b3bbe66d77e26ba39afe1c8d4594b5d771e45`，不是已上线版本。新增 `sandbox-check`、`sandbox-build`，Action 固定提交已与官方标签核对。仓库变量默认关闭；组织许可、零费用和非提权 Runner 尚未核实，未推送、未调度。没有可填入客户端的真实 Actions 运行或制品 ID。
+- 同机未发现正式 `endurance.ts` 采样入口，不据此推断长稳通过。仅在独立验收树和沙盒仓工作，普通权限，合成用户配置、独立临时区与低优先级限核。初次 Cargo 索引慢，改用公开源及按锁匹配的本地公共 crate，460 个包校验后 `cargo fetch --locked --offline --target x86_64-pc-windows-msvc` 成功。Rust/Cargo 1.99.1 MSVC，干净提交、无 `-Staged`。原生库 100 通过、188 未选，Release 三组 1 + 3 + 2 通过。另跑 `-Mode Check` 仅 100 项库测试，未重计为 Release 验证。
+- 独立 ZIP **3,558,975 字节**，SHA-256 `837e014b4cf5a4939962bbb1209b7373f1351a2f49e48225d6b2c45b538a1504`。独立比对源码树、Release 原文件、ZIP 内三程序及许可说明；逐件值见 [G0 锁](../../../apps/desktop/scripts/windows-sandbox-qa.lock.json)。三件均 `NotSigned`。客户端 `prepare:sandbox:windows` 实际通过，Host 被动探针与清单一致。`fullSandbox=not_run`，未执行 Setup 初始化，未证明完整隔离。以上只核对本地工程输入，不是签发或生产批准。
+- [跨仓获取](../../../apps/desktop/scripts/windows-sandbox-artifact.mjs)使用锁定 `workflow_dispatch`、仓库、分支、提交、运行和制品 ID，核对外层与内层 SHA-256；网络边界使用 HTTP 夹具，不能记为 GitHub 实传。当前输入锁仅含本地样品，不存在远端回退。操作见[构建说明](../../desktop/release-ci.md)。
+- [官方便携 6.7.4](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) 下载摘要与官方一致，系统签名 `Valid`，签名方 Pyrsys B.V.，时间戳 Sectigo。引擎自报 `6.7.4`、`Non-commercial use only`，未购买、注册或批准商用分发。ISCC SHA-256 `f02fa0e5f237b47d7ed1edae9b991866ec94fe02af61eb6a73e94f92fe8e0604`。原脚本与编译器内置 `FILE_ATTRIBUTE_REPARSE_POINT` 重名，沿用内置常量后 `/O-` 无输出编译通过，不计成品。Electron 45.7.0 官方 ZIP 单连接缓慢，分段复算 158,514,720 字节，SHA-256 `911cf1d9f6f0af55971f53a3e316b5c22706eaba6c54095f976446932c3cfd82`，与 GitHub 和安装依赖校验表一致，实际下载器复核命中。
+- `c0e155e0`：原脚本不拒绝已有协议并在卸载时整键删除，新增静态合同修前分别在第 112、125、141 行失败。实际运行时函数的初启和重开测试修前在第 72 行收到两次协议注册调用，修后为 0。安装器采用事务登记和带归属验证的非递归删除，内层进程按 `uninstall-inno` 识别安装器负责登记。**未在系统登记上验证事务或冲突处理**。W1/W4 另测已有键、拒绝访问、处理程序替换、额外值或子键、正常卸载、卸载中断和重新安装。未决协议冲突须保留，不得为重装而删除外部登记。
+- 独立客体复核：无 Windows Sandbox 命令或可见应用包，`Get-VM` 权限不足，不代表不存在虚拟机。未取得可确认身份及快照的客体，W1–W7 均未执行。[升级 ADR](../../adr/windows-inno-upgrade.md)仅为待评审提案，仍拒绝已有目录，不允许通过修改指针、重装或恢复快照替代失败回滚。
+
+### 本地 Inno 构建记录
+
+**S1 通过，仅限本地构建。** 客户端 `a1df84bfdfde5abd852d7de61336409cfebf7d49`、沙盒 `acf9fa3`，从 `pnpm -C apps/desktop run package:win:inno:test` 完整重跑退出 0。Node 24.24.0、pnpm 12.29.0、Go 1.25.3、Electron 45.7.0、electron-builder 26.18.1、ISCC 6.7.4。实际 `test` / `win32-x64`，签名、发布和应用内更新关闭。后续工作流和文档提交不是该 EXE 的构建提交。
+
+| 本地证据 | 实测 |
+| --- | --- |
+| `pi-square-0.1.14-win-x64.exe` | 239,571,618 字节，SHA-256 `3f0d56cc12a725c7bd4deed125bb54c078e74dc7c25f75fd4d47cec6f0d938ca`。系统复算一致，`NotSigned`，产品 `pi-square`、版本 `0.1.14`，外壳 x64、图标和版本资源通过 |
+| 内层 Inno 载荷 | 起点 2,593,344，长度 236,978,274，SHA-256 `838e9154928bce03ddce4fc8b573e0e67b234a71429f3400d09b1a50befa2016`，独立复算且尾部边界等于 EXE 长度 |
+| `win-unpacked` | 根启动器和内层程序、精确指针、版本树 2,203 个文件共 583,655,749 字节；`app.asar` 81,797,586 字节。沙盒三件及 `LICENSE`、`NOTICE` 与输入一致。无更新配置 |
+| 旁置文件 | `.exe.sha256` 与成品一致；`.exe.qa.json` 的 SHA-256 为 `9f2202b367f7b6e67ebb01cbc14d86c1255195b2b242014a95e4f305ac20bade`，`installation`、`fullSandbox` 均为 `not_run`。`.exe.files.json` 路径及长度、重算 blockmap、`latest.yml` 的文件名/大小/SHA-512 通过；不是整树签名，不上传更新元数据 |
+
+`5095e19b` 首轮使用独立 pnpm store，工作树内首次冻结安装重建了 `node_modules`。`prepare:workspace` 的 27 项通过，默认 production 配置暂存 12 个内置插件，Windows x64 语音入口启用（引擎和模型仍为按需下载）。未加载用户 `.env`、签发配置或更新源。Electron `afterPack` 资源检查通过，但 ISCC 压缩插件资源时退出 2，报「系统找不到指定的路径」。这轮不是成品。
+
+用相同真实版本树做路径对照：深层联接下最长 307 个字符，10 项超过 259，压缩首个超长 `image-gen` 文件时报同错；短联接下最长 250，ISCC 6.7.4 真实编译成功（165.219 秒），仅生成内层程序。`build-inno-installer.node-test.mjs:33` 修前不满足 `< 260`，`a1df84bf` 使用工作树和临时根中更短者建立本轮独占目录。两轮版本树清单的 2,203 个文件名全部一致，未裁剪长名资源。任意更深的工作区与安装目标仍需单独验证路径预算。
+
+回归：Windows 打包入口首次 198/199，旧路由断言与新 QA 预检不符；更新路由和合同后最终 `test:desktop:packaging` 202/202，`verify:desktop:contracts`、`check:quick`、Desktop `tsc --noEmit`、两个 Go 原生包均通过。`test:impact` 首次在 `quality-gates.test.mjs:429` 锁文件选测超过 5 秒，复测质量脚本 263、Desktop 直接 6、关联 95 通过，另补测最终输入锁和路径修复。`test:quality` 首次在 `scripts/release.test.mjs:26` 的离线 CLI 打包超过 5 秒，保持原时限复测 38 套 538 项通过。上述用例有重叠，不加总，不是安装或发行证据。
+
+**S2–S4 的边界。** 对真实 ZIP 做本地双层往返，七个条目一致；真实 CLI 在缺远端锁和生产模式下分别拒绝 `Actions lock`、`CI mode`。`c8880f46` 新增[手动 Inno QA](../../../.github/workflows/desktop-windows-inno-qa.yml)，仅允许受保护默认分支指定提交和隔离普通权限构建机，上传仅限 EXE、SHA-256 和脱敏报告。新增作业首次被 `ci-dependency-install.test.mjs:47` 的共享安装要求拦下，改用共享 Action 并固定现有 v6 标签对应提交；最终选测 259 项、`test:quality` 38 套 539 项通过。YAML 及嵌入的 PowerShell 语法通过。不等于 GitHub 已部署或远端构建成功，跨仓权限和远端制品有效性仍未验证。
+
 ## 下一轮准入
 
 1. 使用另行指定的可还原 Windows x64 客体和普通测试用户。关闭共享可写目录、凭据透传及非必要网络，记录快照标识。只放入新生成的测试状态和只读制品，不导入真实用户根、密钥、登录态或旧证书。不提权、不改系统信任、不让安装器关进程或重启。状态未知或权限不足立即停止。
@@ -58,6 +89,8 @@
 ## 真实操作与判据
 
 下表是**待执行**步骤，非本轮记录。每步保留同一次运行标识、时间、制品摘要、执行身份、进程及退出码、脱敏日志和前后差异。原始日志仅留隔离环境。任一非预期变化即暂停，不清理现场来制造通过。
+
+**当前 Inno 路线不使用下表的 MSI 产品码或 Windows Installer 事务判据。** W1 只在获准快照内从已核对 SHA-256 的最终外壳进入，记录 AppId、默认目录、新建协议及 `uninstall-inno` 下原生卸载器，核对真实双层启动、窗口和再次安装拒绝。W2 完整后端须另行获准；W3 需要独立共存快照及旧根零读取观测；W4 只调用已核实归属的 Inno 卸载器，覆盖协议冲突与数据重开。W5/W6 须待升级设计获准并实施，W7 需要独立信任链。下表的 `before`、`baseline`、`candidate`、`removed` 仅属 MSI 支线，不代替上述任何一步。
 
 | 步骤 | 必须观察到的事实 |
 | --- | --- |
