@@ -1,5 +1,6 @@
 import { parseProjectLocation } from "@pi-square/ssh-transport";
 import type { DesktopConfig, DesktopConfigUpdater, ProjectEntry } from "../config/desktop-config-store.js";
+import { assertSessionMetadataPath } from "../conversations/session-directory-protection.js";
 import { sameProjectPath } from "./project-path.js";
 
 export interface ProjectServiceDependencies {
@@ -112,6 +113,11 @@ function assertProjectName(name: string): string {
 export class ProjectService {
 	constructor(private readonly dependencies: ProjectServiceDependencies) {}
 
+	private async checkDirectory(path: string) {
+		if (resolveLocation(path).kind !== "ssh") assertSessionMetadataPath(path);
+		if (await this.dependencies.isExistingNonDirectory(path)) throw new Error("Project path must be a directory.");
+	}
+
 	/** 唯一的写路径：落盘 + 广播。任何改动项目列表的地方都必须经由它。 */
 	private async commit(update: DesktopConfigUpdater): Promise<DesktopConfig> {
 		const config = await this.dependencies.updateConfig(update);
@@ -139,6 +145,7 @@ export class ProjectService {
 		}
 		if (!isAbsolutePath(projectPath)) throw new Error("Project path must be absolute.");
 
+		await this.checkDirectory(projectPath);
 		await this.dependencies.createDirectory(projectPath);
 		let changed = false;
 		await this.dependencies.updateConfig((current) => {
@@ -165,12 +172,7 @@ export class ProjectService {
 		} else if (!isAbsolutePath(path)) {
 			throw new Error("Project path must be absolute.");
 		}
-		// 项目必须是目录。放进来一个文件不会当场报错，而是等到有人去 readdir 它时才炸
-		// （ENOTDIR），且从此每次扫描都炸一次——现场就出现过一个 v1 时代的 `x.vetd`
-		// **文件**被登记成项目，之后每轮项目扫描都刷一条主进程 error。
-		if (await this.dependencies.isExistingNonDirectory(path)) {
-			throw new Error("Project path must be a directory.");
-		}
+		await this.checkDirectory(path);
 		const entry = { path, name: name?.trim() || pathBasename(path) };
 		await this.commit((current) => {
 			const projects = current.projects.map((item) => ({ ...item }));
@@ -223,6 +225,7 @@ export class ProjectService {
 	}
 
 	async unarchive(path: string): Promise<void> {
+		if (resolveLocation(path).kind !== "ssh") await this.checkDirectory(path);
 		await this.commit((current) => {
 			const entry = findProject(current.archivedProjects, path);
 			if (!entry) throw new Error(`Archived project not found: ${path}`);

@@ -9,7 +9,7 @@ import { getTaskState, saveTaskState } from "./batch-task-state.js";
 vi.mock("../logger.js", () => ({ getAppLogger: () => ({ debug() {}, error() {} }) }));
 vi.mock("./batch-task-storage", () => ({ discoverBatchProjects: async () => [] }));
 
-it("普通 JSONL 保持防抖；阻塞的原子写完成后才可提交受管暂停，旧定时器不重复覆盖", async () => {
+it("未绑定任务保持防抖；阻塞的原子写完成后才可提交受管暂停，旧定时器不重复覆盖", async () => {
 	const project = await mkdtemp(join(import.meta.dirname, ".batch-state-"));
 	vi.stubEnv("PI_SQUARE_HOME", join(project, "home"));
 	const file = join(project, ".pi-square", "task-states.json");
@@ -22,9 +22,9 @@ it("普通 JSONL 保持防抖；阻塞的原子写完成后才可提交受管暂
 		vi.restoreAllMocks();
 		await rm(project, { recursive: true, force: true });
 	});
-	const legacy = { taskId: "legacy", sessionPath: join(project, "legacy.jsonl"), lastModified: 1 };
-	await saveTaskState(project, legacy.taskId, { ...legacy, status: "running" });
-	await saveTaskState(project, legacy.taskId, { ...legacy, status: "completed" });
+	const preparing = { taskId: "preparing", lastModified: 1 };
+	await saveTaskState(project, preparing.taskId, { ...preparing, status: "pending" });
+	await saveTaskState(project, preparing.taskId, { ...preparing, status: "failed" });
 	expect(existsSync(file)).toBe(false);
 	const writer = atomic.atomicWriteJSONAsync;
 	const reached = once(gate, "writing");
@@ -41,7 +41,7 @@ it("普通 JSONL 保持防抖；阻塞的原子写完成后才可提交受管暂
 	gate.emit("release");
 	await Promise.all([first, second]);
 	expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({
-		legacy: { status: "completed" },
+		preparing: { status: "failed" },
 		family: { status: "paused", sessionPath: managed.sessionPath },
 	});
 	await rm(file);

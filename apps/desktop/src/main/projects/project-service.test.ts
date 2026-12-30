@@ -13,8 +13,14 @@ function createFixture(initial?: Partial<DesktopConfig>) {
 		notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
 		...initial,
 	};
-	const createDirectory = vi.fn(async () => {});
-	const allowProjectRoot = vi.fn();
+	const directories = new Set<string>();
+	const grants = new Set<string>();
+	const createDirectory = vi.fn(async (path: string) => {
+		directories.add(path);
+	});
+	const allowProjectRoot = vi.fn((path: string) => {
+		grants.add(path);
+	});
 	const broadcastChanged = vi.fn();
 	const nonDirectoryPaths = new Set<string>();
 	const knownSshHosts = new Set<string>(["build-01"]);
@@ -36,6 +42,8 @@ function createFixture(initial?: Partial<DesktopConfig>) {
 		knownSshHosts,
 		nonDirectoryPaths,
 		createDirectory,
+		directories,
+		grants,
 		getConfig: () => config,
 		service,
 	};
@@ -53,6 +61,23 @@ describe("ProjectService", () => {
 		expect(fixture.allowProjectRoot).toHaveBeenCalledWith("C:\\workspace\\demo");
 		expect(fixture.getConfig().projects).toEqual([{ path: "C:\\workspace\\demo", name: "demo" }]);
 	});
+
+	it.each([".tengen", "tengen2-dev", "TengenData", "old.jsonl.bak"])(
+		"旧路径 %s 不登记、不创建、不恢复授权",
+		async (name) => {
+			const path = `C:\\workspace\\${name}\\nested`;
+			const fixture = createFixture({ archivedProjects: [{ path, name }] });
+			await expect(fixture.service.open(path)).rejects.toThrow("Unverified session path");
+			await expect(fixture.service.create("new", path)).rejects.toThrow("Unverified session path");
+			await expect(fixture.service.unarchive(path)).rejects.toThrow("Unverified session path");
+			expect([...fixture.directories]).toEqual([]);
+			expect([...fixture.grants]).toEqual([]);
+			expect(fixture.getConfig().archivedProjects).toEqual([{ path, name }]);
+			expect(fixture.getConfig().projects).toEqual([]);
+			await fixture.service.remove(path);
+			expect(fixture.getConfig().archivedProjects).toEqual([]);
+		},
+	);
 
 	it("rejects invalid project names before creating a directory", async () => {
 		const fixture = createFixture();

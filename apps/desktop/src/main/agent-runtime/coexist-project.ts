@@ -16,6 +16,7 @@ import { app, type BrowserWindow, dialog } from "electron";
 import { APP_RUNTIME_NAME } from "../../shared/app-identity.js";
 import { isWindowsCoexistBuild } from "../bootstrap/windows-coexist.js";
 import { readConfigSync } from "../config/desktop-config-store.js";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { isConversationCwd, resolveSessionDirForCwd } from "../conversations/session-paths.js";
 import { mainT } from "../i18n/index.js";
 import { getKnowledgeRoot } from "../knowledge/knowledge-layout.js";
@@ -37,7 +38,8 @@ import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
 // 仅在独立确认后读取项目根的一份指令，不沿父目录或用户目录搜索。
-async function captureProjectContext(cwd: string) {
+async function captureProjectContext(cwd: string, root: string) {
+	if (boundFileDigest(cwd, "desktop-text") !== root) throw new Error("Desktop binding changed");
 	const path = join(cwd, "AGENTS.md");
 	const file = await lstat(path, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
 		if (error.code === "ENOENT") return;
@@ -225,6 +227,8 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			});
 	if (picker && (picker.canceled || picker.filePaths.length !== 1)) return;
 	const cwd = remote?.cwd ?? picker!.filePaths[0];
+	if (!remote && typeof (await inspectSessionPath(cwd, "directory")) === "string")
+		throw new Error("Invalid local project");
 	const selected = selection(cwd, remote);
 	const { name, id, baseUrl, credentialRef, proxy, useProxy, root } = selected;
 	const vault = getDesktopModelCredentialStore();
@@ -378,6 +382,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const wantsMcp = !useFiles && !dynamic && !remote && !content && confirmation.checkboxChecked;
 	if (wantsMcp && (selected.api !== "openai-responses" || selected.definition.reasoning))
 		throw new Error("Unsupported preselected MCP protocol");
+	if (wantsMcp && boundFileDigest(cwd, "desktop-text") !== root) throw new Error("Desktop binding changed");
 	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd, resumeOnly) : undefined;
 	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
@@ -498,7 +503,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const productContext =
 		contextGrant?.response === 0
 			? {
-					...(await captureProjectContext(cwd)),
+					...(await captureProjectContext(cwd, root)),
 					...(effects?.checkboxChecked && { pluginEffects: true as const }),
 					...(allowReview && contextGrant.checkboxChecked && { manualChildren: true as const }),
 				}
@@ -544,10 +549,10 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		lease.signal.throwIfAborted();
 		try {
 			if (!vault.has(credentialRef)) throw new Error("Primary service credential removed");
+			if (!isDeepStrictEqual(selected, selection(cwd, remote))) throw new Error("Desktop binding changed");
 			if (mcp) verifyCoexistMcp(cwd, mcp);
 			if (installed && !isDeepStrictEqual(installed, contentInstallation()))
 				throw new Error("Plugin installation changed");
-			if (!isDeepStrictEqual(selected, selection(cwd, remote))) throw new Error("Desktop binding changed");
 			if (
 				extra &&
 				(!vault.has(extra.selected.credentialRef) ||

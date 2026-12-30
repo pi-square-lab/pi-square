@@ -12,7 +12,7 @@ import { isGoalInstruction, renderPlanModeInstructions } from "@pi-square/coding
 import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import type { DurableProcessScope, DurableReply } from "@pi-square/runtime-node/durable";
 import { z } from "zod";
-import { assertCliStorageRoot } from "../storage-root.js";
+import { assertCliStorageRoot, isRetiredPathSegment } from "../storage-root.js";
 import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } from "./knowledge-plan.js";
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
 import { issueProjectFamily, projectBranch, projectFamily } from "./project-family.js";
@@ -41,7 +41,7 @@ export const projectFile = z
 	.string()
 	.max(128)
 	.regex(/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]*[\p{L}\p{N}_-]$/u)
-	.refine((v) => !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(v));
+	.refine((v) => !isRetiredPathSegment(v) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(v));
 export const projectOutput = projectFile.refine(
 	(file) => /^[\p{L}\p{Nd}_-][\p{L}\p{Nd}_ -]*\.(?:txt|md)$/iu.test(file) && !file.includes(" ."),
 );
@@ -519,6 +519,7 @@ export function textBinding(
 	if (remote && (!desktopInstructions || content || options.desktopMcp || options.imDelivery))
 		throw new Error("Invalid remote capabilities");
 	if (!remote && scope.cwd.startsWith("ssh://")) throw new Error("Missing managed remote binding");
+	if (!remote) assertCliStorageRoot(scope.cwd);
 	const listing = remote && remoteTarget(scope.cwd);
 	const im = options.imDelivery;
 	if (
@@ -1015,7 +1016,10 @@ export function textScope(role: "host" | "worker") {
 	try {
 		const d = descriptor.parse(JSON.parse(process.argv[2]));
 		assertCliStorageRoot(d.directory);
-		if (!d.remoteTarget) assertDirectory(d.cwd);
+		if (!d.remoteTarget) {
+			assertCliStorageRoot(d.cwd);
+			assertDirectory(d.cwd);
+		}
 		assertDirectory(d.directory);
 		if (d.batchDigest && !d.instructionDigest) throw new Error("Missing batch instructions");
 		if (d.instructionDigest && !d.desktopText) {

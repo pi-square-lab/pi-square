@@ -4,9 +4,11 @@ import { Type } from "@pi-square/ai";
 import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { operationDigest } from "@pi-square/runtime-node/durable";
 import { z } from "zod";
+import { assertCliStorageRoot, isRetiredPathSegment } from "../storage-root.js";
 
 // 审批和重开都要绑定到原目录对象，而不只校验同名路径。
 export function boundFileDigest(cwd: string, file: string) {
+	assertCliStorageRoot(cwd);
 	const root = lstatSync(cwd, { bigint: true });
 	if (!root.isDirectory() || !root.ino || realpathSync.native(cwd) !== cwd) throw new Error("Invalid project root");
 	return createHash("sha256")
@@ -22,6 +24,7 @@ export function workspaceIdentity(cwd: string) {
 function validPart(part: string) {
 	return (
 		part.length <= 255 &&
+		!isRetiredPathSegment(part) &&
 		/^[\p{L}\p{N}_-][\p{L}\p{N}_. ()-]*$/u.test(part) &&
 		!/[. ]$| \./.test(part) &&
 		!/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part.normalize("NFKC")) &&

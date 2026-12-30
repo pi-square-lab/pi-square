@@ -2,9 +2,11 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fromPortablePiSquarePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
 import type { SessionExecutionMode } from "@pi-square/runtime-core";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { type ExecutionModeOverride, normalizeExecutionModeOverride } from "../execution-mode.js";
 import { type DesktopConfig, type ProjectEntry, readDesktopConfig, updateDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
+import { batchMetadataFile, isBatchDirectoryName, isBatchSource } from "./batch-session-path.js";
 import { type BatchTaskState, type BatchTaskStatus, loadProjectTaskStates } from "./batch-task-state";
 
 export type { BatchTaskStatus } from "./batch-task-state";
@@ -79,15 +81,22 @@ const log = getAppLogger("batch-storage");
 
 // ─── Internal helpers ───
 
-function metaPath(projectDir: string): string {
-	return join(projectDir, ".pi-square", "meta.json");
-}
-
 async function readProjectMeta(projectDir: string): Promise<BatchProjectMeta | null> {
 	try {
-		const raw = await readFile(metaPath(projectDir), "utf-8");
-		const parsed = JSON.parse(raw) as BatchProjectMeta & { pausedAt?: number };
-		if (parsed.type !== "batch") return null;
+		const { file, exists } = await batchMetadataFile(projectDir, "meta.json");
+		if (!exists) return null;
+		const parsed = JSON.parse(await readFile(file, "utf-8")) as BatchProjectMeta & { pausedAt?: number };
+		if (parsed.type !== "batch" || !Array.isArray(parsed.items)) return null;
+		// 不把链接状态当作无状态的全新任务，也不让它中断其他项目的启动恢复。
+		await batchMetadataFile(projectDir, "task-states.json");
+		for (const item of parsed.items) {
+			if (
+				!isBatchDirectoryName(item.name) ||
+				!/^batch-task-[a-zA-Z0-9-]{1,117}$/.test(item.id) ||
+				typeof item.sourcePath !== "string"
+			)
+				return null;
+		}
 		// 历史 meta 可能残留 pausedAt（已废弃的项目级暂停标志）。直接剥离，
 		// 避免回写时再持久化进新 meta。
 		if ("pausedAt" in parsed) {
@@ -95,12 +104,10 @@ async function readProjectMeta(projectDir: string): Promise<BatchProjectMeta | n
 		}
 		return {
 			...parsed,
-			items: Array.isArray(parsed.items)
-				? parsed.items.map((item) => ({
-						...item,
-						sourcePath: item.sourcePath ? fromPortablePiSquarePath(item.sourcePath) : item.sourcePath,
-					}))
-				: [],
+			items: parsed.items.map((item) => ({
+				...item,
+				sourcePath: fromPortablePiSquarePath(item.sourcePath),
+			})),
 		};
 	} catch {
 		return null;
@@ -108,6 +115,7 @@ async function readProjectMeta(projectDir: string): Promise<BatchProjectMeta | n
 }
 
 async function writeProjectMeta(projectDir: string, meta: BatchProjectMeta): Promise<void> {
+	const { file } = await batchMetadataFile(projectDir, "meta.json");
 	const dir = join(projectDir, ".pi-square");
 	await mkdir(dir, { recursive: true });
 	const encoded: BatchProjectMeta = {
@@ -117,7 +125,7 @@ async function writeProjectMeta(projectDir: string, meta: BatchProjectMeta): Pro
 			sourcePath: item.sourcePath ? toPortablePiSquarePath(item.sourcePath) : item.sourcePath,
 		})),
 	};
-	await writeFile(metaPath(projectDir), JSON.stringify(encoded, null, 2), "utf-8");
+	await writeFile(file, JSON.stringify(encoded, null, 2), "utf-8");
 }
 
 async function uniqueItemName(projectDir: string, baseName: string): Promise<string> {
@@ -209,6 +217,7 @@ async function unregisterProjectFromConfig(projectPath: string): Promise<void> {
  * Idempotent: safe to call on every discover.
  */
 async function autoRegisterLooseBatchProjects(config: DesktopConfig): Promise<DesktopConfig> {
+	if (typeof (await inspectSessionPath(config.workspacePath, "directory")) === "string") return config;
 	const entries = await readdir(config.workspacePath, { withFileTypes: true }).catch(() => null);
 	if (!entries) return config; // workspace dir doesn't exist yet
 
@@ -256,8 +265,12 @@ export async function loadProjects(): Promise<BatchProject[]> {
 			const meta = await readProjectMeta(projectDir);
 			if (!meta) continue;
 			if (!meta.concurrency) meta.concurrency = 1;
-			const states = await loadProjectTaskStates(projectDir);
-			projects.push(assembleProject(projectDir, meta, states));
+			try {
+				const states = await loadProjectTaskStates(projectDir);
+				projects.push(assembleProject(projectDir, meta, states));
+			} catch (error) {
+				log.error("Batch project state unavailable", error);
+			}
 		}
 		return projects;
 	} catch (error) {
@@ -280,7 +293,14 @@ export async function createProject(
 ): Promise<BatchProject> {
 	const config = await readDesktopConfig();
 	const projectDir = join(config.workspacePath, name);
-	await mkdir(projectDir, { recursive: true });
+	if (
+		!isBatchDirectoryName(name) ||
+		(await inspectSessionPath(config.workspacePath, "directory")) === "unsafe" ||
+		(await inspectSessionPath(projectDir, "directory")) !== "missing"
+	)
+		throw new Error("Invalid batch project path");
+	await mkdir(config.workspacePath, { recursive: true });
+	await mkdir(projectDir);
 
 	const now = Date.now();
 	const items: BatchItemMeta[] = [];
@@ -420,7 +440,7 @@ export async function getProject(projectDir: string): Promise<BatchProject | und
 
 export async function addTaskToProject(projectDir: string, sourcePath: string): Promise<BatchTask | undefined> {
 	const meta = await readProjectMeta(projectDir);
-	if (!meta) return undefined;
+	if (!meta || !(await isBatchSource(sourcePath))) return undefined;
 
 	const now = Date.now();
 	const baseName = basename(sourcePath);

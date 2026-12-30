@@ -1,6 +1,7 @@
-import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import { parseProjectLocation } from "@pi-square/ssh-transport";
 import { readDesktopConfig, updateDesktopConfig } from "../config/desktop-config-store.js";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { allowProjectRoot, createFilesystemDirectory } from "../filesystem/filesystem-service.js";
 import { getDesktopSchedulerServiceIfReady } from "../scheduler/scheduler-service.js";
 import { getSshConnection } from "../ssh/ssh-runtime.js";
@@ -46,14 +47,8 @@ export function getDesktopProjectService(): ProjectService {
 					return false;
 				}
 			}
-			// 直接查磁盘：这是「能不能登记成项目」的判断，此刻该路径还不在任何授权根里，
-			// 走不了 filesystem-service 那套带 allowedRoots 断言的入口。
-			try {
-				return !(await stat(path)).isDirectory();
-			} catch {
-				// 不存在（或读不到）不算「非目录」：open 本来就允许登记一个还没建出来的目录。
-				return false;
-			}
+			// open 可登记尚未创建的路径，但不能跟随链接探测旧目录。
+			return (await inspectSessionPath(resolve(path), "directory")) === "unsafe";
 		},
 	});
 	return desktopProjectService;

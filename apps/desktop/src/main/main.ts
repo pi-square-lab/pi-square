@@ -641,7 +641,12 @@ if (!gotSingleLock) {
 			}
 		}
 		const actionApprovalBroker = new ActionApprovalBroker(mainWindow.webContents);
-		const batchTaskService = initializeDesktopBatchTaskService(managedBatch?.route ?? getSharedRuntime);
+		const batchTaskService = initializeDesktopBatchTaskService(
+			managedBatch?.route ??
+				(() => {
+					throw new Error(mainT("runtime.batchUnavailable"));
+				}),
+		);
 		// 批量项目元数据参与恢复会话的 scenario 判定，需要尽早加载；初始化 Promise
 		// 本身不作为 appLifecycle ready 的门闩。
 		const batchTaskReadyPromise = batchTaskService.initialize();

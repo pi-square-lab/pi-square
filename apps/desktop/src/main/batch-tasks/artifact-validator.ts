@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { minimatch } from "minimatch";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { getAppLogger } from "../logger.js";
 
 const log = getAppLogger("batch-validator");
@@ -14,7 +15,7 @@ export interface ArtifactCheckResult {
 export async function verifyArtifacts(
 	cwd: string,
 	patterns: string[] | undefined,
-	created?: ReadonlySet<string>,
+	created: ReadonlySet<string>,
 ): Promise<ArtifactCheckResult> {
 	if (!patterns || patterns.length === 0) {
 		return { ok: true, missingPatterns: [] };
@@ -22,9 +23,11 @@ export async function verifyArtifacts(
 
 	let topLevelFiles: string[] = [];
 	try {
+		if (typeof (await inspectSessionPath(cwd, "directory")) !== "object")
+			return { ok: false, missingPatterns: [...patterns] };
 		const entries = await readdir(cwd, { withFileTypes: true });
 		// 专属受管任务只认可本回合确认新建的目标，其他写者抢建的同名文件不算产物。
-		topLevelFiles = entries.filter((e) => e.isFile() && (!created || created.has(e.name))).map((e) => e.name);
+		topLevelFiles = entries.filter((e) => e.isFile() && created.has(e.name)).map((e) => e.name);
 	} catch (err) {
 		log.warn(`readdir(${cwd}) failed: ${err}`);
 		return { ok: false, missingPatterns: [...patterns] };

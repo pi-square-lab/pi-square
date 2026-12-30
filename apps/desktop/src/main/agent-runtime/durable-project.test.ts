@@ -159,6 +159,16 @@ async function setup(change?: (phase: "mode" | "reservation", revoke: () => void
 	};
 }
 
+it("无批量授权的共享宿主和普通项目均不分配批次目录", async () => {
+	const { runtime, cwd, directory, processes } = await setup();
+	const unbound = new DesktopRuntimeHost({ decoratePromptRequest: async (_, request) => request });
+	onTestFinished(() => unbound.close());
+	for (const host of [unbound, runtime]) {
+		expect(() => host.resolveBatchDirectory("family", cwd, directory)).toThrow("Invalid batch session binding");
+	}
+	expect(processes.current("worker")).toBeUndefined();
+});
+
 it.each([".tengen", ".tengen2", "sessions"])("旧目录、同目录 JSONL 及其别名不可重开、列表或预览：%s", async (name) => {
 	const { runtime, cwd, config, directory, processes } = await setup();
 	const source = join(cwd, name);

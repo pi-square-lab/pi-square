@@ -556,7 +556,7 @@ export function bindDesktopDurableProject(
 			return { prepare: policy.prepare.bind(null, controller.hostConnection) };
 		},
 		batchDirectory(id: string, workspace: string, parent: string) {
-			if (!project.batch) return parent;
+			if (!project.batch) throw new Error("Invalid batch session binding");
 			if (
 				project.batch.family !== id ||
 				workspace !== cwd ||

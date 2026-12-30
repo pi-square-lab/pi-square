@@ -1,10 +1,11 @@
-import { lstat, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fromPortablePiSquarePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
 import type { SessionExecutionMode } from "@pi-square/runtime-core";
 import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { getAppLogger } from "../logger.js";
-import { isManagedBatchSessionPath } from "./batch-session-path.js";
+import { batchMetadataFile } from "./batch-session-path.js";
 import { discoverBatchProjects } from "./batch-task-storage";
 
 const log = getAppLogger("batch-state");
@@ -33,23 +34,11 @@ const cachedStates = new Map<string, ProjectTaskStates>();
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const saves = new Map<string, Promise<void>>();
 
-export { isManagedBatchSessionPath };
-
 // 原子写回执丢失时，专属目录仍可能包含活跃写者或未决操作。仅做保护，不据此推断可重开。
 export async function hasBatchTaskRoot(projectDir: string, taskId: string): Promise<boolean> {
 	// 只探测受管族允许的单段 ID，不把历史任务标识当作路径解析。
-	if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(taskId)) return false;
-	try {
-		await lstat(join(projectDir, ".pi-square", "sessions", taskId));
-		return true;
-	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
-		throw error;
-	}
-}
-
-function statesPath(projectDir: string): string {
-	return join(projectDir, ".pi-square", "task-states.json");
+	if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(taskId)) return true;
+	return (await inspectSessionPath(join(projectDir, ".pi-square", "sessions", taskId), "directory")) !== "missing";
 }
 
 export async function loadProjectTaskStates(projectDir: string): Promise<ProjectTaskStates> {
@@ -57,16 +46,14 @@ export async function loadProjectTaskStates(projectDir: string): Promise<Project
 	if (cached) return cached;
 
 	const states: ProjectTaskStates = {};
-	try {
-		const data = await readFile(statesPath(projectDir), "utf-8");
-		const parsed = JSON.parse(data) as ProjectTaskStates;
+	const { file, exists } = await batchMetadataFile(projectDir, "task-states.json");
+	if (exists) {
+		const parsed = JSON.parse(await readFile(file, "utf-8")) as ProjectTaskStates;
 		for (const [taskId, state] of Object.entries(parsed)) {
 			states[taskId] = state.sessionPath
 				? { ...state, sessionPath: fromPortablePiSquarePath(state.sessionPath) }
 				: state;
 		}
-	} catch {
-		// file doesn't exist yet
 	}
 	// 并发首次读取不能用较晚返回的旧快照覆盖已经修改的缓存。
 	const current = cachedStates.get(projectDir);
@@ -86,7 +73,12 @@ async function saveProjectTaskStates(projectDir: string, states: ProjectTaskStat
 			: state;
 	}
 	// 同项目每次替换严格串行；前一次失败仍由原调用者观察，不能卡住后续提交。
-	const write = () => atomicWriteJSONAsync(statesPath(projectDir), encoded);
+	const write = async () => {
+		const { file } = await batchMetadataFile(projectDir, "task-states.json");
+		if (typeof (await inspectSessionPath(projectDir, "directory")) === "string")
+			throw new Error("Missing batch project");
+		await atomicWriteJSONAsync(file, encoded);
+	};
 	const pending = (saves.get(projectDir) ?? Promise.resolve()).then(write, write);
 	saves.set(projectDir, pending);
 	try {
@@ -121,7 +113,7 @@ export async function saveTaskState(projectDir: string, taskId: string, state: B
 	const states = await loadProjectTaskStates(projectDir);
 	states[taskId] = state;
 	// 受管族一旦创建就占用固定 ID。派发和暂停等回执不能早于可重开的身份落盘。
-	if (isManagedBatchSessionPath(state.sessionPath)) return saveProjectTaskStates(projectDir, states);
+	if (state.sessionId || state.sessionPath) return saveProjectTaskStates(projectDir, states);
 	log.debug(`State scheduled to save: project=${projectDir}, task=${taskId}, status=${state.status}`);
 	scheduleFlush(projectDir);
 }
@@ -159,7 +151,13 @@ export async function recoverRunningTasks(): Promise<void> {
 	let modified = false;
 
 	for (const projectDir of projectDirs) {
-		const states = await loadProjectTaskStates(projectDir);
+		let states: ProjectTaskStates;
+		try {
+			states = await loadProjectTaskStates(projectDir);
+		} catch (error) {
+			log.error("Cannot recover batch project state", error);
+			continue;
+		}
 		let projectModified = false;
 
 		for (const taskId of Object.keys(states)) {

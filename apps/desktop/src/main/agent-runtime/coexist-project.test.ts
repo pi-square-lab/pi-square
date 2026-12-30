@@ -997,6 +997,58 @@ async function searchRecords(
 	return results;
 }
 
+it("已登记的旧项目和被换成旧目录的批次来源均不得进入授权", async () => {
+	const { model, config, calls } = await fixture("旧项目隔离");
+	const legacy = join(state.home, "TengenData", "nested");
+	await mkdir(legacy, { recursive: true });
+	await writeFile(join(legacy, "ref.txt"), "not a project source");
+	const service = new BatchTaskService(() => {
+		throw new Error("Unexpected execution");
+	});
+	const project = await service.createProject({
+		name: "来源替换",
+		folders: [config.cwd],
+		prompt: "read",
+		concurrency: 1,
+		executionMode: "sandbox",
+	});
+	const path = join(project.id, ".pi-square", "meta.json");
+	const meta = JSON.parse(await readFile(path, "utf8"));
+	meta.items[0].sourcePath = legacy;
+	await writeFile(path, JSON.stringify(meta));
+	const window = { isDestroyed: () => false } as BrowserWindow;
+	const { chooseCoexistBatch } = await import("./coexist-batch.js");
+	const prior = external.cwd;
+	const priorConfirmation = external.confirm;
+	external.confirm = 1;
+	external.cwd = legacy;
+	state.settings.projects.push({ path: legacy });
+	onTestFinished(() => {
+		state.settings.projects = state.settings.projects.filter((entry) => entry.path !== legacy);
+		external.cwd = prior;
+		external.confirm = priorConfirmation;
+	});
+	await expect
+		.soft(
+			chooseCoexistBatch(window, project.id, {
+				model,
+				entries,
+				resolveCredential: async () => "isolated",
+				subject: "test",
+				signal: new AbortController().signal,
+				verify() {},
+			}),
+		)
+		.rejects.toThrow("runtime.batchUnavailable");
+	vi.stubGlobal("process", Object.create(process, { argv: { value: ["--pi-square-managed-project"] } }));
+	try {
+		await expect(chooseCoexistProject(window)).rejects.toThrow("Invalid local project");
+	} finally {
+		vi.unstubAllGlobals();
+	}
+	expect(calls).toHaveLength(0);
+});
+
 it("共存版批量项目从原服务逐项审批来源和产物，专属会话释放后仍可回看", async () => {
 	const { model, tools, calls, config, open } = await fixture("批量来源");
 	const folders = ["first", "second"].map((name) => join(config.cwd, name));

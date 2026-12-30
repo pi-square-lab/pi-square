@@ -12,6 +12,7 @@ import { type BrowserWindow, dialog } from "electron";
 import { type BatchRuntime, batchSessionBinding } from "../batch-tasks/batch-task-executor.js";
 import { type BatchProject, type BatchTask, getProject } from "../batch-tasks/batch-task-storage.js";
 import { readConfigSync } from "../config/desktop-config-store.js";
+import { inspectSessionPath, isSessionStorageEntry } from "../conversations/session-directory-protection.js";
 import { mainT } from "../i18n/index.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { managedDirectoryReader } from "./managed-directory-reader.js";
@@ -45,6 +46,7 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 		if (window.isDestroyed() || !readConfigSync().projects.some((p) => p.path === root)) refused();
 	};
 	check();
+	if (typeof (await inspectSessionPath(root, "directory")) === "string") refused();
 	const initial = await getProject(root);
 	const parent = join(root, ".pi-square", "sessions");
 	if (
@@ -61,6 +63,7 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 		initial.prompt.length > 2048 ||
 		!initial.tasks.length ||
 		initial.tasks.length > 32 ||
+		typeof (await inspectSessionPath(parent, "directory")) === "string" ||
 		(await realpath(parent)) !== parent
 	)
 		refused();
@@ -78,17 +81,22 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 			dirname(cwd) !== root ||
 			basename(cwd) !== task.name ||
 			task.name.startsWith(".") ||
+			typeof (await inspectSessionPath(cwd, "directory")) === "string" ||
 			(await realpath(cwd)) !== cwd ||
 			!isAbsolute(sourcePath) ||
 			sourcePath.startsWith("\\\\") ||
 			!outside(root, sourcePath) ||
 			!outside(sourcePath, root) ||
+			typeof (await inspectSessionPath(sourcePath, "directory")) === "string" ||
 			(await realpath(sourcePath)) !== sourcePath ||
 			(task.sessionPath && dirname(dirname(task.sessionPath)) !== join(parent, id))
 		)
 			refused();
 		const files = (await readdir(sourcePath, { withFileTypes: true }))
-			.filter((f) => f.isFile() && !f.name.startsWith(".") && /\.(md|txt)$/i.test(f.name))
+			.filter(
+				(f) =>
+					f.isFile() && !f.name.startsWith(".") && !isSessionStorageEntry(f.name) && /\.(md|txt)$/i.test(f.name),
+			)
 			.map((f) => f.name)
 			.sort();
 		sources.set(id, files.length ? projectInputs.parse(files) : []);

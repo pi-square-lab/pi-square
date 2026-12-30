@@ -125,7 +125,8 @@ export class DesktopRuntimeHost extends RuntimeHost {
 	}
 
 	resolveBatchDirectory(id: string, workspace: string, parent: string) {
-		return this.project?.batchDirectory(id, workspace, parent) ?? parent;
+		if (!this.project) throw new Error("Invalid batch session binding");
+		return this.project.batchDirectory(id, workspace, parent);
 	}
 
 	assertManagedBatchSelection(sessionId: string, sourcePath: string, modelKey?: string, skillName?: string) {

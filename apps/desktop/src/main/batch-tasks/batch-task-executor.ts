@@ -5,19 +5,16 @@ import { createCodingAgentRuntimeSessionSelection } from "@pi-square/coding-agen
 import type { RuntimeHost, RuntimeTurnPromptOutcome, SessionExecutionMode } from "@pi-square/runtime-core";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { monitorRuntimeSession, recordBatchRunStarted } from "../app-monitor/app-monitor-service.js";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { resolveExecutionMode } from "../execution-mode.js";
+import { mainT } from "../i18n/index.js";
 import { readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
 import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
 import { getWebhookManager } from "../webhook/index.js";
 import { verifyArtifacts } from "./artifact-validator";
-import {
-	type BatchTaskState,
-	getTaskState,
-	hasBatchTaskRoot,
-	isManagedBatchSessionPath,
-	saveTaskState,
-} from "./batch-task-state";
+import { isBatchSource, isManagedBatchSessionPath } from "./batch-session-path.js";
+import { type BatchTaskState, getTaskState, hasBatchTaskRoot, saveTaskState } from "./batch-task-state";
 import type { BatchProject, BatchTask } from "./batch-task-storage";
 import { DEFAULT_BATCH_TIMEOUT_MINUTES, getProject } from "./batch-task-storage";
 import {
@@ -77,7 +74,7 @@ interface ExecutingTask {
 	timedOut: boolean;
 	startedAt: number;
 	modelKey: string | undefined;
-	runtime: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "readManagedBatchOutputs">>;
+	runtime: DesktopRuntimeHost;
 	disableNotifications: boolean;
 }
 
@@ -112,9 +109,9 @@ let shutdownPromise: Promise<void> | undefined;
  */
 export type BatchTaskResume = { readonly kind: "prompt"; readonly text: string } | { readonly kind: "after-failure" };
 
-/** 共享宿主只借用；独占工厂仅在获得调度槽后创建实例，关闭责任随实例移交。 */
+/** 只借用已签发批次的桌面宿主；独占工厂在取得槽后创建，关闭责任随实例移交。 */
 export type BatchRuntime =
-	| RuntimeHost
+	| DesktopRuntimeHost
 	| {
 			createDedicated(): DesktopRuntimeHost | Promise<DesktopRuntimeHost>;
 			readonly preserveOnStop?: true;
@@ -475,7 +472,7 @@ async function retryManagedTask(runtime: RuntimeHost, sessionId: string): Promis
 }
 
 // 等待自动重试结束；受管会话取消、失败时可能没有新的 assistant 消息，不能拿上一轮结算。
-async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTurnPromptOutcome): Promise<void> {
+async function finalizeTask(executing: ExecutingTask, outcomeReceipt: RuntimeTurnPromptOutcome): Promise<void> {
 	if (!isCurrent(executing)) return;
 	const { projectId, taskId, runtime } = executing;
 	clearTimeout(executing.timeoutHandle);
@@ -488,12 +485,12 @@ async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTu
 	}
 
 	const stopReason: StopReason | undefined =
-		outcomeReceipt?.status === "cancelled"
+		outcomeReceipt.status === "cancelled"
 			? "aborted"
-			: outcomeReceipt?.status === "failed"
-				? "error"
-				: last?.stopReason;
-	const errMessage = outcomeReceipt?.error?.message ?? last?.errorMessage;
+			: outcomeReceipt.status === "completed" && outcomeReceipt.turnId
+				? last?.stopReason
+				: "error";
+	const errMessage = outcomeReceipt.error?.message ?? last?.errorMessage;
 	const now = Date.now();
 	const base = {
 		taskId,
@@ -513,9 +510,7 @@ async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTu
 		terminal = { type: "task.failed", projectId, taskId, error: message };
 		outcome = { kind: "timeout" };
 	} else if (stopReason === "stop") {
-		const output = isManagedBatchSessionPath(executing.sessionPath)
-			? (runtime.readManagedBatchOutputs?.(executing.sessionId, outcomeReceipt?.turnId) ?? new Set<string>())
-			: undefined;
+		const output = runtime.readManagedBatchOutputs(executing.sessionId, outcomeReceipt.turnId);
 		const verify = await verifyArtifacts(executing.cwd, executing.artifactPatterns, output);
 		if (!isCurrent(executing)) return;
 		if (verify.ok) {
@@ -529,7 +524,7 @@ async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTu
 				status: "failed",
 				error: message,
 				completedAt: now,
-				...(output && { failureKind: "artifact-missing" as const }),
+				failureKind: "artifact-missing",
 			};
 			terminal = { type: "task.failed", projectId, taskId, error: message };
 			outcome = { kind: "artifact-missing", missing: verify.missingPatterns };
@@ -577,11 +572,33 @@ async function runTaskInner(job: PendingJob, active: ActiveJob, abortController:
 	try {
 		if (isResume) {
 			const persisted = await getTaskState(project.id, task.id);
-			sessionId = persisted?.sessionId ?? sessionId;
-			sessionPath = persisted?.sessionPath ?? sessionPath;
-			executionMode = persisted?.executionMode ?? executionMode;
-			if (!sessionId) throw new Error(`恢复失败：任务 ${task.id} 缺少 sessionId`);
+			if (cancelled()) return;
+			if (
+				!persisted ||
+				persisted.taskId !== task.id ||
+				persisted.status !== task.status ||
+				persisted.sessionId !== task.id ||
+				sessionId !== persisted.sessionId ||
+				!sessionPath ||
+				sessionPath !== persisted.sessionPath
+			) {
+				// 没有原任务写权时，只报告本次请求失败，不能用排队快照覆盖新回执。
+				emitBatchTaskEvent({
+					type: "task.failed",
+					projectId: project.id,
+					taskId: task.id,
+					error: mainT("runtime.batchUnavailable"),
+				});
+				return;
+			}
+			executionMode = persisted.executionMode ?? executionMode;
 		}
+		if (
+			!(await isBatchSource(task.sourcePath)) ||
+			dirname(task.cwd) !== project.id ||
+			typeof (await inspectSessionPath(task.cwd, "directory")) === "string"
+		)
+			throw new Error("Invalid batch session binding");
 		const config = await readDesktopConfig();
 		if (cancelled()) return;
 		const mode = resolveExecutionMode(project.executionMode, config.defaultExecutionMode);
@@ -589,70 +606,77 @@ async function runTaskInner(job: PendingJob, active: ActiveJob, abortController:
 		await assertSandboxAvailableForMode(mode, async () => mode);
 		if (cancelled()) return;
 
-		let runtime: RuntimeHost &
-			Partial<
-				Pick<DesktopRuntimeHost, "resolveManagedSession" | "assertManagedBatchSelection" | "resolveBatchDirectory">
-			>;
+		let runtime: DesktopRuntimeHost;
 		if ("createDedicated" in job.runtime) {
 			active.owned = await job.runtime.createDedicated();
 			if (cancelled()) return;
 			runtime = active.owned;
 		} else runtime = job.runtime;
 		const parent = join(project.id, ".pi-square", "sessions");
-		const sessionDir = runtime.resolveBatchDirectory?.(task.id, task.cwd, parent) ?? parent;
-		if (active.owned && (sessionDir === parent || (isResume && !isManagedBatchSessionPath(sessionPath))))
+		const sessionDir = runtime.resolveBatchDirectory(task.id, task.cwd, parent);
+		if (
+			(sessionDir !== parent && sessionDir !== join(parent, task.id)) ||
+			(sessionDir === parent && (active.owned || (await hasBatchTaskRoot(project.id, task.id)))) ||
+			(await inspectSessionPath(sessionDir, "directory")) === "unsafe"
+		)
 			throw new Error("Invalid batch session binding");
-		if (sessionDir === parent && (await hasBatchTaskRoot(project.id, task.id)))
-			throw new Error("Invalid batch session binding");
-		// JSONL 仍复用原驻留会话；受管任务即使驻留也必须重验原授权和私有环境。
-		const managedPath = isResume && isManagedBatchSessionPath(sessionPath) ? sessionPath : undefined;
-		if (managedPath) {
-			const row = await runtime.resolveManagedSession?.(managedPath);
+		if (isResume) {
+			if (
+				!isManagedBatchSessionPath(sessionPath, sessionDir) ||
+				typeof (await inspectSessionPath(sessionPath, "file")) === "string"
+			)
+				throw new Error("Invalid batch session binding");
+			const row = await runtime.resolveManagedSession(sessionPath);
 			if (
 				!row ||
-				row.id !== sessionId ||
+				row.bound === false ||
+				row.id !== task.id ||
+				row.familyId !== task.id ||
 				row.cwd !== task.cwd ||
-				dirname(dirname(row.familyPath)) !== sessionDir ||
-				!(await runtime.resolveSessionAccess(managedPath))?.resume
+				row.path !== sessionPath ||
+				row.familyPath !== sessionPath ||
+				!(await runtime.resolveSessionAccess(sessionPath))?.resume
 			)
 				throw new Error("Invalid batch session binding");
 		}
 		if (cancelled()) return;
-		if (!isResume || managedPath) {
-			const { agent, env } = batchSessionBinding(task);
-			await mkdir(env.TMPDIR, { recursive: true });
-			if (cancelled()) return;
-			const result = await runtime.createSession({
-				...(managedPath && { sessionId, sessionPath: managedPath }),
-				cwd: task.cwd,
-				sessionDir,
-				agent,
-				executionMode: mode,
-				env,
-			});
-			sessionId = result.sessionId;
-			sessionPath = runtime.getSessionPath(sessionId);
-			if (cancelled()) {
-				// 创建已跨进程提交。先保留原身份，再允许停止方按原格式检查能否清理。
-				if (!isResume)
-					await pauseTask({
-						projectId: project.id,
-						taskId: task.id,
-						sessionId,
-						sessionPath,
-						executionMode: mode,
-						startedAt: Date.now(),
-					});
-				await runtime.abort(sessionId);
-				return;
-			}
-			monitorRuntimeSession(runtime, sessionId, "batch");
+		const { agent, env } = batchSessionBinding(task);
+		if ((await inspectSessionPath(env.TMPDIR, "directory")) === "unsafe") throw new Error("Invalid batch workspace");
+		await mkdir(env.TMPDIR, { recursive: true });
+		if (cancelled()) return;
+		const result = await runtime.createSession({
+			...(isResume && { sessionId, sessionPath }),
+			cwd: task.cwd,
+			sessionDir,
+			agent,
+			executionMode: mode,
+			env,
+		});
+		const path = runtime.getSessionPath(result.sessionId);
+		if (
+			result.sessionId !== task.id ||
+			!isManagedBatchSessionPath(path, sessionDir) ||
+			(isResume && path !== sessionPath)
+		)
+			throw new Error("Invalid batch session binding");
+		sessionId = result.sessionId;
+		sessionPath = path;
+		if (cancelled()) {
+			// 创建已跨进程提交。先保留原身份，再允许停止方检查能否清理。
+			if (!isResume)
+				await pauseTask({
+					projectId: project.id,
+					taskId: task.id,
+					sessionId,
+					sessionPath,
+					executionMode: mode,
+					startedAt: Date.now(),
+				});
+			await runtime.abort(sessionId);
+			return;
 		}
-		if (!sessionId) throw new Error("Missing batch session");
-		if (isManagedBatchSessionPath(sessionPath)) {
-			if (!runtime.assertManagedBatchSelection) throw new Error("Invalid batch session binding");
-			runtime.assertManagedBatchSelection(sessionId, task.sourcePath, project.modelKey, project.skill?.name);
-		}
+		monitorRuntimeSession(runtime, sessionId, "batch");
+		runtime.assertManagedBatchSelection(sessionId, task.sourcePath, project.modelKey, project.skill?.name);
 		const startedAt = Date.now();
 		const timeoutMs = resolveTaskTimeoutMs(project);
 		const timeoutHandle = scheduleTimeout(task.id, runtime, timeoutMs);
@@ -707,16 +731,10 @@ async function runTaskInner(job: PendingJob, active: ActiveJob, abortController:
 
 		if (!isCurrent(executing)) return;
 
-		// 模型选择透传给 prompt — 跟 chat 走完全一致的路径（useSessionManager 也是
-		// 把 modelKey 放进 PromptRequest）。原来这里走的是 updateSettings + getState
-		// 严格校验，对本地 provider 容易误报"模型不可用"：updateSettings 内部用
-		// getAvailable() 过滤，而本地 provider 的 hasAuth 在某些时序下不为 true，
-		// 模型会被静默忽略；prompt 路径已加 find() 回退，可以兜住这种情况。
-		let receipt: RuntimeTurnPromptOutcome | undefined;
+		let receipt: RuntimeTurnPromptOutcome;
 		if (resume?.kind === "after-failure") {
 			log.info(`Resuming session ${sessionId} after its failed reply`);
-			if (managedPath) receipt = await retryManagedTask(runtime, sessionId);
-			else await runtime.retry(sessionId);
+			receipt = await retryManagedTask(runtime, sessionId);
 		} else {
 			const promptText = resume ? resume.text : project.prompt;
 			log.info(
@@ -735,13 +753,11 @@ async function runTaskInner(job: PendingJob, active: ActiveJob, abortController:
 				...(project.modelKey ? { modelKey: project.modelKey } : {}),
 			};
 			// Desktop 在准入前异步补齐提示词；停止时 Worker 可能尚无活动 Turn 可中止。
-			receipt = isManagedBatchSessionPath(sessionPath)
-				? await runtime.promptWhenAvailable(sessionId, request, abortController.signal)
-				: await runtime.prompt(sessionId, request);
+			receipt = await runtime.promptWhenAvailable(sessionId, request, abortController.signal);
 		}
 		log.info(`prompt returned, finalizing task ${task.id}`);
 
-		await finalizeTask(executing, isManagedBatchSessionPath(sessionPath) ? receipt : undefined);
+		await finalizeTask(executing, receipt);
 	} catch (error) {
 		if (abortController.signal.aborted) {
 			// 尚未交接给执行阶段时，不能把开库或暂停回执失败伪装成可清理。
@@ -817,7 +833,7 @@ export async function abortTask(projectId: string, taskId: string): Promise<void
 	executingTasks.delete(taskId);
 	clearTimeout(executing.timeoutHandle);
 	const stopping = executing.runtime.abort(executing.sessionId).then(async () => {
-		if (isManagedBatchSessionPath(executing.sessionPath)) await pauseTask(executing);
+		await pauseTask(executing);
 		log.debug(`Abort called for session ${executing.sessionId}`);
 	});
 	if (active) active.stopping = stopping;
