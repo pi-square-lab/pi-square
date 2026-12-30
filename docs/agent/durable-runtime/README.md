@@ -2,7 +2,7 @@
 
 **2026-12-30：独立验收复核，M4 / S7 进行中。** 独立仓库由 Tengen 的 `03ef72c0` 复制。项目名和目标产品身份为 `pi-square`，包括独立代码签名。最新证据见 [S7 复测](14-s7-retest.md)，不能将独立命名或离线预检当作正式签名。
 
-**当前进度：G0，仅本地工程验收，不放行正式安装或升级。** Desktop、CLI、SDK、Team、知识、批量和远端使用受管执行或只读账本。入口未装配或授权不全时拒绝。以 [S7 复测](14-s7-retest.md) 和 [V1–V8](08-verification-rollout.md#本轮工程核验) 为准；[上一轮复核](13-g0-acceptance.md)和分离前的[上游记录](11-m4.md)只作历史对照。设计依据见[架构决策](../../adr/durable-agent-host-core.md)和[单队列准入](../../adr/durable-inbox-admission.md)。
+**当前进度：G0，仅本地工程验收，不放行正式安装或升级。** Desktop、CLI、SDK、Team、知识、批量和远端使用受管执行或只读账本。入口未装配或授权不全时拒绝。以 [S7 复测](14-s7-retest.md)、[Windows 安装验收（停在安装前）](15-windows-lifecycle.md) 和 [V1–V8](08-verification-rollout.md#本轮工程核验) 为准；[上一轮复核](13-g0-acceptance.md)和分离前的[上游记录](11-m4.md)只作历史对照。设计依据见[架构决策](../../adr/durable-agent-host-core.md)和[单队列准入](../../adr/durable-inbox-admission.md)。
 
 > RuntimeHost 负责控制，Durable Backend 负责会话适配，Pi Durable Harness 负责执行，Host Core 管理真实系统能力与资源。产品策略和内置插件归 pi-square。
 

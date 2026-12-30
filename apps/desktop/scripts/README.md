@@ -180,13 +180,13 @@ node apps/desktop/scripts/verify-windows-update-trust.ts <候选目录> <外部�
 
 ### Windows x64：本机并行验收版 pi-square
 
-本入口只生成 **未签名的本机 QA MSI**，不发布、不自动安装，不改正式版的名称、证书、版本和升级族。`pi-square` 是独立产品身份，不是 Authenticode 签名。不要向用户分发，不得把正式安装器、旧 MSI 或重命名的 ZIP 当成共存制品。
+本入口只生成 **未签名的本机 QA MSI**，不发布、不自动安装。`pi-square` 是独立产品身份，不是 Authenticode 签名。它与当前普通 pi-square MSI **共用**升级族，不得混装；与 Tengen、Inno 不共享升级身份。不要向用户分发，不得把旧 MSI 或重命名的 ZIP 当成共存制品。
 
 在干净的 Windows 构建环境中从仓库根运行以下 PowerShell 命令。`prepare:desktop-pack` 会重建 Desktop 与网关的 `dist`，如有需要保留的输出先另行保护。构建与打包必须使用同一个空白临时根，不要继承运行中产品的 Home、CLI、远控或账号配置。示例中的版本仅用于测试。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-Get-ChildItem Env: | Where-Object Name -Match '^(PI_SQUARE_|CSC_|WIN_CSC_)' | Remove-Item
+Get-ChildItem Env: | Where-Object Name -Match '^(TENGEN2?_|PI_SQUARE_|CSC_|WIN_CSC_)' | Remove-Item
 $env:TEMP = $env:TMP = $env:TMPDIR = (New-Item -Type Directory -Path (Join-Path $PWD ('.tmp/qa-' + [guid]::NewGuid().ToString('N')) ) -Force).FullName
 $env:PI_SQUARE_BUILD_ENV = 'test'
 $env:PI_SQUARE_VENDOR_PLATFORM = $env:PI_SQUARE_CLI_TARGET_PLATFORMS = 'win32-x64'
@@ -195,9 +195,18 @@ if ($LASTEXITCODE) { throw 'prepare failed' }
 node apps/desktop/scripts/windows-coexist.mjs 0.1.14
 ```
 
-打包脚本只写 `dist/pi-square/<版本>/`，拒绝覆盖已有目录。WiX 对长路径有限制，使用短检出路径。两代共用 `dev.pi-square.desktop` 和专用 MSI UpgradeCode，产品码应不同。安装前核对当前用户安装属性和系统集成表，确认无现存测试版、目录链接及冲突。仅在明确获准的设备、空白测试目录和普通用户权限下操作，不允许关闭其他程序、提权、自动重启或接管已有配置。卸载只针对本轮核验过的测试产品码。
+打包脚本只写 `dist/pi-square/<版本>/`，拒绝覆盖已有目录。WiX 对长路径有限制，使用短检出路径。QA 版本为三段规范十进制数，最大 `255.255.65535`。两代共用 `dev.pi-square.desktop` 和 MSI UpgradeCode，产品码、包码必须不同。只在获准、可回收的独立 Windows 客体中操作，普通用户权限，目标未占用且无链接，不允许关闭其他程序、提权、自动重启或接管已有配置。卸载只针对本轮核验过的产品码。
 
-- 稳定启动器与版本程序均为 `pi-square.exe`，只检查安装根下的 `pi-square-updates` 和随包指针。QA MSI 不注册正式协议或插件包关联，不创建快捷方式。仅 Windows 打包态的 `--pi-square-smoke` 或受管专项启动会跳过远控恢复和本地 RPC；不要将这一限制外推到普通启动。测试包仍保留 Host、Worker、目录和离线探针。与正式发布包不是同一验收对象。
+**只读核验**：在 Windows x64 从受控、不可并发改写的本地目录读取两代包。`$A`、`$B` 是本轮安装包路径，`$hashA`、`$hashB` 是从独立构建记录核准的小写 SHA-256，不是签名。各阶段分别执行，非零退出即停止。
+
+```powershell
+node apps/desktop/scripts/windows-msi-audit.mjs inventory
+node apps/desktop/scripts/windows-msi-audit.mjs before $A $hashA $B $hashB
+```
+
+`inventory` 只列本升级族当前可见登记。`before` 检查双包身份、用户范围、关键文件表、系统集成表、升级规则、旧版移除是否处于事务内和空登记。若实际 WiX 的顺序不符，须调整构建后重新审查，不改写已签文件。实际安装 A 或失败回滚后将 `before` 换成 `baseline`，升级成功后用 `candidate`，卸载后用 `removed`。各命令独立，不记录顺序，不执行安装，也不证明文件完整、用户数据留存或回滚已经发生。按[实测判据](../../../docs/agent/durable-runtime/15-windows-lifecycle.md)另采证。
+
+- 稳定启动器与版本程序均为 `pi-square.exe`。启动器只读安装根的 `current.json` 选择随包版本，不从外部更新仓选择。QA MSI 本身不注册协议或插件包关联，不创建快捷方式。Windows 打包态 `--pi-square-smoke` 或受管专项启动跳过协议注册、远控恢复和本地 RPC；普通 GUI 启动可能注册协议，须单独核对卸载残留。测试包保留 Host、Worker、目录和离线探针。
 - GUI 使用独立 `PI_SQUARE_HOME` 下的 `electron-user-data`。设置独立临时用户树并预建 `AppData/Roaming`、`AppData/Local`，产品根首次登记前保持空白。可用 `--pi-square-smoke` 触发一次窗口启动，等待 `electron-user-data/smoke-<pid>-<时间>.json` 新回执并退出；核对实际版本、PID 及 `boot` 和 `content` 均为 `painted`。无回执、超时或进程残留不算成功。
 - 离线自检将上文命令的 Windows 内层文件名替换为 `pi-square.exe`。工作目录应为独立短路径；100 个字符的临时根有回归覆盖，不保证任意深目录。原测试版隔离数据需单独核验归属后回收，不能通过删除正式目录来恢复。
 
