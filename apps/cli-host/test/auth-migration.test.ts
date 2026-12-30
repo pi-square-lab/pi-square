@@ -1,6 +1,5 @@
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ENV_SERVER_URL } from "@pi-square/coding-agent/config";
 import { afterEach, expect, it, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
 import { createAgentRpcFixture } from "./support/agent-rpc-test-process.js";
@@ -14,8 +13,6 @@ it("只使用本产品的授权文档，不迁入旧登录、项目密钥或历�
 	const fixture = await createAgentRpcFixture();
 	try {
 		useCliHome(fixture.root);
-		// 显式提供隔离地址，避免首次启动把默认 serverUrl 补入旧设置。
-		vi.stubEnv(ENV_SERVER_URL, "http://127.0.0.1:1");
 		vi.stubEnv("PI_OFFLINE", "1");
 		vi.stubEnv("PI_SKIP_VERSION_CHECK", "1");
 		const auth = join(fixture.agentDir, "auth.json");

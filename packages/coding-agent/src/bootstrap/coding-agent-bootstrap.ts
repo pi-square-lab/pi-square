@@ -6,7 +6,6 @@ import {
 	collectCodingAgentExtensionRequirements,
 } from "../extensions/compatibility/index.js";
 import type { LoadExtensionsResult } from "../extensions/index.js";
-import { DEFAULT_SERVER_URL } from "../identity.js";
 import {
 	type CodingAgentModelRuntime,
 	DEFAULT_THINKING_LEVEL,
@@ -42,9 +41,9 @@ export interface CodingAgentBootstrapOptions extends CodingAgentBootstrapDiagnos
 	readonly agentDir: string;
 	readonly settingsManager: SettingsRuntime;
 	readonly authStorage: CodingAgentAuthRuntime;
+	/** 宿主在引导前装配模型目录及授权；不从旧设置推断服务端点。 */
 	readonly modelRegistry: CodingAgentModelRuntime;
 	readonly createResourceRuntime: CodingAgentBootstrapResourceFactory;
-	readonly serverUrlOverride?: string;
 }
 
 export interface CodingAgentBootstrap {
@@ -72,16 +71,6 @@ export async function createCodingAgentBootstrap(options: CodingAgentBootstrapOp
 	const { cwd, agentDir, settingsManager, authStorage, modelRegistry } = options;
 	const firstPass = parseArgs(options.args);
 	for (const error of settingsManager.drainErrors()) options.onSettingsError?.(error);
-
-	let serverUrl = options.serverUrlOverride || settingsManager.getServerUrl();
-	if (!serverUrl) {
-		settingsManager.setServerUrl(DEFAULT_SERVER_URL);
-		serverUrl = DEFAULT_SERVER_URL;
-	}
-	modelRegistry.setServerUrl(serverUrl);
-	modelRegistry.setServerToken(settingsManager.getServerToken());
-	modelRegistry.setServerTokenGetter(() => settingsManager.getServerTokenFresh());
-	await modelRegistry.loadRemoteModels();
 
 	const resourceLoader = options.createResourceRuntime({
 		cwd,

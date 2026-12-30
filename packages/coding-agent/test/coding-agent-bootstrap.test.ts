@@ -23,11 +23,19 @@ const plainModel: Model<"openai-responses"> = {
 describe("Coding Agent bootstrap", () => {
 	it("initializes rules from host-owned state and resource implementations", async () => {
 		const settingsManager = createInMemorySettingsRuntime();
+		settingsManager.setServerToken("synthetic");
+		const requests: string[] = [];
 		const authStorage = AuthStorage.inMemory();
 		const modelRegistry = createCodingAgentModelRuntime(authStorage, {
 			modelsJsonPath: "unused",
 			configFileSource: { exists: () => false, read: () => "" },
 			builtInModels: [plainModel],
+			remoteSource: {
+				fetch: async (url) => {
+					requests.push(String(url));
+					return new Response(null, { status: 401 });
+				},
+			},
 		});
 		const resourceLoader = emptyResourceRuntime();
 		const createResourceRuntime = vi.fn(() => resourceLoader);
@@ -42,6 +50,8 @@ describe("Coding Agent bootstrap", () => {
 			createResourceRuntime,
 		});
 		const initial = await resolveCodingAgentInitialModel(bootstrap);
+		expect(requests).toEqual([]);
+		expect(settingsManager.getServerUrl()).toBeUndefined();
 
 		expect(createResourceRuntime).toHaveBeenCalledWith(
 			expect.objectContaining({ cwd: "/workspace", agentDir: "/state", settings: settingsManager }),

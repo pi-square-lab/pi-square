@@ -5,7 +5,7 @@ import {
 	type CodingAgentBootstrapDiagnostics,
 	createCodingAgentBootstrap,
 } from "@pi-square/coding-agent/bootstrap";
-import { ENV_SERVER_URL, getAgentDir } from "@pi-square/coding-agent/config";
+import { getAgentDir } from "@pi-square/coding-agent/config";
 import { createExtensionRuntime } from "@pi-square/coding-agent/extensions";
 import { createCodingAgentAuthRuntime, createCodingAgentModelRuntime } from "@pi-square/coding-agent/host-services";
 import type { SessionResourceRuntime } from "@pi-square/coding-agent/resources";
@@ -64,7 +64,6 @@ export async function createCliCodingAgentBootstrap(
 		settingsManager,
 		authStorage,
 		modelRegistry,
-		serverUrlOverride: process.env[ENV_SERVER_URL],
 		createResourceRuntime: cliResources,
 		onSettingsError: options.onSettingsError ?? reportSettingsError,
 		onExtensionError: options.onExtensionError ?? reportExtensionError,

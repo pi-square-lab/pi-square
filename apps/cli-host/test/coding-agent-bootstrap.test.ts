@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_SERVER_URL } from "@pi-square/coding-agent/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
 import { useCliHome } from "./support/cli-home.js";
@@ -11,6 +10,7 @@ const originalOffline = process.env.PI_OFFLINE;
 const originalSkipVersionCheck = process.env.PI_SKIP_VERSION_CHECK;
 
 afterEach(async () => {
+	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 	await Promise.all(
 		temporaryDirectories.splice(0).map((directory) => rm(directory, { force: true, recursive: true })),
@@ -20,6 +20,33 @@ afterEach(async () => {
 });
 
 describe("CLI Coding Agent bootstrap", () => {
+	it.each([
+		{ offline: false, override: false },
+		{ offline: true, override: false },
+		{ offline: false, override: true },
+		{ offline: true, override: true },
+	])("启动和选模不使用旧服务配置 %j", async ({ offline, override }) => {
+		const args = offline ? ["--offline"] : [];
+		const root = await mkdtemp(join(tmpdir(), "cli-bootstrap-local-"));
+		temporaryDirectories.push(root);
+		const { agentDir } = useCliHome(root);
+		await mkdir(agentDir, { recursive: true });
+		const path = join(agentDir, "settings.json");
+		const settings = JSON.stringify({ serverUrl: "https://retired.invalid", serverToken: "synthetic" });
+		await writeFile(path, settings);
+		await writeFile(join(agentDir, "auth.json"), JSON.stringify({ local: { type: "api_key", key: "fixture" } }));
+		vi.stubEnv("PI_SQUARE_SERVER_URL", override ? "https://override.invalid" : undefined);
+		const requests: string[] = [];
+		vi.stubGlobal("fetch", async (input: string) => {
+			requests.push(input);
+			return new Response(null, { status: 401 });
+		});
+		const bootstrap = await createCliCodingAgentBootstrap({ args: [...args, "--list-models"], cwd: root });
+		expect(await bootstrap.modelRegistry.getApiKeyForProvider("local")).toBe("fixture");
+		expect(requests).toEqual([]);
+		expect(await readFile(path, "utf8")).toBe(settings);
+	});
+
 	it("owns Node paths, offline environment and state storage", async () => {
 		const root = await mkdtemp(join(tmpdir(), "cli-coding-agent-bootstrap-"));
 		temporaryDirectories.push(root);
@@ -70,7 +97,7 @@ describe("CLI Coding Agent bootstrap", () => {
 		expect(bootstrap).toMatchObject({ cwd, agentDir, parsed: { model: "test/plain-model" } });
 		expect(process.env.PI_OFFLINE).toBe("1");
 		expect(process.env.PI_SKIP_VERSION_CHECK).toBe("1");
-		expect(bootstrap.settingsManager.getServerUrl()).toBe(DEFAULT_SERVER_URL);
+		expect(bootstrap.settingsManager.getServerUrl()).toBeUndefined();
 		expect(bootstrap.modelRegistry.find("test", "plain-model")).toMatchObject({
 			api: "openai-responses",
 			id: "plain-model",
@@ -78,7 +105,7 @@ describe("CLI Coding Agent bootstrap", () => {
 		expect(bootstrap.modelRegistry.find("test", "plain-model")?.transportPreference).toBeUndefined();
 		expect(bootstrap.resourceLoader.getSkills()).toEqual({ skills: [], diagnostics: [] });
 		const persistedSettings: unknown = JSON.parse(await readFile(join(agentDir, "settings.json"), "utf8"));
-		expect(persistedSettings).toMatchObject({ serverUrl: DEFAULT_SERVER_URL });
+		expect(persistedSettings).not.toHaveProperty("serverUrl");
 		expect(persistedSettings).toMatchObject({ transport: "auto" });
 		expect(bootstrap.resourceLoader.getExtensions().extensions).toEqual([]);
 		await expect(
