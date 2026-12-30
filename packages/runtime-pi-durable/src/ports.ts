@@ -84,6 +84,17 @@ export function assemble(
 	const { binding, projection, modes, events } = session;
 	const { sessionId, agentId, model, cwd, read } = binding;
 	const messages = () => selectConversationDocumentMessages(projection.document);
+	let countedRevision: number | undefined;
+	let count = 0;
+	function messageCount() {
+		// 同一提交会因流、队列和忙碌状态多次刷新。只缓存数值，不保留旧分支正文。
+		const { revision } = projection.document;
+		if (revision !== countedRevision) {
+			count = messages().length;
+			countedRevision = revision;
+		}
+		return count;
+	}
 	const active = rows.find((row) => row.conversationId === session.root.id);
 	if (!active || active.id !== sessionId || active.path !== (session.branchPath ?? session.path))
 		throw new Error("Missing trusted Durable family directory");
@@ -169,7 +180,7 @@ export function assemble(
 					model: model.readCurrentModel(),
 					thinkingLevel: model.readThinkingLevel(),
 					isStreaming: projection.active !== undefined,
-					messageCount: messages().length,
+					messageCount: messageCount(),
 					contextWindow: model.readCurrentModel()?.contextWindow ?? 0,
 					contextPercent: null,
 					activeToolNames: session.bridge.product?.activeNames() ?? (read ? [read.name] : []),

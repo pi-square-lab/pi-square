@@ -42,17 +42,37 @@ export function encode(value: unknown, limit = maxBytes): string {
 	return wire;
 }
 
+// 无 reviver 的 JSON.parse 不会产生访问器、原型实例、稀疏数组或符号键。
+// 仍需拒绝超深结构、原型键和溢出到 Infinity 的合法数字文本。
+function validParsed(value: DurableJson, depth: number): boolean {
+	if (depth > 32) return false;
+	if (value === null || typeof value !== "object") return typeof value !== "number" || Number.isFinite(value);
+	if (Array.isArray(value)) {
+		for (const item of value) if (!validParsed(item, depth + 1)) return false;
+	} else {
+		for (const key of Object.keys(value)) {
+			if (key === "__proto__" || !validParsed(value[key], depth + 1)) return false;
+		}
+	}
+	return true;
+}
+
+export function parseDurableJson(data: string, depth = 0): DurableJson {
+	const value: DurableJson = JSON.parse(data);
+	if (!validParsed(value, depth)) throw new Error("Invalid protocol data");
+	return value;
+}
+
 export function decodeEnvelope(data: string): Frame {
-	const frame: unknown = JSON.parse(data);
-	if (!isJson(frame) || !Value.Check(envelope, frame)) throw new Error("Invalid envelope");
+	const frame: unknown = parseDurableJson(data);
+	if (!Value.Check(envelope, frame)) throw new Error("Invalid envelope");
 	return frame;
 }
 
 export function decodeWire(data: unknown) {
 	if (typeof data !== "string" || Buffer.byteLength(data) > maxBytes) throw new Error("Invalid frame");
-	const frame: unknown = JSON.parse(data);
-	if (!isJson(frame) || !(Value.Check(envelope, frame) || Value.Check(partSchema, frame)))
-		throw new Error("Invalid envelope");
+	const frame: unknown = parseDurableJson(data);
+	if (!(Value.Check(envelope, frame) || Value.Check(partSchema, frame))) throw new Error("Invalid envelope");
 	return frame;
 }
 

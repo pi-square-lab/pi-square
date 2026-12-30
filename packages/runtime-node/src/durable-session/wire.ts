@@ -21,11 +21,16 @@ export function dto(value: unknown): DurableJson {
 	if (typeof value === "number" && Number.isFinite(value)) return value;
 	if (Array.isArray(value)) return value.map(dto);
 	if (value && typeof value === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-		return Object.fromEntries(
-			Object.entries(value)
-				.filter(([, v]) => v !== undefined)
-				.map(([k, v]) => [k, dto(v)]),
-		);
+		const source = value as Record<string, unknown>;
+		const result: Record<string, DurableJson> = {};
+		// 大历史逐行投影，不为每个字段构造临时键值对和中间数组。
+		for (const key of Object.keys(source)) {
+			const field = source[key];
+			if (field === undefined) continue;
+			if (key === "__proto__") throw new Error("Invalid session DTO");
+			result[key] = dto(field);
+		}
+		return result;
 	}
 	throw new Error("Invalid session DTO");
 }

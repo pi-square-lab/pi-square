@@ -12,7 +12,7 @@ import {
 import { modelContextLimit, modelContextPage } from "../durable-protocol/contract.js";
 import type { DurableContext, DurableHandlers, DurableParams } from "../durable-protocol/index.js";
 import { waitForReply } from "../durable-protocol/peer.js";
-import { isJson } from "../durable-protocol/transport.js";
+import { isJson, parseDurableJson } from "../durable-protocol/transport.js";
 import { dto, type Peer, record } from "./wire.js";
 
 type ModelRequest = DurableParams<"model.request">;
@@ -56,9 +56,7 @@ async function readContext(
 			page.copy(bytes, offset);
 		}
 		if (digest(bytes) !== pages.digest) throw new Error("Model context mismatch");
-		const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-		if (!isJson(value, 2)) throw new Error("Invalid model data");
-		return value;
+		return parseDurableJson(new TextDecoder("utf-8", { fatal: true }).decode(bytes), 2);
 	} finally {
 		receiving -= bytes.length;
 		bytes.fill(0);

@@ -439,6 +439,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			method === "detach" ? stream.tokenFor((params as DurableParams<"detach">).streamId) : undefined;
 		if (method === "detach" && !subscription) throw error("revoked");
 		let frame: RequestFrame;
+		let single: string | undefined;
 		let bytes = 0;
 		try {
 			// 先校验并固定纯 JSON，再检查具体命令；不得为选择上限而触发调用方的 getter。
@@ -466,7 +467,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			frame = copy;
 			const size = Buffer.byteLength(wire);
 			if (size > frameLimit(frame, role, peer)) throw error("invalid");
-			if (size > maxBytes && pagedInput(method)) bytes = size;
+			if (size <= maxBytes) single = wire;
+			else if (pagedInput(method)) bytes = size;
 		} catch {
 			throw error("invalid");
 		}
@@ -492,7 +494,15 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				reject(error("expired"));
 			}, deadline - Date.now());
 			pending.set(requestId, { resolve, reject, timer, frame, method });
-			send(frame);
+			// 单帧已按实际方向、方法和字节数校验；直接发送与本地快照对应的不可变原文。
+			if (single === undefined) send(frame);
+			else if (!stopped) {
+				try {
+					transport.send(single);
+				} catch {
+					close("disconnected");
+				}
+			}
 		});
 		try {
 			const reply = await result;

@@ -93,7 +93,12 @@ if (import.meta.main) {
 		process.send?.([controller.current("worker")?.child.pid, controller.current("host")?.child.pid]);
 	} else if (role === "worker" || role === "host") {
 		const epoch = Number(process.env.PI_SQUARE_DURABLE_EPOCH);
-		if (process.env.PI_SQUARE_TEST_PRIVATE || process.execArgv.length || process.env.NODE_OPTIONS) {
+		if (
+			process.env.PI_SQUARE_TEST_PRIVATE ||
+			process.execArgv.length !== 1 ||
+			process.execArgv[0] !== "--max-semi-space-size=8" ||
+			process.env.NODE_OPTIONS
+		) {
 			throw new Error("Unexpected parent state");
 		}
 		if (mode === "consume-input") (await readDurableHostInput()).fill(0);

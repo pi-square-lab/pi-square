@@ -47,13 +47,17 @@ it("编辑早期提问另开同级分支，原支可切回；重开、分页和�
 	await session.prompt("original-question");
 	const old = session.readDocument().entries.at(-2)!.id;
 	await session.prompt("old-child");
+	expect(session.readState().messageCount).toBe(6);
 	const tip = session.readDocument().activeLeafId;
 	await expect(session.navigateForEdit(old)).resolves.toEqual({ text: "original-question", cancelled: false });
+	expect(session.readState().messageCount).toBe(2);
 	await session.prompt("replacement-question");
+	expect(session.readState().messageCount).toBe(4);
 	const next = session.readDocument().entries.at(-2)!.id;
 	expect(frames.at(-1)).toContain("shared-start");
 	expect(frames.at(-1)).not.toContain("original-question");
 	await expect(session.switchBranch(old)).resolves.toEqual({ leafId: tip });
+	expect(session.readState().messageCount).toBe(6);
 	await session.prompt("original-again");
 	expect(frames.at(-1)).toContain("old-child");
 	expect(frames.at(-1)).not.toContain("replacement-question");
@@ -66,6 +70,7 @@ it("编辑早期提问另开同级分支，原支可切回；重开、分页和�
 	await expect(openQueue(directory, {}, path)).rejects.toThrow();
 	const restored = await open(path);
 	expect(restored.readHistory()).toEqual(history);
+	expect(restored.readState().messageCount).toBe(4);
 	expect(frames).toHaveLength(5);
 	await restored.prompt("after-reopen");
 	expect(frames.at(-1)).toContain("replacement-question");

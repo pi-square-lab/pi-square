@@ -100,7 +100,8 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		const epoch = ++epochs[role];
 		const provide = inputs[role];
 		const child = fork(entry, [...(spec.args?.(epoch) ?? [])], {
-			execArgv: [],
+			// 反复重开会短时分配整段历史；限制每个私有进程的新生代，不压低长期存活对象的上限。
+			execArgv: ["--max-semi-space-size=8"],
 			stdio: [provide ? "pipe" : "ignore", "ignore", "ignore", "ipc"],
 			env: {
 				SystemRoot: process.env.SystemRoot,
