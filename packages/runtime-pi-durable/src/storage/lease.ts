@@ -92,11 +92,18 @@ async function prepareScratch(scratch: string, expected: string, journal: boolea
 		`${name}-shm`,
 	]);
 	if (journal) files.push("source.sqlite-journal");
+	// 仅并行处理固定的 9–10 个空占位；任一失败也须等其余写入退出才能交锁。
+	const pending = await Promise.allSettled(
+		files.map(async (name) => {
+			const target = join(scratch, name);
+			await writeFile(target, "", { flag: "wx", mode: 0o600 });
+			return (await fileInfo(target)).identity;
+		}),
+	);
 	const identities: Record<string, string> = {};
-	for (const name of files) {
-		const target = join(scratch, name);
-		await writeFile(target, "", { flag: "wx", mode: 0o600 });
-		identities[name] = (await fileInfo(target)).identity;
+	for (const [index, result] of pending.entries()) {
+		if (result.status === "rejected") throw result.reason;
+		identities[files[index]] = result.value;
 	}
 	const handle = await open(marker, "wx", 0o600);
 	try {
