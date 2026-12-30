@@ -1,6 +1,4 @@
 import type { Server } from "node:http";
-import { serve } from "@hono/node-server";
-import { Hono } from "hono";
 import { ActionRpcError } from "./errors.js";
 import { parseLocalRpcRequest } from "./protocol.js";
 import type {
@@ -94,6 +92,9 @@ export async function startLocalRpcServer(
 	options: StartLocalRpcServerOptions,
 ): Promise<LocalRpcServerHandle> {
 	const host = options.host ?? "127.0.0.1";
+	const requestedPort = options.port ?? 0;
+	// 仅使用客户端或存储根解析的私有进程不需要加载 HTTP 服务端。
+	const [{ serve }, { Hono }] = await Promise.all([import("@hono/node-server"), import("hono")]);
 	const app = new Hono();
 
 	app.get("/health", (c) => c.json({ ok: true }));
@@ -117,7 +118,7 @@ export async function startLocalRpcServer(
 			{
 				fetch: app.fetch,
 				hostname: host,
-				port: options.port ?? 0,
+				port: requestedPort,
 			},
 			(info) => {
 				resolve({ server, port: info.port });
