@@ -28,6 +28,24 @@
 - `9f32f66e`：[暂存测试](../../../apps/desktop/scripts/windows-sandbox-packaging.test.mjs)修前第 49 行四例未拒绝空文件、硬链接、目录联接及复用目标。修后 6 项通过。[验签测试](../../../apps/desktop/scripts/verify-windows-update-trust.test.ts)修前第 100 行无沙盒策略也返回目标版本。修后 21 项通过，包括 Windows 对未签名样品的拒绝。签发正例仍使用临时 Ed25519 密钥和替代的 Authenticode 结果；不证明平台信任。旧外部策略须按 [ADR](../../adr/windows-candidate-layout.md) 补齐 `sandboxSha256`。
 - `check:quick`、定向 TypeScript 检查、两个原生 Go 测试入口通过。Windows 打包与选择器 `test:impact` 首轮在 `quality-gates.test.mjs:488` 的 WDIO 锁文件选择超过 5 秒，原时限单测和后续两套 217 项通过。该数字包含包装器，不与子用例相加。验签套件经仓库 Vitest 包装器单独运行，未展开 Desktop 的 25 个前置构建。未跑全量或发布门禁。
 
+## 路线 A：独立命令沙盒（2026-12-30 接续）
+
+**从缺少本地三件套推进至 x64 本地 QA，仍为 G0。** 按 Apache-2.0 从 [Tengen Sandbox 固定源码](https://github.com/tengen-agent/tengen-sandbox/tree/95b234401387c0246bad5ec774551ef83c46cb9f)独立分离，保留 OpenAI Codex 上游声明。匿名取得的是源码，不是旧发行包。新仓未关联发布远端，移除自动发布工作流。独立仓未配置 Git 作者，不从旧仓借用；本地候选按 Git **树** `38983439edc5e4aa47cf62a83c15ca24de44d644` 标识，`commit: null`，不能将上游提交当作本次提交。源码 ZIP 的 429 个文件逐一与索引对象核对，SHA-256 `af5458ad533fbc380bbb15b7320cd958544d433efbd8cb50deb0a1fae407a3fb`。
+
+- 独立账户、组、服务、注册表、管道、私有桌面、辅助程序和状态目录；14 个 WFP 标识与上游无交集。首次设置拒绝替换同名账户或组，WFP 失败不完成初始化。停用旧 Home 环境回退。`--codex-home` 只保留为[受管命令](../../../packages/runtime-node/src/sandbox/commands/windows-host.ts)已有的显式路径参数，必须是专属目录。非提权路径不追加共享空设备 ACL，不写旧用户的命令辅助目录。
+- Windows x64，Rust/Cargo 1.99.1 MSVC，独立用户环境、缓存和临时目录，冻结依赖、低优先级双任务编译、单线程测试。上游空遥测测试缺两个字段，修复后 `setup.rs:491` 复现同版异账户标记仍被接受。身份校验收紧后两项旧代理测试使用非产品账户名，改用专属名称并保留原断言。真实 `cmd /d /s /c` 带引号文件名在 `restricted_command.rs:67` 失败，修复脚本引号处理后通过。
+- 定向库测试 100 项通过，另有 188 项未选。Release 三组共 6 项通过：PE 的 `asInvoker` 清单、被动探针与缺件拒绝、旧环境及错误配置拒绝、显式根和禁网不降级、真实受限令牌命令、真实超时子树回收。实测普通工作区和带空格文件名可写，私有子目录、根外和只读工作区拒写；显式变量可见、父进程哨兵未传递、退出码 23 保留。3 秒超时退出 192，核对孙进程就绪和对应 PID 退出。以上不是完整账户后端的主动验证。
+- `--capabilities --json` 的八项为被动声明。未执行完整初始化，不宣称显式读取根、拒读、独立临时根、系统级禁网、系统账户清理或与真实 Tengen 共存通过。完整后端还需在可还原客体另行获准配置。没有将本地构建写入 CI 固定源、正式信任策略或日常安装目录。
+
+本地 `scripts/qa.ps1 -Staged` 首次外层命令 160 秒中断；重跑时将 Cargo 的 `release` 与 `release/deps` 硬链接误判为交付链接。改为复制受测二进制并核验目标无链接、摘要一致。最终运行退出 0。用 [Desktop 暂存入口](../../../apps/desktop/scripts/windows-sandbox-packaging.mjs)在独立临时目录复查 x64 PE、归档、清单、Release 文件和暂存副本一致，运行暂存 Host 的被动探针。三程序的系统验签均为 `NotSigned`。下表只标识本次本地样品，不能作为带外信任批准。
+
+| 样品 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| 本地 QA ZIP | 3557377 | `f7b953bf47cb01bcb96ff316963ca44512cb087e12c504af9f040d038c8f838b` |
+| Host | 4263936 | `7b58fcb4c5ca07f14ff4028a9b2476cb46353f12a2a1c37f4f5461417e9fcf7c` |
+| Setup | 1601024 | `035dbc314563f0f6a0156bc836dc77f15b0254adcc5f0eebb160b1fa92efca82` |
+| Runner | 2047488 | `fef30c316dbc10074a8f1812676f4da4d15210e9159dab393d8b10a3a40df27e` |
+
 ## 下一轮准入
 
 1. 使用另行指定的可还原 Windows x64 客体和普通测试用户。关闭共享可写目录、凭据透传及非必要网络，记录快照标识。只放入新生成的测试状态和只读制品，不导入真实用户根、密钥、登录态或旧证书。不提权、不改系统信任、不让安装器关进程或重启。状态未知或权限不足立即停止。
