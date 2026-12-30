@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+	AIAbortedError,
 	type Api,
 	type AssistantMessageEvent,
 	type Context,
@@ -222,7 +223,7 @@ export function hostModelHandlers(
 					tools: context.tools,
 				} as unknown as Context;
 				const source = dispatch(model, input, options);
-				const cancel = () => source.end();
+				const cancel = () => source.fail(new AIAbortedError());
 				signal.addEventListener("abort", cancel, { once: true });
 				if (signal.aborted) cancel();
 				try {
@@ -356,14 +357,15 @@ export function workerModelStream() {
 				void host.request("model.abort", { id }).catch(() => host.close());
 			}
 			signal?.addEventListener("abort", cancel, { once: true });
-			// 缺少终帧时结束迭代，原模型桥会结算为协议失败而非成功或重试。
+			// 仅调用方明确中止时报告取消。断连或无终帧返回仍是协议失败，不能冒充已取消。
 			function finish() {
 				signal?.removeEventListener("abort", cancel);
 				const flight = flights.get(id);
 				if (!flight) return;
 				flights.delete(id);
 				releaseContext(flight);
-				stream.end();
+				if (signal?.aborted) stream.fail(new AIAbortedError());
+				else stream.end();
 			}
 			void host
 				.request("model.request", request, { requestId: id, deadline: Date.now() + 600_000 })

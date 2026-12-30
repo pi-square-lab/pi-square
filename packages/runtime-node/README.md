@@ -87,6 +87,8 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。物理帧仍为 128 KiB。超过 120 KiB 的模型上下文按原连接、原请求逐页拉取，最高 4 MiB；共享 Worker 传输实例和 Host 进程各有 16 MiB 上下文缓冲限额。`model.event` 和 Worker 订阅事件支持最大 4 MiB 的逻辑信封，未确认订阅窗口同时限制 32 条与 16 MiB。见[双向回归及边界](../../docs/agent/durable-runtime/10-m3-evidence.md#模型上下文与长回复)。
 
+[流中取消](test/durable-model-cancellation.test.ts)：Worker 调用方明确中止时，两端尚未结算的模型流以 `AI_ABORTED` 拒绝。没有取消信号而缺少终帧的流仍以 `AI_STREAM_PROTOCOL_FAILED` 拒绝。二者均不能自动重发，取消本地等待也不证明外部效果已撤销。
+
 `hostModelHandlers` 的 `additionalModels?: readonly Model<Api>[]` 仅由宿主在绑定时指定。所有候选必须与主模型的 `provider`、`api`、`baseUrl`、`gatewayUrl` 和请求头一致，模型 ID 不得为空、带首尾空白或重复。这些备选沿用主模型的凭据解析器。
 
 另可通过 `additionalServices: [{ model, resolveCredential }]` 明确绑定一个额外服务。它必须使用不同的 `provider` 和相同的 `api`，允许与主服务使用同一模型 ID。启用时，主模型、同服务备选和额外模型都必须是非推理模型，不得设置 `gatewayUrl` 或自定义请求头。端点只允许 HTTPS 或 `127.0.0.1` 的 HTTP，不得带认证信息、查询串或片段。`provider` 和 `id` 各为 1–128 个 ASCII 字母、数字、点、下划线或连字符，以字母或数字开头，完整键至多 256 个字符。
