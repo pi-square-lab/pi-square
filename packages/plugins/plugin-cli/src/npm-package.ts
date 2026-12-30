@@ -55,27 +55,23 @@ function parsePackOutput(stdout: string): NpmPackResult {
 	};
 }
 
-function npmInvocation(): { command: string; args: string[] } {
+function spawnNpm(args: string[]) {
+	// 先筛选变量名，不读取旧产品的值；保留 npm 的私服、代理等正常设置。
+	const env: NodeJS.ProcessEnv = Object.create(null);
+	for (const key of Object.keys(process.env)) if (!/^TENGEN2?_/i.test(key)) env[key] = process.env[key];
 	const npmExecPath = process.env.npm_execpath;
-	if (npmExecPath) {
-		return { command: process.execPath, args: [npmExecPath] };
-	}
-	return { command: process.platform === "win32" ? "npm.cmd" : "npm", args: [] };
+	const command = npmExecPath ? process.execPath : process.platform === "win32" ? "npm.cmd" : "npm";
+	return spawn(command, npmExecPath ? [npmExecPath, ...args] : args, {
+		env,
+		shell: false,
+		windowsHide: true,
+		stdio: ["ignore", "pipe", "pipe"],
+	});
 }
 
 export const runNpmPack: NpmPackRunner = async (packageSpec, destination) => {
-	const invocation = npmInvocation();
-	const args = [
-		...invocation.args,
-		"pack",
-		packageSpec,
-		"--ignore-scripts",
-		"--json",
-		"--pack-destination",
-		destination,
-	];
 	const output = await new Promise<string>((resolvePromise, rejectPromise) => {
-		const child = spawn(invocation.command, args, { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawnNpm(["pack", packageSpec, "--ignore-scripts", "--json", "--pack-destination", destination]);
 		let stdout = "";
 		let stderr = "";
 		child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
@@ -100,15 +96,9 @@ export const runNpmPack: NpmPackRunner = async (packageSpec, destination) => {
  * 请求等于把那套配置重写一遍。查不到（离线、私服没有这个包）返回 undefined，调用方降级。
  */
 export async function readLatestNpmVersion(packageName: string): Promise<string | undefined> {
-	const invocation = npmInvocation();
-	const args = [...invocation.args, "view", packageName, "version", "--json"];
 	try {
 		const output = await new Promise<string>((resolvePromise, rejectPromise) => {
-			const child = spawn(invocation.command, args, {
-				shell: false,
-				windowsHide: true,
-				stdio: ["ignore", "pipe", "pipe"],
-			});
+			const child = spawnNpm(["view", packageName, "version", "--json"]);
 			let stdout = "";
 			child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
 				stdout += chunk;
