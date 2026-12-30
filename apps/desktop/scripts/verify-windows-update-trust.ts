@@ -5,7 +5,7 @@ import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 
-// 只验证签名环境交出的候选，不下载、安装、发布或给 QA 应用配置更新源。
+// 只读核验候选和可选的安装副本，不下载、安装、发布或给 QA 应用配置更新源。
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const version = z.string().regex(/^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/);
 const target = z.strictObject({
@@ -29,10 +29,26 @@ const policy = z.strictObject({
 	channel: target.shape.channel,
 });
 
+function localPath(input: string) {
+	const path = resolve(input);
+	if (!input.trim() || path.startsWith("\\\\")) throw new Error("Expected a local verification path");
+	return path;
+}
+
+function inside(root: string, path: string) {
+	const location = relative(root, path);
+	return !isAbsolute(location) && location !== ".." && !location.startsWith(`..${sep}`);
+}
+
+async function checkDirectory(path: string) {
+	if (!(await lstat(path)).isDirectory() || (await realpath(path)) !== path)
+		throw new Error("Invalid pi-square layout directory");
+}
+
 async function regular(path: string, limit = Infinity) {
 	const file = await lstat(path);
 	if (!file.isFile() || file.nlink !== 1 || file.size === 0 || file.size > limit || (await realpath(path)) !== path)
-		throw new Error("Expected a local, non-linked candidate file");
+		throw new Error("Expected a local, non-linked verification file");
 }
 
 async function hash(path: string) {
@@ -42,22 +58,25 @@ async function hash(path: string) {
 }
 
 // 摘要覆盖整个版本目录，包括解包的原生模块、动态导入和空文件；不采用本机区域排序。
-async function verifyLayout(root: string, manifest: z.infer<typeof target>) {
+async function verifyLayout(root: string, manifest: z.infer<typeof target>, certificate: string) {
 	const pointer = join(root, "current.json");
 	await regular(pointer, 16384);
 	const expected = `${JSON.stringify({ product: manifest.product, version: manifest.version })}\n`;
 	if (!(await readFile(pointer)).equals(Buffer.from(expected))) throw new Error("Unexpected pi-square layout pointer");
+	await verifyExecutable(join(root, "pi-square.exe"), manifest.launcher, certificate);
+	await checkDirectory(join(root, "versions"));
 	const base = join(root, "versions", manifest.version);
+	await checkDirectory(base);
+	await verifyExecutable(join(base, "pi-square.exe"), manifest.application, certificate);
 	const tree = createHash("sha256");
 	let archive = false;
 	async function walk(directory: string, prefix: string) {
-		if (!(await lstat(directory)).isDirectory() || (await realpath(directory)) !== directory)
-			throw new Error("Invalid pi-square layout directory");
 		for (const name of (await readdir(directory)).sort()) {
 			const file = join(directory, name);
 			const entry = await lstat(file);
 			const key = prefix + name;
 			if (entry.isDirectory()) {
+				await checkDirectory(file);
 				await walk(file, `${key}/`);
 				continue;
 			}
@@ -84,9 +103,32 @@ try { [BitConverter]::ToString($hash.ComputeHash($s.SignerCertificate.RawData)).
 finally { $hash.Dispose() }
 `;
 
-export async function verifyWindowsUpdateTrust(directory: string, trusted: unknown) {
+async function verifyExecutable(path: string, sha256: string, certificate: string) {
+	await regular(path);
+	if ((await hash(path)) !== sha256) throw new Error("Mismatched pi-square update digest");
+	const systemRoot = process.env.SystemRoot;
+	if (process.platform !== "win32" || !systemRoot || !isAbsolute(systemRoot)) throw new Error("Windows is required");
+	const shell = join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+	const signer = childProcess.execFileSync(shell, ["-NoProfile", "-NonInteractive", "-Command", inspect], {
+		env: { SystemRoot: systemRoot, PI_SQUARE_VERIFY_FILE: path },
+		windowsHide: true,
+		timeout: 30000,
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "pipe"],
+	});
+	if (signer.trim() === "untrusted") throw new Error("Expected a valid timestamped Authenticode signature");
+	if (signer.trim() !== certificate || (await hash(path)) !== sha256)
+		throw new Error("Unexpected pi-square signer or changed artifact");
+}
+
+export async function verifyWindowsUpdateTrust(directory: string, trusted: unknown, installedDirectory?: string) {
 	const expected = policy.parse(trusted);
-	const root = resolve(directory);
+	const root = localPath(directory);
+	const installed = installedDirectory === undefined ? undefined : localPath(installedDirectory);
+	if (installed && (inside(root, installed) || inside(installed, root)))
+		throw new Error("Candidate and installed directories must be separate");
+	await checkDirectory(root);
+	if (installed) await checkDirectory(installed);
 	const json = join(root, "pi-square-update.json");
 	const signature = `${json}.sig`;
 	await regular(json, 16384);
@@ -102,40 +144,23 @@ export async function verifyWindowsUpdateTrust(directory: string, trusted: unkno
 	const next = manifest.version.split(".").map(Number);
 	const changed = next.findIndex((part, index) => part !== current[index]);
 	if (changed < 0 || next[changed] < current[changed]) throw new Error("Expected a newer pi-square version");
-	const files = [
-		[join(root, `pi-square-${manifest.version}-win-${manifest.arch}.exe`), manifest.installer],
-		[join(root, "pi-square.exe"), manifest.launcher],
-		[join(root, "versions", manifest.version, "pi-square.exe"), manifest.application],
-	] as const;
-	for (const [path, sha256] of files) {
-		await regular(path);
-		if ((await hash(path)) !== sha256) throw new Error("Mismatched pi-square update digest");
-		const systemRoot = process.env.SystemRoot;
-		if (process.platform !== "win32" || !systemRoot || !isAbsolute(systemRoot)) throw new Error("Windows is required");
-		const shell = join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-		const signer = childProcess.execFileSync(shell, ["-NoProfile", "-NonInteractive", "-Command", inspect], {
-			env: { SystemRoot: systemRoot, PI_SQUARE_VERIFY_FILE: path },
-			windowsHide: true,
-			timeout: 30000,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
-		});
-		if (signer.trim() === "untrusted") throw new Error("Expected a valid timestamped Authenticode signature");
-		if (signer.trim() !== expected.certificateSha256 || (await hash(path)) !== sha256)
-			throw new Error("Unexpected pi-square signer or changed artifact");
-	}
-	await verifyLayout(root, manifest);
+	const installer = join(root, `pi-square-${manifest.version}-win-${manifest.arch}.exe`);
+	await verifyExecutable(installer, manifest.installer, expected.certificateSha256);
+	await verifyLayout(root, manifest, expected.certificateSha256);
+	// 安装副本不提供自己的清单或信任根，必须匹配本次已通过验签的同一份候选。
+	if (installed) await verifyLayout(installed, manifest, expected.certificateSha256);
 	if (Date.parse(manifest.expires) <= Date.now()) throw new Error("Expired pi-square update target");
 	return { version: manifest.version, arch: manifest.arch, channel: manifest.channel };
 }
 
 if (import.meta.main) {
-	const [, , directory, policyFile] = process.argv;
-	if (process.platform !== "win32" || process.argv.length !== 4)
-		throw new Error("Expected Windows, candidate directory and trusted policy");
-	const path = resolve(policyFile);
-	const location = relative(resolve(directory), path);
-	if (!isAbsolute(location) && !location.startsWith(`..${sep}`)) throw new Error("Policy must be outside the candidate");
+	const [, , directory, policyFile, option, installed] = process.argv;
+	const withInstalled = process.argv.length === 6 && option === "--installed" && installed.trim().length > 0;
+	if (process.platform !== "win32" || (process.argv.length !== 4 && !withInstalled))
+		throw new Error("Expected Windows, candidate directory, trusted policy and optional --installed <directory>");
+	const path = localPath(policyFile);
+	if (inside(localPath(directory), path) || (installed && inside(localPath(installed), path)))
+		throw new Error("Policy must be outside the candidate and installed directories");
 	await regular(path, 16384);
-	console.log(await verifyWindowsUpdateTrust(directory, JSON.parse(await readFile(path, "utf8"))));
+	console.log(await verifyWindowsUpdateTrust(directory, JSON.parse(await readFile(path, "utf8")), installed));
 }
