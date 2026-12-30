@@ -2,6 +2,8 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { defaultCodingToolArchiveOperations, detectSupportedImageMimeTypeFromBuffer } from "../src/coding/index.js";
+import { createNodeDynamicModuleLoader } from "../src/host/index.js";
 
 const loaded = vi.hoisted(() => new Set<string>());
 vi.mock("@mariozechner/jiti", async (original) => {
@@ -18,10 +20,7 @@ vi.mock("extract-zip", async (original) => {
 });
 
 it("loads optional tool dependencies only when the host uses the corresponding feature", async () => {
-	const { createNodeDynamicModuleLoader } = await import("../src/host/index.js");
-	const { defaultCodingToolArchiveOperations, detectSupportedImageMimeTypeFromBuffer } = await import(
-		"../src/coding/index.js"
-	);
+	// hoisted 探针覆盖入口导入；用例计时不包含 Vitest 首次转译整个宿主依赖图。
 	const loader = createNodeDynamicModuleLoader(import.meta.url);
 	expect([...loaded]).toEqual([]);
 	const dir = await mkdtemp(join(tmpdir(), "runtime-host-load-"));
