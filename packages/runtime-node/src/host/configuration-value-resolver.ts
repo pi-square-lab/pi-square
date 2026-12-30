@@ -14,6 +14,14 @@ export interface NodeConfigurationValueResolver {
 const EXPLICIT_ENV_PATTERN = /^env:([A-Z_][A-Z0-9_]*)$/i;
 const SHELL_ENV_PATTERN = /^\$(?:\{([A-Z_][A-Z0-9_]*)\}|([A-Z_][A-Z0-9_]*))$/;
 const COMMAND_PREFIX_PATTERN = /^cmd:([\s\S]+)$/i;
+const retiredName = /^TENGEN2?_/i;
+
+// 先按名称过滤，不能枚举键值对后才丢弃旧产品凭据。
+function commandEnvironment() {
+	const env: NodeJS.ProcessEnv = Object.create(null);
+	for (const key of Object.keys(process.env)) if (!retiredName.test(key)) env[key] = process.env[key];
+	return env;
+}
 
 /** Resolves literal, environment-backed, and `!command` / `cmd:...` configuration values for Node hosts. */
 export function createNodeConfigurationValueResolver(
@@ -30,6 +38,7 @@ export function createNodeConfigurationValueResolver(
 		let result: string | undefined;
 		try {
 			const output = execSync(command, {
+				env: commandEnvironment(),
 				encoding: "utf-8",
 				timeout: commandTimeoutMs,
 				stdio: ["ignore", "pipe", "ignore"],
@@ -51,14 +60,12 @@ export function createNodeConfigurationValueResolver(
 		if (commandMatch?.[1]) return resolveCommand(commandMatch[1]);
 
 		// 显式环境变量引用（env:VAR / $VAR / ${VAR}）未设置时必须返回 undefined，绝不把占位文本当作密钥发出。
-		const explicitEnvMatch = EXPLICIT_ENV_PATTERN.exec(trimmed);
-		if (explicitEnvMatch?.[1]) return environment[explicitEnvMatch[1]] || undefined;
-
-		const shellEnvMatch = SHELL_ENV_PATTERN.exec(trimmed);
-		const shellEnvName = shellEnvMatch?.[1] ?? shellEnvMatch?.[2];
-		if (shellEnvName) return environment[shellEnvName] || undefined;
-
-		return environment[trimmed] || value;
+		const explicit = EXPLICIT_ENV_PATTERN.exec(trimmed)?.[1];
+		const shell = SHELL_ENV_PATTERN.exec(trimmed);
+		const reference = explicit ?? shell?.[1] ?? shell?.[2];
+		const key = reference ?? trimmed;
+		if (retiredName.test(key) || /^\$\{?tengen2?_/i.test(trimmed)) return undefined;
+		return environment[key] || (reference ? undefined : value);
 	};
 
 	return {

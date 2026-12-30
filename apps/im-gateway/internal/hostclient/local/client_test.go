@@ -50,12 +50,26 @@ func main() {
 	crash := flag.Bool("crash", false, "")
 	silent := flag.Bool("silent", false, "")
 	echo := flag.Bool("echo", false, "")
+	checkEnv := flag.Bool("check-env", false, "")
 	// Accept and ignore the flags coding-agent itself uses so the test
 	// invocation looks realistic.
 	_ = flag.String("mode", "rpc", "")
 
 	_ = flag.String("session", "", "")
 	flag.Parse()
+
+	if *checkEnv {
+		for _, name := range []string{"TENGEN_TEST_PARENT", "TeNgEn2_TEST_PARENT", "tengen_TEST_EXTRA", "TENGEN2_TEST_EXTRA"} {
+			if _, ok := os.LookupEnv(name); ok {
+				fmt.Fprintln(os.Stderr, "retired environment variable inherited:", name)
+				os.Exit(3)
+			}
+		}
+		if os.Getenv("PI_SQUARE_TEST_CLI") != "override=value" || os.Getenv("TENGEN3_TEST_CLI") != "keep" || os.Getenv("OTHER_TENGEN_TEST_CLI") != "TENGEN_KEEP" {
+			fmt.Fprintln(os.Stderr, "unexpected non-retired environment")
+			os.Exit(4)
+		}
+	}
 
 	if *lock {
 		// Optional padding ahead of the lock line: more than a pipe buffer's
@@ -199,6 +213,31 @@ func TestOpenSession_HandshakeSuccess(t *testing.T) {
 
 	if sess.SessionPath() == "" {
 		t.Error("SessionPath should be set")
+	}
+}
+
+func TestOpenSession_ChildEnvironment(t *testing.T) {
+	bin := buildFakeAgent(t)
+	t.Setenv("TENGEN_TEST_PARENT", "synthetic")
+	t.Setenv("TeNgEn2_TEST_PARENT", "synthetic")
+	t.Setenv("PI_SQUARE_TEST_CLI", "parent")
+	t.Setenv("TENGEN3_TEST_CLI", "keep")
+	client := New(Options{
+		Bin:           bin,
+		BinPrefixArgs: []string{"--check-env"},
+		ExtraEnv: map[string]string{
+			"tengen_TEST_EXTRA":     "synthetic",
+			"TENGEN2_TEST_EXTRA":    "",
+			"PI_SQUARE_TEST_CLI":    "override=value",
+			"OTHER_TENGEN_TEST_CLI": "TENGEN_KEEP",
+		},
+	})
+	sess, err := client.OpenSession(t.Context(), t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

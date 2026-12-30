@@ -481,13 +481,3 @@ func decodeData(raw json.RawMessage) map[string]any {
 	}
 	return out
 }
-
-// envWithoutDuplicates merges os.Environ with extra entries, last-write-wins.
-// Reserved for future use; placeholder so cmd construction stays explicit.
-func envWithoutDuplicates(extra map[string]string) []string {
-	out := os.Environ()
-	for k, v := range extra {
-		out = append(out, k+"="+v)
-	}
-	return out
-}

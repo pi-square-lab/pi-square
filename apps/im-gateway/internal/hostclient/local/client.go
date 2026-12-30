@@ -9,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"pi-square-im-gateway/internal/config"
+	"slices"
+	"strings"
 	"time"
 
+	"pi-square-im-gateway/internal/config"
 	"pi-square-im-gateway/internal/hostclient"
 )
 
@@ -76,6 +78,19 @@ func New(opts Options) *Client {
 // Compile-time interface conformance.
 var _ hostclient.HostClient = (*Client)(nil)
 
+// 两种启动方式都要过滤父环境和显式覆盖；其余变量仍由 os/exec 按平台规则取最后一项。
+func cliEnvironment(extra map[string]string) []string {
+	env := os.Environ()
+	for name, value := range extra {
+		env = append(env, name+"="+value)
+	}
+	return slices.DeleteFunc(env, func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		name = strings.ToUpper(name)
+		return strings.HasPrefix(name, "TENGEN_") || strings.HasPrefix(name, "TENGEN2_")
+	})
+}
+
 // OpenSession spawns the coding-agent subprocess and performs the handshake.
 //
 // Handshake protocol:
@@ -131,7 +146,7 @@ func (c *Client) OpenSession(ctx context.Context, cwd, sessionPath string) (host
 	cmd := exec.CommandContext(ctx, c.opts.Bin, args...)
 	// cmd.Dir 也是 Durable 身份的一部分，不能再传第二套 cwd。
 	cmd.Dir = cwd
-	cmd.Env = envWithoutDuplicates(c.opts.ExtraEnv)
+	cmd.Env = cliEnvironment(c.opts.ExtraEnv)
 	if c.opts.EnableHostBridge {
 		cmd.Env = append(cmd.Env, "PI_SQUARE_HOME="+filepath.Dir(filepath.Dir(cwd)), "PI_SQUARE_CODING_AGENT_DIR=", "ELECTRON_RUN_AS_NODE="+c.opts.ExtraEnv["ELECTRON_RUN_AS_NODE"], "NODE_OPTIONS=", "NODE_PATH=", "PI_SQUARE_IM_DESKTOP_BIN=", "PI_SQUARE_IM_DESKTOP_PACKAGE_DIR=")
 	}

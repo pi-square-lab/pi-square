@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { execPath } from "node:process";
 import { RpcClientError, rpcClientErrorFromResponse } from "@pi-square/coding-agent/rpc";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RpcClient, resolveRpcClientProcessLaunch } from "../src/rpc/rpc-client.js";
 
 function nodeRuntimeEnv(): Record<string, string> {
@@ -25,6 +25,60 @@ describe("RpcClient process launch", () => {
 			command: "node",
 			args: ["custom-agent.js", "--mode", "rpc"],
 		});
+	});
+
+	it("RPC 子进程只合并非旧产品环境，不读取被排除的值", async () => {
+		const fixtureDir = await mkdtemp(join(import.meta.dirname, ".rpc-env-"));
+		const fixturePath = join(fixtureDir, "env.mjs");
+		let reads = 0;
+		const parent = {
+			PATH: dirname(execPath),
+			PI_SQUARE_HOME: "parent",
+			MY_TENGEN_SETTING: "kept",
+			get TENGEN_HOME() {
+				reads++;
+				return "retired";
+			},
+			tEnGeN2_PARENT: "retired",
+		};
+		const overrides = {
+			PI_SQUARE_HOME: "override",
+			TENGEN20_SETTING: "other",
+			tEnGeN_OPTION: "retired",
+			get TENGEN2_HOME() {
+				reads++;
+				return "retired";
+			},
+		};
+		const client = new RpcClient({ cliPath: fixturePath, env: overrides });
+		try {
+			await writeFile(
+				fixturePath,
+				`import { createInterface } from "node:readline";
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, type: command } = JSON.parse(line);
+  const env = process.env;
+  const text = JSON.stringify({
+    retired: Object.keys(env).filter(key => /^tengen2?_/i.test(key)).length,
+    home: env.PI_SQUARE_HOME, inherited: env.MY_TENGEN_SETTING, extra: env.TENGEN20_SETTING,
+  });
+  console.log(JSON.stringify({ id, type: "response", command, success: true, data: { text } }));
+});`,
+			);
+			vi.stubGlobal("process", Object.create(process, { env: { value: parent } }));
+			await client.start();
+			expect(JSON.parse((await client.getLastAssistantText())!)).toEqual({
+				retired: 0,
+				home: "override",
+				inherited: "kept",
+				extra: "other",
+			});
+			expect(reads).toBe(0);
+		} finally {
+			vi.unstubAllGlobals();
+			await client.stop();
+			await rm(fixtureDir, { recursive: true, force: true });
+		}
 	});
 
 	it("preserves structured failure metadata when a command rejects", () => {

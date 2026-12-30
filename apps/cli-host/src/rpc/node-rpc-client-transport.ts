@@ -53,7 +53,7 @@ export class NodeRpcClientTransport implements RpcClientTransport {
 		const launch = resolveRpcClientProcessLaunch(this.options.cliPath, createRpcArguments(this.options));
 		const child = spawn(launch.command, launch.args, {
 			cwd: this.options.cwd,
-			env: { ...process.env, ...this.options.env },
+			env: createRpcEnvironment(this.options.env),
 			stdio: ["pipe", "pipe", "pipe"],
 		});
 		this.process = child;
@@ -125,6 +125,18 @@ export class NodeRpcClientTransport implements RpcClientTransport {
 	getStderr(): string {
 		return this.stderr;
 	}
+}
+
+function createRpcEnvironment(overrides: NodeRpcClientTransportOptions["env"]): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = Object.create(null);
+	// 先按名称排除，避免读取旧产品凭据；调用方的显式覆盖也不能重新引入它们。
+	for (const source of [process.env, overrides]) {
+		if (!source) continue;
+		for (const key of Object.keys(source)) {
+			if (!/^TENGEN2?_/i.test(key)) env[key] = source[key];
+		}
+	}
+	return env;
 }
 
 function createRpcArguments(options: NodeRpcClientTransportOptions): string[] {
