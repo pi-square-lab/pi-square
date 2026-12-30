@@ -107,6 +107,11 @@ export async function writeInnoVerificationManifest(sourceVersionDir, manifestPa
 	await writeFile(manifestPath, `${JSON.stringify({ version, files }, null, 2)}\n`, "utf8");
 }
 
+export function compilerWorkPrefix(temp = tmpdir(), workspace = join(projectRoot, "../..")) {
+	// QA 临时根可能比工作树更深。联接只有足够短，才不会让插件资源超过 ISCC 的路径预算。
+	return join(temp.length < workspace.length ? temp : workspace, ".tmp-i");
+}
+
 async function main() {
 	const arch = readOption("--arch");
 	const sourceDir = unpackedDirectory(arch);
@@ -131,14 +136,14 @@ async function main() {
 	await writeInnoVerificationManifest(join(sourceDir, "versions", version), verificationManifestPath, version);
 
 	const compiler = resolveInnoCompiler();
-	const compilerWorkDir = await mkdtemp(join(tmpdir(), "pi-square-inno-"));
+	const compilerWorkDir = await mkdtemp(compilerWorkPrefix());
 	const shortSourceDir = join(compilerWorkDir, "src");
 	const innoOutputDir = join(compilerWorkDir, "inno");
 	const shellStubPath = join(compilerWorkDir, `pi-square-shell-${arch}.exe`);
 	const installerPath = join(releaseDir, fileName);
-	await mkdir(innoOutputDir, { recursive: true });
-	await symlink(sourceDir, shortSourceDir, "junction");
 	try {
+		await mkdir(innoOutputDir);
+		await symlink(sourceDir, shortSourceDir, "junction");
 		execFileSync(
 			compiler,
 			[

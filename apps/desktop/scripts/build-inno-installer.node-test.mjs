@@ -9,6 +9,7 @@ import { NtExecutable } from "resedit";
 import {
 	assertAppUpdateConfig,
 	buildWindowsUpdateMetadata,
+	compilerWorkPrefix,
 	unpackedDirectory,
 	writeInnoVerificationManifest,
 } from "./build-inno-installer.mjs";
@@ -24,6 +25,14 @@ import {
 	packInstallerWithOverlay,
 } from "./windows-installer-shell.mjs";
 import { windowsSupplementalArtifactNames } from "./windows-packaging-contract.mjs";
+
+test("ISCC keeps the 190-character versioned plugin path below MAX_PATH even with nested QA temp roots", () => {
+	const workspace = "D:/checkout/desktop-windows-acceptance";
+	const temp = join(workspace, ".tmp-qa", "g0-inno", "temp", "pi-square-inno-qa-ABCDEF");
+	const prefix = compilerWorkPrefix(temp, workspace);
+	assert.ok(join(`${prefix}ABCDEF`, "src", "x".repeat(190)).length < 260);
+	assert.ok(compilerWorkPrefix("D:/tmp", workspace).startsWith(join("D:/tmp", ".tmp-")));
+});
 
 test("refuses to build an installer whose packed version contains an unauthorized updater config", async () => {
 	const sourceDir = await mkdtemp(join(tmpdir(), "pi-square-inno-test-"));
