@@ -152,7 +152,15 @@ node apps/desktop/scripts/durable-package.mjs "<安装目录>/pi-square"
 
 ### Fresh Runtime Canary
 
-[四代联合验证](../../../docs/dev/README.md#runtime-进程级-canary)只允许 Fresh：知识与对话 → 自动化 → 批量 → 知识与恢复。每代只接收对应的专项参数，不继承开发自动审批。以直接派生的 Electron PID、实际退出码、包装进程退出、端点清理及受管写者交还为证；不能将 `pnpm` 的 PID 或服务测试当成桌面通过。首代人工确认后由本机保险库保护随机合成值，不写明文、不使用账号凭据。项目回环 MCP、模型、知识及后台任务仍须独立授权。拒绝、缺少原引用或安全存储不可用时停止，不复用日常实例。
+[联合验证](../../../docs/dev/README.md#runtime-进程级-canary)只允许 Fresh，不复用日常实例。五代各自确认，禁止代点和自动批准。操作员核对本轮夹具的 `workspace` 路径、回环地址和模型；首代经同意后仅向独立保险库存入随机合成值。缺少原引用、安全存储不可用或授权被拒时不补发。
+
+1. **知识与对话**：选择受管项目，预选 `runtime` 的 `canary_echo`，只在首代创建收据库。确认知识专项后，从项目窗口新建工作模式沙盒会话，原样发送 `Reply with exactly DESKTOP_PROCESS_CANARY_FIRST.`。脚本核对已提交的首轮，再经 Debug 续问，申请知识扫描和登记批量计划。知识扫描每次都需人工决定。
+2. **自动化**：单独核对并确认 Scheduler；未观察到请求不交接。
+3. **批量**：选择首代登记的 `Runtime Canary Batch` 项目，核对来源后决定是否批准，验证一项活动、一项排队。
+4. **普通项目**：选择原 `workspace`，不预选 MCP，允许项目上下文。在项目窗口新建工作模式沙盒会话，输入 `Reply with exactly DESKTOP_PROCESS_CANARY_FIRST.`、一个空格，再从编辑器选择 `runtime-canary` Skill 标签并发送；序列化后为 `Reply with exactly DESKTOP_PROCESS_CANARY_FIRST. @skill:runtime-canary`。核对本轮项目材料与目标后单独决定是否批准。手写标签、清单描述、Debug 的 `promptRef` 均不能代替授权。脚本核对模型输入中的独立材料块与受管历史，再沿该会话路径发起提问、中止，并在另一次待答时退出。
+5. **知识与恢复**：按首代选择相同项目、模型和预选 MCP，不重建收据库。核验首代会话原路径恢复、MCP 单次审批和剩余知识轮次。
+
+每次人工发送、换代与 Scheduler 登记后等待授权派发分别限时 180 秒；第二次知识扫描等待请求 150 秒，含 120 秒审批窗口。脚本总期限 30 分钟。Fresh 仅继承启动所需系统变量，使用单独的用户与应用数据目录，不注册默认系统协议。联合入口按本轮宿主 PID 与运行编号核对归属；每代核对直接派生的 Electron PID 与退出码、包装进程退出、端点清理、原文可写打开和累计会话写权交还。Windows 可写打开不是排他锁证明。第四代须明确中止第一次提问并只读复核第二次待答，第五代不代答、不声称恢复第四代待答。以上为操作要求，不能将服务测试或单代成功当作五代 Electron 联合通过。
 
 ### Windows 更新候选的离线文件预检
 
@@ -160,12 +168,14 @@ node apps/desktop/scripts/durable-package.mjs "<安装目录>/pi-square"
 
 ```powershell
 node apps/desktop/scripts/verify-windows-update-trust.ts <候选目录> <外部受信策略文件>
+node apps/desktop/scripts/verify-windows-update-trust.ts <候选目录> <外部受信策略文件> --installed <独立受控安装根>
 ```
 
 - 策略 JSON 只含 `publicKey`（独立 Ed25519 公钥，SPKI PEM）、`certificateSha256`（独立代码签名叶证书 DER 的小写 SHA-256）、`currentVersion`、`arch`（`x64` 或 `arm64`）和 `channel`。策略必须由可信渠道另行核准，不能使用旧产品密钥或证书。不要传入私钥、口令或登录凭据。
 - 签名环境对 `pi-square-update.json` 的原始 UTF-8 字节作 Ed25519 分离签名，原始 64 字节存为 `pi-square-update.json.sig`。清单只含 `product: pi-square`、`appId: dev.pi-square.desktop`、`platform: win32`、`arch`、`channel`、`version`、`expires`（UTC ISO 时间）和四个小写 SHA-256：`installer` 对应 `pi-square-<version>-win-<arch>.exe`，`launcher` 对应根下 `pi-square.exe`，`application` 对应 `versions/<version>/pi-square.exe`，`versionTree` 对应该版本的完整文件树。两个版本均为三段十进制数，目标必须更高。三摘要旧候选须重新签发。
 - `current.json` 必须与布局生成器的 `JSON.stringify({ product: "pi-square", version }) + "\n"` UTF-8 字节完全一致。版本树内 `resources/app.asar` 必须非空。逐目录按文件名 UTF-16 码元升序（JS 默认 `sort()`），遇到子目录立即深度优先递归。仅对文件依次追加 `JSON.stringify([相对版本目录的路径, 文件字节的小写SHA256]) + "\n"`，路径分隔符为 `/`；`versionTree` 为整个 UTF-8 序列的 SHA-256。包含空文件，不记录空目录；不允许符号链接、硬链接、联接点或其他非普通文件。见[信任边界](../../../docs/adr/windows-candidate-layout.md)。
-- 验证原文签名、目标、有效期、文件摘要、系统 Authenticode 状态、时间戳证书存在及签名者指纹。只在受控、不可并发改写的暂存目录预检；不证明安装器展开后与暂存树相同，也不代替安装前再验、吊销策略、渠道防重放、密钥轮换或真实升级。没有正式签发的三件制品时不可放行。现行 QA 构建仍不接收签名或更新源配置。
+- 两种命令都验证原文签名、目标、有效期、文件摘要、系统 Authenticode 状态、时间戳证书存在及签名者指纹。只使用受控、不可并发改写的本地目录。附加 `--installed` 时，安装根与候选根不得相同、嵌套或通过链接指向彼此；策略文件须在两根之外。复用同一已签清单检查安装根指针、两份已装程序和目标版本树，不要求安装根含安装器或清单。
+- 文件一致不足以证明安装来源或生命周期；不覆盖其他版本及根部其他文件，也不代替安装前再验、吊销策略、渠道防重放、密钥轮换或真实升级。没有正式签发的三件制品时不可放行。现行 QA 构建仍不接收签名或更新源配置。
 
 ### Windows x64：本机并行验收版 pi-square
 

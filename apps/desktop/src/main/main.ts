@@ -19,7 +19,7 @@ import { installApplicationMenu } from "./app-menu.js";
 import { initializeAppMonitor, shutdownAppMonitor } from "./app-monitor/app-monitor-service.js";
 import { shutdownBatchTaskExecutor } from "./batch-tasks/batch-task-executor.js";
 import { initializeDesktopBatchTaskService } from "./batch-tasks/batch-task-service.js";
-import { isWindowsCoexistBuild } from "./bootstrap/windows-coexist.js";
+import { isWindowsCoexistBuild, registerDesktopDeepLink } from "./bootstrap/windows-coexist.js";
 import { shutdownBrowserAutomationService } from "./browser-automation/index.js";
 import { disposeBuiltinBrowserHost, peekBuiltinBrowserHost } from "./builtin-browser/index.js";
 import { parseActionCliCommand, runActionCliCommand } from "./cli/action-command.js";
@@ -184,6 +184,8 @@ const coexist =
 	isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath) &&
 	process.argv.some((arg) => arg === "--pi-square-smoke" || arg.startsWith("--pi-square-managed-"));
 
+const runtimeCanary = !app.isPackaged && process.env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1";
+
 let ipcTeardown: IpcTeardown | undefined;
 let teardownSchedulerIpc: (() => void) | undefined;
 let teardownBatchTasksIpc: (() => void) | undefined;
@@ -239,16 +241,7 @@ function attachMainWindowLifecycle(mainWindow: BrowserWindow): void {
 	});
 }
 
-// Register the pi-square:// protocol for pairing invites and other deep links
-// Windows dev mode: must pass electron.exe path and app entry as args,
-// otherwise the URL gets interpreted as a module path.
-if (!isCliMode && !coexist) {
-	if (!app.isPackaged && process.platform === "win32") {
-		app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [devMainEntryPath]);
-	} else {
-		app.setAsDefaultProtocolClient(PROTOCOL);
-	}
-}
+if (!isCliMode && !coexist) registerDesktopDeepLink(app, devMainEntryPath, process.env);
 
 const windowsTaskbarIdentity = isCliMode || coexist ? undefined : initWindowsTaskbarIdentity();
 
@@ -378,7 +371,7 @@ if (!gotSingleLock) {
 		});
 		const remoteDesktopTarget = process.env.PI_SQUARE_REMOTE_DESKTOP_SIGNALING_URL;
 		const remoteDesktopToken = process.env.PI_SQUARE_REMOTE_DESKTOP_PAIRING_TOKEN;
-		if (remoteDesktopTarget && remoteDesktopToken) {
+		if (!runtimeCanary && remoteDesktopTarget && remoteDesktopToken) {
 			void startDesktopRemoteDesktopHost({
 				signalingUrl: remoteDesktopTarget,
 				pairingToken: remoteDesktopToken,
@@ -605,7 +598,7 @@ if (!gotSingleLock) {
 		};
 
 		if (mainWindow.isDestroyed()) return;
-		const requireProject = coexist || (!app.isPackaged && process.env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1");
+		const requireProject = coexist || runtimeCanary;
 		let managedKnowledge = false;
 		let managedScheduler: CoexistAutomation | undefined;
 		let managedBatch: CoexistBatch | undefined;
@@ -726,9 +719,11 @@ if (!gotSingleLock) {
 			}
 			return;
 		}
-		void remoteAccessManager.restore().catch((error: unknown) => {
-			mainLog.error("remote access restore failed", error);
-		});
+		if (!runtimeCanary) {
+			void remoteAccessManager.restore().catch((error: unknown) => {
+				mainLog.error("remote access restore failed", error);
+			});
+		}
 		app.on("activate", () => {
 			showMainWindow();
 		});
@@ -758,16 +753,27 @@ if (!gotSingleLock) {
 				mainLog.error("failed to start local RPC server", err);
 			});
 
-		if (teardownSchedulerIpc) {
-			teardownSchedulerIpc();
-			teardownSchedulerIpc = undefined;
+		// 专项授权已在 ready 前装配；其余 Canary 代不注册调度或启动无关的系统服务。
+		if (runtimeCanary) {
+			void rendererContentPaintPromise
+				.then(async () => {
+					if (mainWindow.isDestroyed()) return;
+					await Promise.all([ensureAppMonitorInitialized(), initializeManagedRuntimeAndCli()]);
+					if (managedKnowledge && !mainWindow.isDestroyed())
+						await (await import("./knowledge/knowledge-service.js")).getKnowledgeService().reload();
+				})
+				.catch((error: unknown) => {
+					mainLog.error("Canary initialization failed", error);
+					app.quit();
+				});
+			return;
 		}
-		void initScheduler().then(() => {
-			const win = getMainWindow();
-			if (win) {
-				teardownSchedulerIpc = registerSchedulerIpc(win.webContents, schedulerService);
-			}
-		});
+		if (!teardownSchedulerIpc) {
+			void initScheduler().then(() => {
+				const win = getMainWindow();
+				if (win) teardownSchedulerIpc = registerSchedulerIpc(win.webContents, schedulerService);
+			});
+		}
 
 		// 托盘属于桌面应用生命周期入口，需要及时可用，但创建不再位于 ready 之前。
 		createTray();

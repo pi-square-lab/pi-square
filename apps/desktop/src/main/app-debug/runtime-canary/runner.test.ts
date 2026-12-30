@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-	RUNTIME_CANARY_FIRST_PROMPT,
 	RUNTIME_CANARY_MCP_PROMPT,
 	RUNTIME_CANARY_QUESTION,
 	RUNTIME_CANARY_QUESTION_PROMPT,
@@ -10,6 +9,7 @@ import {
 	runtimeCanarySuccessEnvelopeSchema,
 } from "./contracts.js";
 import {
+	abortRuntimeCanaryQuestion,
 	knowledgeRounds,
 	runRuntimeCanaryConversation,
 	runRuntimeCanaryRestartedConversation,
@@ -150,48 +150,31 @@ describe("Runtime Canary runner", () => {
 		expect(shape.notifications.safeParse([start, end, start, end]).success).toBe(false);
 	});
 
-	it("drives create, continue, list, question and abort through existing Debug capabilities", async () => {
+	it("only continues an attested window session, never grants Debug the right to create it", async () => {
 		const invokeDebug = vi.fn(async (debugId: string, input: unknown) => {
-			if (debugId === "conversation.create") {
-				return completed(createOperationId, "DESKTOP_PROCESS_CANARY_FIRST", 2);
+			if (debugId === "runtime-canary.evidence") {
+				expect(input).toEqual({ kind: "initial" });
+				return [{ id: sessionId, path: sessionPath, kind: "initial" }];
 			}
 			if (debugId === "conversation.list") return [{ sessionPath, cwd }];
-			if (debugId === "conversation.abort") {
-				return { operationId: questionOperationId, sessionPath, status: "aborted" };
-			}
-			const prompt = (input as { prompt?: string }).prompt;
-			if (prompt === RUNTIME_CANARY_SECOND_PROMPT) {
-				return completed(continueOperationId, "DESKTOP_PROCESS_CANARY_SECOND", 4);
-			}
-			if (prompt === RUNTIME_CANARY_QUESTION_PROMPT) {
-				return {
-					operationId: questionOperationId,
-					sessionId,
+			if (debugId === "conversation.continue") {
+				expect(input).toEqual({
 					sessionPath,
-					cwd,
-					status: "input_required",
-					interaction: {
-						id: interactionId,
-						type: "ask_user_question",
-						questions: [{ question: RUNTIME_CANARY_QUESTION }],
-					},
-				};
+					prompt: RUNTIME_CANARY_SECOND_PROMPT,
+					modelKey: "runtime-canary/runtime-canary-model",
+					executionMode: "sandbox",
+					timeoutMs: 30_000,
+				});
+				return completed(continueOperationId, "DESKTOP_PROCESS_CANARY_SECOND", 4);
 			}
 			throw new Error(`Unexpected Debug call: ${debugId}`);
 		});
-
+		const options = { cwd, modelKey: "runtime-canary/runtime-canary-model" };
+		await expect(runRuntimeCanaryConversation(invokeDebug, options)).resolves.toEqual({ sessionId, sessionPath });
+		await expect(runRuntimeCanaryConversation(async () => [], options)).rejects.toThrow();
 		await expect(
-			runRuntimeCanaryConversation(invokeDebug, {
-				cwd,
-				modelKey: "runtime-canary/runtime-canary-model",
-			}),
-		).resolves.toEqual({ sessionId, sessionPath, questionOperationId });
-		expect(invokeDebug).toHaveBeenCalledTimes(5);
-		expect(invokeDebug.mock.calls[0]?.[1]).toMatchObject({ prompt: RUNTIME_CANARY_FIRST_PROMPT });
-		for (const [id, input] of invokeDebug.mock.calls) {
-			if (id === "conversation.create" || id === "conversation.continue")
-				expect(input).toMatchObject({ executionMode: "sandbox" });
-		}
+			runRuntimeCanaryConversation(async () => [{ id: sessionId, path: sessionPath, kind: "skill" }], options),
+		).rejects.toThrow();
 	});
 
 	it("validates the graceful quit acknowledgement", async () => {
@@ -227,65 +210,75 @@ describe("Runtime Canary runner", () => {
 		});
 	});
 
-	it("resolves a pending question recovered from the first Desktop process before continuing", async () => {
-		const invokeDebug = vi.fn(async (debugId: string, input: unknown) => {
-			if (debugId === "conversation.answer") {
-				return completed(questionOperationId, "DESKTOP_PROCESS_CANARY_RESTARTED", 8);
+	const options = { cwd, sessionId, sessionPath, modelKey: "runtime-canary/runtime-canary-model" };
+
+	it("第五代遇到待答必须停下，不代答、取消或继续请求 MCP", async () => {
+		const actions: string[] = [];
+		const invoke = async (id: string) => {
+			actions.push(id);
+			if (id === "conversation.answer") return completed(questionOperationId, "DESKTOP_PROCESS_CANARY_RESTARTED", 8);
+			if (id === "conversation.list") return [{ sessionPath, cwd }];
+			if (actions.length > 1) return completed(continueOperationId, "DESKTOP_PROCESS_CANARY_MCP", 12);
+			return pending;
+		};
+		await expect(runRuntimeCanaryRestartedConversation(invoke, options)).rejects.toThrow();
+		expect(actions).toEqual(["conversation.continue"]);
+	});
+
+	it("第五代 MCP 回执必须仍属于原工作区", async () => {
+		const invoke = async (id: string, input: unknown) => {
+			if (id === "conversation.list") return [{ sessionPath, cwd }];
+			if ((input as { prompt: string }).prompt === RUNTIME_CANARY_MCP_PROMPT) {
+				return { ...completed(questionOperationId, "DESKTOP_PROCESS_CANARY_MCP", 10), cwd: "other" };
 			}
-			if (debugId === "conversation.list") return [{ sessionPath, cwd }];
-			const prompt = (input as { prompt?: string }).prompt;
-			if (prompt === RUNTIME_CANARY_RESTART_PROMPT) {
-				return {
-					operationId: questionOperationId,
-					sessionId,
-					sessionPath,
-					cwd,
-					status: "input_required",
-					interaction: {
-						id: interactionId,
-						type: "ask_user_question",
-						questions: [{ question: RUNTIME_CANARY_QUESTION }],
-					},
-				};
-			}
-			if (prompt === RUNTIME_CANARY_MCP_PROMPT) {
-				return completed(continueOperationId, "DESKTOP_PROCESS_CANARY_MCP", 12);
-			}
-			throw new Error(`Unexpected Debug call: ${debugId}`);
+			return completed(continueOperationId, "DESKTOP_PROCESS_CANARY_RESTARTED", 6);
+		};
+		await expect(runRuntimeCanaryRestartedConversation(invoke, options)).rejects.toThrow("MCP continuation");
+	});
+
+	it("第四代只有原操作和原项目会话的 aborted 才能证明中止", async () => {
+		await expect(abortRuntimeCanaryQuestion(questionInvoker(), options)).resolves.toEqual({
+			operationId: questionOperationId,
+			sessionPath,
 		});
-
-		await expect(
-			runRuntimeCanaryRestartedConversation(invokeDebug, {
-				sessionId,
-				sessionPath,
-				cwd,
-				modelKey: "runtime-canary/runtime-canary-model",
-			}),
-		).resolves.toEqual({ sessionId, sessionPath, messageCount: 12 });
-		expect(invokeDebug).toHaveBeenCalledTimes(4);
-		expect(invokeDebug.mock.calls[1]).toEqual([
-			"conversation.answer",
-			{ operationId: questionOperationId, interactionId, cancelled: true },
-		]);
+		for (const terminal of [
+			completed(questionOperationId, "", 6),
+			{ ...aborted, operationId: createOperationId },
+			{ ...aborted, sessionPath: "other" },
+			{ ...aborted, sessionId: "other" },
+			{ ...aborted, cwd: "other" },
+		]) {
+			await expect(abortRuntimeCanaryQuestion(questionInvoker({ terminal }), options)).rejects.toThrow();
+		}
 	});
 
-	it("accepts completion when question cancellation wins the abort race", async () => {
-		const invokeDebug = createCompletedAbortInvoker();
-		await expect(
-			runRuntimeCanaryConversation(invokeDebug, {
-				cwd,
-				modelKey: "runtime-canary/runtime-canary-model",
-			}),
-		).resolves.toMatchObject({ sessionId, sessionPath, questionOperationId });
+	it("第四代交接前须只读复核原待答，不能采信已完成、换题或错会话的旧凭据", async () => {
+		await expect(startRuntimeCanaryQuestion(questionInvoker(), options)).resolves.toEqual({
+			operationId: questionOperationId,
+			sessionPath,
+		});
+		for (const observed of [
+			completed(questionOperationId, "", 6),
+			aborted,
+			{ ...pending, operationId: createOperationId },
+			{ ...pending, interaction: { ...pending.interaction, id: continueOperationId } },
+			{ ...pending, sessionId: "other" },
+			{ ...pending, sessionPath: "other" },
+			{ ...pending, cwd: "other" },
+		]) {
+			await expect(startRuntimeCanaryQuestion(questionInvoker({ observed }), options)).rejects.toThrow();
+		}
 	});
 
-	it("starts a pending interaction through the Debug CLI", async () => {
-		await expect(
-			startRuntimeCanaryQuestion(createCompletedAbortInvoker(), {
-				sessionPath,
-				modelKey: "runtime-canary/runtime-canary-model",
-			}),
-		).resolves.toEqual({ operationId: questionOperationId, sessionPath });
+	it("拒绝其他会话的相同问题及夹带的额外问题", async () => {
+		await expect(startRuntimeCanaryQuestion(questionInvoker(), { ...options, sessionId: "foreign" })).rejects.toThrow(
+			"expected ask_user_question",
+		);
+		const extra = {
+			...pending,
+			interaction: { ...pending.interaction, questions: [...pending.interaction.questions, { question: "other" }] },
+		};
+		await expect(startRuntimeCanaryQuestion(async () => extra, options)).rejects.toThrow();
 	});
 
 	it("only continues after the original host confirms the previous process exited and released its locks", () => {
@@ -323,9 +316,10 @@ describe("Runtime Canary runner", () => {
 		const verify = (candidate = next, audit = report) => verifyRuntimeCanaryRestart(before, candidate, [2, 3], audit);
 		expect(() => verify()).not.toThrow();
 		const pids = runtimeCanarySuccessEnvelopeSchema.shape.result.shape.desktopProcessIds;
-		expect(pids.parse([2, 3, 4, 5])).toEqual([2, 3, 4, 5]);
+		expect(pids.parse([2, 3, 4, 5, 6])).toEqual([2, 3, 4, 5, 6]);
+		expect(pids.safeParse([2, 3, 4, 5]).success).toBe(false);
 		expect(pids.safeParse([2, 3]).success).toBe(false);
-		expect(pids.safeParse([2, 3, 4, 2]).success).toBe(false);
+		expect(pids.safeParse([2, 3, 4, 5, 2]).success).toBe(false);
 		for (const patch of [
 			{ desktopPid: 2 },
 			{ hostPid: 5 },
@@ -357,31 +351,22 @@ function completed(operationId: string, assistantText: string, messageCount: num
 	};
 }
 
-function createCompletedAbortInvoker() {
-	return vi.fn(async (debugId: string, input: unknown) => {
-		if (debugId === "conversation.create") {
-			return completed(createOperationId, "DESKTOP_PROCESS_CANARY_FIRST", 2);
+const aborted = { operationId: questionOperationId, sessionId, sessionPath, cwd, status: "aborted" };
+const pending = {
+	...aborted,
+	status: "input_required",
+	interaction: { id: interactionId, type: "ask_user_question", questions: [{ question: RUNTIME_CANARY_QUESTION }] },
+};
+
+function questionInvoker({ observed = pending, terminal = aborted }: { observed?: unknown; terminal?: unknown } = {}) {
+	return async (debugId: string, input: unknown) => {
+		if (debugId === "conversation.continue") {
+			expect(input).toMatchObject({ sessionPath, prompt: RUNTIME_CANARY_QUESTION_PROMPT });
+			return pending;
 		}
-		if (debugId === "conversation.list") return [{ sessionPath, cwd }];
-		if (debugId === "conversation.abort") return completed(questionOperationId, "", 6);
-		const prompt = (input as { prompt?: string }).prompt;
-		if (prompt === RUNTIME_CANARY_SECOND_PROMPT) {
-			return completed(continueOperationId, "DESKTOP_PROCESS_CANARY_SECOND", 4);
-		}
-		if (prompt === RUNTIME_CANARY_QUESTION_PROMPT) {
-			return {
-				operationId: questionOperationId,
-				sessionId,
-				sessionPath,
-				cwd,
-				status: "input_required",
-				interaction: {
-					id: interactionId,
-					type: "ask_user_question",
-					questions: [{ question: RUNTIME_CANARY_QUESTION }],
-				},
-			};
-		}
+		expect(input).toEqual({ operationId: questionOperationId });
+		if (debugId === "conversation.wait") return observed;
+		if (debugId === "conversation.abort") return terminal;
 		throw new Error(`Unexpected Debug call: ${debugId}`);
-	});
+	};
 }

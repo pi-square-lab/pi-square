@@ -7,6 +7,7 @@ import type { DesktopRuntimeHost } from "../../agent-runtime/desktop-runtime-hos
 import type { DesktopConversationService } from "../../conversations/desktop-conversation-service.js";
 import type { DebugDefinition } from "../types.js";
 import {
+	RUNTIME_CANARY_FIRST_PROMPT,
 	RUNTIME_CANARY_KNOWLEDGE_COMPLETE,
 	RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH,
 	RUNTIME_CANARY_KNOWLEDGE_NO_PAGE,
@@ -18,6 +19,7 @@ import {
 	RUNTIME_CANARY_MODEL_PROVIDER,
 	RUNTIME_CANARY_RESTART_PROMPT,
 } from "./contracts.js";
+import { canarySkillPrompt } from "./skill-turn.js";
 
 export function isCanaryProfile(packaged: boolean, env: NodeJS.ProcessEnv) {
 	return (
@@ -35,6 +37,8 @@ const sources = {
 const request = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("knowledge") }),
 	z.strictObject({ kind: z.literal("pending"), success: z.uuid() }),
+	z.strictObject({ kind: z.literal("initial") }),
+	z.strictObject({ kind: z.literal("skill") }),
 	z.strictObject({ kind: z.literal("conversation"), id: z.string().min(1) }),
 ]);
 function unavailable(): never {
@@ -97,25 +101,39 @@ export function knowledgeOutcome(id: string, entries: readonly HistoryEntry[]) {
 
 type Service = Pick<DesktopConversationService, "knowledgeRecords" | "resolveSearchAccess" | "onTeamClaim">;
 type Host = Partial<
-	Pick<DesktopRuntimeHost, "readDesktopHistoryPage" | "listManagedSearchSessions" | "managedHistorySignal">
+	Pick<
+		DesktopRuntimeHost,
+		"readDesktopHistoryPage" | "listManagedSearchSessions" | "managedHistorySignal" | "activeManagedCwd"
+	>
 >;
 
-export function canaryEvidence(home: string, service: Service, host?: RuntimeHost & Host): DebugDefinition {
+export function canaryEvidence(
+	home: string,
+	service: Service,
+	host?: RuntimeHost & Host,
+	argv: readonly string[] = process.argv,
+): DebugDefinition {
 	const cwd = join(dirname(home), "workspace");
 	return {
 		id: "runtime-canary.evidence",
 		category: "runtime-canary",
 		title: "Verify managed Canary history",
 		summary: "Check only fixed fixture markers through existing read grants.",
-		inputSchema: { description: "Knowledge outcomes or a fixture conversation ID." },
+		inputSchema: { description: "Knowledge outcomes, an active fixture window turn or a resumed conversation ID." },
 		examples: [],
 		validateInput: (value) => request.parse(value),
 		async run(input, context) {
 			const query = request.parse(input);
 			context.signal?.throwIfAborted();
-			const records = query.kind !== "conversation" ? service.knowledgeRecords : undefined;
-			if (query.kind !== "conversation" && records?.cwd !== processingRecordsCwd(join(home, "knowledges")))
-				unavailable();
+			const windowTurn = query.kind === "initial" || query.kind === "skill";
+			if (windowTurn) {
+				const scope = query.kind === "skill" ? "project" : "knowledge";
+				const flags = argv.filter((arg) => arg.startsWith("--pi-square-managed-"));
+				if (flags.length !== 1 || flags[0] !== `--pi-square-managed-${scope}`) unavailable();
+			}
+			const knowledge = query.kind === "knowledge" || query.kind === "pending";
+			const records = knowledge ? service.knowledgeRecords : undefined;
+			if (knowledge && records?.cwd !== processingRecordsCwd(join(home, "knowledges"))) unavailable();
 			if (query.kind === "pending") {
 				// 活跃轮不读取正文或文件名。必须由原授权提供身份，第二代再核实同一记录。
 				if (!records) unavailable();
@@ -128,7 +146,7 @@ export function canaryEvidence(home: string, service: Service, host?: RuntimeHos
 			}
 			const rows = records ? await records.list() : await host?.listManagedSearchSessions?.(cwd);
 			if (!rows?.length || rows.length > 4) unavailable();
-			const verified: { id: string; kind: string }[] = [];
+			const verified: { id: string; kind: string; path?: string }[] = [];
 			const leases: AbortSignal[] = [];
 			let claimed = false;
 			const cleanup: (() => void)[] = [];
@@ -136,6 +154,7 @@ export function canaryEvidence(home: string, service: Service, host?: RuntimeHos
 				for (const row of rows) {
 					const { id, path, agentId } = row;
 					if (query.kind === "conversation" && id !== query.id) continue;
+					if (windowTurn && host?.activeManagedCwd?.(path) !== cwd) continue;
 					if (!agentId || row.cwd !== (records?.cwd ?? cwd)) unavailable();
 					const lease = records?.signal ?? host?.managedHistorySignal?.(id);
 					if (!lease || lease.aborted) unavailable();
@@ -161,6 +180,31 @@ export function canaryEvidence(home: string, service: Service, host?: RuntimeHos
 					await check();
 					if (records) {
 						verified.push({ id, kind: knowledgeOutcome(id, page.entries) });
+					} else if (windowTurn) {
+						// 只验窗口已经提交的首轮，不接受 Debug 提供的路径、Skill 或输入正文。
+						const entries = page.entries.filter((entry) => entry.type !== "assistant_turn_timing");
+						const [first, last] = entries;
+						if (
+							first?.type !== "message" ||
+							!first.turnId ||
+							userText(first) !== (query.kind === "skill" ? canarySkillPrompt : RUNTIME_CANARY_FIRST_PROMPT)
+						)
+							unavailable();
+						if (entries.length === 1 || host?.getState(id).isStreaming) return { pending: true };
+						if (
+							entries.length !== 2 ||
+							last?.type !== "message" ||
+							last.turnId !== first.turnId ||
+							last.message.role !== "assistant" ||
+							last.message.provider !== RUNTIME_CANARY_MODEL_PROVIDER ||
+							last.message.model !== RUNTIME_CANARY_MODEL_ID ||
+							last.message.stopReason !== "stop" ||
+							last.message.content.length !== 1 ||
+							last.message.content[0].type !== "text" ||
+							last.message.content[0].text !== "DESKTOP_PROCESS_CANARY_FIRST"
+						)
+							unavailable();
+						verified.push({ id, kind: query.kind, path });
 					} else {
 						const inputs = page.entries.map(userText);
 						const restart = inputs.indexOf(RUNTIME_CANARY_RESTART_PROMPT);

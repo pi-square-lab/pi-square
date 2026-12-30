@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
 	RUNTIME_CANARY_BATCH_PROMPT,
 	RUNTIME_CANARY_FIRST_PROMPT,
+	RUNTIME_CANARY_GENERATIONS,
 	RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH,
 	RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH,
 	RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH,
@@ -37,13 +38,15 @@ import {
 	scheduleRuntimeCanaryQuit,
 	runRuntimeCanaryConsumers,
 	verifyRuntimeCanaryRestart,
-	startRuntimeCanaryQuestion,
+	runRuntimeCanaryProject,
+	type CanaryPhase,
+	type CanarySession,
 	knowledgeRounds,
 	verifyKnowledgeProviderFailure,
 	type RuntimeCanaryDebugInvoker,
 } from "../src/main/app-debug/runtime-canary/runner.js";
 
-import { verifyCanarySkillTurn } from "../src/main/app-debug/runtime-canary/skill-turn.js";
+import { canarySkillPrompt, verifyCanarySkillTurn } from "../src/main/app-debug/runtime-canary/skill-turn.js";
 import { verifyCanaryHandoff } from "./runtime-canary-handoff.js";
 
 const desktopRoot = join(import.meta.dirname, "..");
@@ -138,11 +141,15 @@ if (import.meta.main) {
 async function runCanary() {
 	const statePath = readArgument("--state-file");
 	const state = runtimeCanaryHostStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
-	if (state.desktopGeneration !== 1) throw new Error("Expected a fresh Runtime Canary host");
+	if (state.desktopGeneration !== 1 || state.runtimeCanary.piSquareHome !== process.env[PI_SQUARE_HOME_ENV] ||
+		state.runtimeCanary.agentDir !== join(state.runtimeCanary.piSquareHome, "agent") ||
+		state.runtimeCanary.installedCliPath !== join(state.runtimeCanary.agentDir, "bin", process.platform === "win32" ? "pi-square.exe" : "pi-square") ||
+		state.runtimeCanary.workspace !== join(dirname(state.runtimeCanary.piSquareHome), "workspace"))
+		throw new Error("Expected a fresh Runtime Canary host");
 	const endpointFilePath = join(state.runtimeCanary.piSquareHome, "action-server.json");
 	await waitFor(
 		() => existsSync(state.runtimeCanary.installedCliPath),
-		30_000,
+		180_000,
 		"Timed out waiting for Desktop to install the standalone pi-square CLI",
 	);
 	if (!isOutside(repoRoot, state.runtimeCanary.installedCliPath)) {
@@ -158,6 +165,16 @@ async function runCanary() {
 			input,
 		);
 
+	// Debug 没有新建项目族或领取 Skill 的窗口权限。等待操作员从原窗口发送，材料和提交另验。
+	const waitForWindow = async (prompt: string) => {
+		await waitFor(async () => {
+			if (!isProcessAlive(state.hostPid)) throw new Error("Canary host exited before window submission");
+			if (!existsSync(state.runtimeCanary.requestLogPath)) return false;
+			const log = await readFile(state.runtimeCanary.requestLogPath, "utf8");
+			return log.endsWith("\n") && log.includes(prompt);
+		}, 180_000, `Timed out waiting for the operator to submit: ${prompt}`);
+	};
+	await waitForWindow(RUNTIME_CANARY_FIRST_PROMPT);
 	const conversation = await runRuntimeCanaryConversation(invokeDebug, {
 		cwd: state.runtimeCanary.workspace,
 		modelKey: state.runtimeCanary.modelKey,
@@ -179,72 +196,75 @@ async function runCanary() {
 		RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH,
 	);
 	await writeFile(pendingRawPath, "Runtime Canary Knowledge Pending Source", { flag: "wx" });
-	const pendingKnowledgeAction = startKnowledgeScan(state.runtimeCanary, endpointFilePath);
-	// 此轮只有操作员批准后才会进入回环等待。提前拒绝或退出不能当作待中止状态。
-	let ended = false;
-	void pendingKnowledgeAction.then(() => { ended = true; }, () => { ended = true; });
-	await waitFor(
-		async () => {
-			if (ended) {
-				const result = await pendingKnowledgeAction;
-				throw new Error(`Pending Knowledge scan exited early with code ${result.code}`);
-			}
-			return existsSync(state.runtimeCanary.requestLogPath) &&
-				(await readFile(state.runtimeCanary.requestLogPath, "utf8")).includes(RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH);
-		},
-		30_000,
-		"Timed out waiting for the pending Knowledge provider request",
-	);
+	const scan = new AbortController();
+	const pendingKnowledgeAction = startKnowledgeScan(state.runtimeCanary, endpointFilePath, scan.signal);
+	try {
+		await waitForPendingKnowledge(pendingKnowledgeAction, async () => existsSync(state.runtimeCanary.requestLogPath) &&
+			(await readFile(state.runtimeCanary.requestLogPath, "utf8")).includes(RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH));
+	} catch (error) {
+		scan.abort();
+		await Promise.allSettled([pendingKnowledgeAction]);
+		throw error;
+	}
 	const { pending } = z.strictObject({ pending: z.uuid() }).parse(await invokeDebug("runtime-canary.evidence", { kind: "pending", success: first[0] }));
 	const generations = [state];
 	const quitDelays: number[] = [];
 	const reports: RuntimeCanaryRestartReport[] = [];
 	let pendingKnowledgeResult: ReturnType<typeof normalizeKnowledgeScan> | undefined;
-	const { consumers, sessions, resumed: restartedInvokeDebug } = await runRuntimeCanaryConsumers(
+	const restart = async (phase: CanaryPhase, activeSessions: readonly CanarySession[]) => {
+		const previous = generations.at(-1)!;
+		await writeFile(state.runtimeCanary.restartRequestPath, JSON.stringify({ phase, sessions: activeSessions, rounds: [...first, pending] }), { flag: "wx" });
+		quitDelays.push(await scheduleRuntimeCanaryQuit(invokeDebug));
+		let next: RuntimeCanaryHostState | undefined;
+		await waitFor(async () => {
+			if (!isProcessAlive(state.hostPid)) throw new Error(`Canary host exited after ${phase}`);
+			if (!existsSync(state.runtimeCanary.restartReportPath) || !existsSync(endpointFilePath) || !existsSync(statePath)) return false;
+			let candidate: RuntimeCanaryHostState;
+			try {
+				candidate = runtimeCanaryHostStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
+			} catch (error) {
+				// 启动器先发布空 PID，再写入本代进程；只等待这个短暂窗口。
+				if (error instanceof SyntaxError || error instanceof z.ZodError) return false;
+				throw error;
+			}
+			if (candidate.desktopGeneration === previous.desktopGeneration) return false;
+			const report = await readJsonFile(state.runtimeCanary.restartReportPath, runtimeCanaryRestartReportSchema);
+			verifyRuntimeCanaryRestart(previous, candidate, generations.map((item) => item.desktopPid), report);
+			reports.push(report);
+			next = candidate;
+			return true;
+		}, 180_000, `Timed out waiting for Desktop after ${phase}`);
+		if (!next) throw new Error("Missing Runtime Canary generation");
+		if (phase === "conversation") {
+			pendingKnowledgeResult = normalizeKnowledgeScan(
+				parseSuccessfulKnowledgeScan(await pendingKnowledgeAction), "graceful abort",
+			);
+			await rm(pendingRawPath);
+		}
+		generations.push(next);
+		// 已核对所有代的夹具、CLI 和端点路径完全一致；每次调用重新读取新代端点。
+		return invokeDebug;
+	};
+	const { consumers, sessions, project } = await runRuntimeCanaryConsumers(
 		invokeDebug,
 		{
 			workspace: state.runtimeCanary.workspace,
 			modelKey: state.runtimeCanary.modelKey,
 			conversation: { id: conversation.sessionId, path: conversation.sessionPath },
 		},
-		async (phase, activeSessions) => {
-			const previous = generations.at(-1)!;
-			await writeFile(state.runtimeCanary.restartRequestPath, JSON.stringify({ phase, sessions: activeSessions, rounds: [...first, pending] }), { flag: "wx" });
-			quitDelays.push(await scheduleRuntimeCanaryQuit(invokeDebug));
-			let next: RuntimeCanaryHostState | undefined;
-			await waitFor(async () => {
-				if (!existsSync(state.runtimeCanary.restartReportPath) || !existsSync(endpointFilePath) || !existsSync(statePath)) return false;
-				let candidate: RuntimeCanaryHostState;
-				try {
-					candidate = runtimeCanaryHostStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
-				} catch (error) {
-					// 启动器先发布空 PID，再写入本代进程；只等待这个短暂窗口。
-					if (error instanceof SyntaxError || error instanceof z.ZodError) return false;
-					throw error;
-				}
-				if (candidate.desktopGeneration === previous.desktopGeneration) return false;
-				const report = await readJsonFile(state.runtimeCanary.restartReportPath, runtimeCanaryRestartReportSchema);
-				verifyRuntimeCanaryRestart(previous, candidate, generations.map((item) => item.desktopPid), report);
-				reports.push(report);
-				next = candidate;
-				return true;
-			}, 90_000, `Timed out waiting for Desktop after ${phase}`);
-			if (!next) throw new Error("Missing Runtime Canary generation");
-			if (phase === "conversation") {
-				pendingKnowledgeResult = normalizeKnowledgeScan(
-					parseSuccessfulKnowledgeScan(await pendingKnowledgeAction), "graceful abort",
-				);
-				await rm(pendingRawPath);
-			}
-			generations.push(next);
-			// 已核对所有代的夹具、CLI 和端点路径完全一致；每次调用重新读取新代端点。
-			return invokeDebug;
-		},
+		restart,
 		async (prompt) => waitFor(async () => (await readFile(state.runtimeCanary.requestLogPath, "utf8")).includes(prompt),
 			30_000, "Timed out waiting for authorized Canary provider request"),
 	);
+	await waitForWindow(canarySkillPrompt);
+	const interactive = await runRuntimeCanaryProject(project, {
+		cwd: state.runtimeCanary.workspace,
+		modelKey: state.runtimeCanary.modelKey,
+	}, await readFile(state.runtimeCanary.requestLogPath, "utf8"));
+	sessions.push({ id: interactive.sessionId, path: interactive.sessionPath });
+	const restartedInvokeDebug = await restart("project", sessions);
 	const activeRestartedState = generations.at(-1)!;
-	if (!pendingKnowledgeResult || reports.length !== 3) throw new Error("Incomplete Runtime Canary restart sequence");
+	if (!pendingKnowledgeResult || reports.length !== RUNTIME_CANARY_GENERATIONS - 1) throw new Error("Incomplete Runtime Canary restart sequence");
 	const knowledgeRawsUnlocked = reports.every((report) => report.knowledgeRawsUnlocked);
 	const afterAbort = await knowledgeRounds(restartedInvokeDebug, first);
 	if (afterAbort[1] !== pending) throw new Error("Canary aborted round identity changed");
@@ -291,10 +311,6 @@ async function runCanary() {
 	if (!(await readFile(pagePath)).equals(originalPage)) throw new Error("No-page scan changed the existing wiki page");
 	const observed = await readKnowledgeNotificationAudit(activeRestartedState.cdpPort);
 	const noPageEvents = noPageNotifications.parse(newKnowledgeNotifications(failedAudit, observed));
-	const pendingQuestion = await startRuntimeCanaryQuestion(restartedInvokeDebug, {
-		sessionPath: restartedConversation.sessionPath,
-		modelKey: activeRestartedState.runtimeCanary.modelKey,
-	});
 	const finalQuitDelayMs = await scheduleRuntimeCanaryQuit(restartedInvokeDebug);
 
 	await waitFor(
@@ -312,7 +328,8 @@ async function runCanary() {
 	);
 	if (
 		exitReport.desktopExitCode !== 0 ||
-		generations.length !== 4 ||
+		generations.length !== RUNTIME_CANARY_GENERATIONS ||
+		!exitReport.knowledgeRawsUnlocked ||
 		exitReport.desktopExitCodes.length !== generations.length ||
 		exitReport.desktopExitCodes.some((code) => code !== 0) ||
 		exitReport.desktopProcessIds.length !== generations.length ||
@@ -398,7 +415,9 @@ async function runCanary() {
 			...conversation,
 			restartedMessageCount: restartedConversation.messageCount,
 			...consumers,
-			pendingQuestionOperationId: pendingQuestion.operationId,
+			projectSessionId: interactive.sessionId,
+			questionOperationId: interactive.questionOperationId,
+			pendingQuestionOperationId: interactive.pendingQuestionOperationId,
 			firstQuitDelayMs: quitDelays[0],
 			quitDelays,
 			finalQuitDelayMs,
@@ -446,9 +465,21 @@ async function waitForKnowledgeActionProvider(
 	);
 }
 
+// 人工审批期限为 120 秒，另留出授权后建立请求的时间。提前拒绝不是待中止证据。
+export async function waitForPendingKnowledge(action: Promise<ProcessResult>, dispatched: () => Promise<boolean>) {
+	let ended = false;
+	void action.then(() => { ended = true; }, () => { ended = true; });
+	await waitFor(async () => {
+		const seen = await dispatched();
+		if (ended) throw new Error(`Pending Knowledge scan exited early with code ${(await action).code}`);
+		return seen;
+	}, 150_000, "Timed out waiting for the pending Knowledge provider request");
+}
+
 export function startKnowledgeScan(
 	fixture: Pick<RuntimeCanaryFixture, "installedCliPath" | "workspace" | "piSquareHome">,
 	endpointFilePath: string,
+	signal?: AbortSignal,
 ): Promise<ProcessResult> {
 	return runPiSquareAction(
 		fixture.installedCliPath,
@@ -456,6 +487,7 @@ export function startKnowledgeScan(
 		endpointFilePath,
 		fixture.piSquareHome,
 		["run", "knowledge.manage", JSON.stringify({ operation: "scan-now" })],
+		signal,
 	);
 }
 
@@ -565,12 +597,13 @@ async function runPiSquareAction(
 	endpointFilePath: string,
 	piSquareHome: string,
 	args: string[],
+	signal?: AbortSignal,
 ): Promise<ProcessResult> {
 	return await runProcess(installedCliPath, ["action", ...args], cwd, {
 		...process.env,
 		[ACTION_RPC_ENDPOINT_FILE_ENV]: endpointFilePath,
 		[PI_SQUARE_HOME_ENV]: piSquareHome,
-	});
+	}, signal);
 }
 
 async function verifyKnowledgeSuccess(fixture: RuntimeCanaryFixture): Promise<void> {
@@ -701,6 +734,7 @@ async function runProcess(
 	args: string[],
 	cwd: string,
 	env: NodeJS.ProcessEnv,
+	cancellation?: AbortSignal,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
 	return await new Promise((resolve, reject) => {
 		const child = spawn(command, args, {
@@ -709,6 +743,9 @@ async function runProcess(
 			stdio: ["ignore", "pipe", "pipe"],
 			windowsHide: true,
 		});
+		const stop = () => child.kill();
+		if (cancellation?.aborted) stop();
+		else cancellation?.addEventListener("abort", stop, { once: true });
 		let stdout = "";
 		let stderr = "";
 		child.stdout.setEncoding("utf8");
@@ -720,7 +757,8 @@ async function runProcess(
 			stderr += chunk;
 		});
 		child.once("error", reject);
-		child.once("exit", (code, signal) => {
+		child.once("close", (code, signal) => {
+			cancellation?.removeEventListener("abort", stop);
 			if (signal) {
 				reject(new Error(`${command} exited with signal ${signal}\nstderr:\n${stderr}`));
 				return;

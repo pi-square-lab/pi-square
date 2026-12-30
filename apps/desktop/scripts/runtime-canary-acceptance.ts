@@ -1,9 +1,16 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { runtimeCanarySuccessEnvelopeSchema } from "../src/main/app-debug/runtime-canary/contracts.js";
+import { assertCanaryOwner } from "./ui-verification-canary.js";
+import { createProfileEnvironment, createWorkspaceId, resolveProfileLayout } from "./ui-verification-profile.js";
 
 const desktopRoot = join(import.meta.dirname, "..");
+const runId = randomUUID();
+const workspaceId = createWorkspaceId(realpathSync(join(desktopRoot, "..", "..")));
+const isolated = createProfileEnvironment(resolveProfileLayout({ profile: "fresh", workspaceId, runId }));
 const verificationStatusSchema = z
 	.object({
 		hostPid: z.number().int().positive().nullable(),
@@ -27,9 +34,9 @@ try {
 }
 
 async function runRuntimeCanary(): Promise<z.infer<typeof runtimeCanarySuccessEnvelopeSchema>> {
-	const host = spawn(process.execPath, ["scripts/ui-verification.mjs", "serve", "--profile", "fresh", "--runtime-canary"], {
+	const host = spawn(process.execPath, ["scripts/ui-verification.mjs", "serve", "--profile", "fresh", "--runtime-canary", "--run-id", runId], {
 		cwd: desktopRoot,
-		env: process.env,
+		env: { ...isolated, npm_execpath: process.env.npm_execpath },
 		stdio: ["ignore", "pipe", "pipe"],
 		windowsHide: true,
 	});
@@ -41,8 +48,8 @@ async function runRuntimeCanary(): Promise<z.infer<typeof runtimeCanarySuccessEn
 		hostOutput = appendTail(hostOutput, chunk.toString("utf8"));
 	});
 	try {
-		await waitForVerificationReady(host);
-		const debug = await runProcess("pnpm", ["run", "verify:ui:debug", "runtime-canary"]);
+		await waitForVerificationReady(host, runId);
+		const debug = await runProcess(["debug", "--run-id", runId, "runtime-canary"], host.pid);
 		if (debug.code !== 0) {
 			throw new Error(`Runtime Canary failed with code ${debug.code}\n${debug.stdout}\n${debug.stderr}\n${hostOutput}`);
 		}
@@ -53,33 +60,40 @@ async function runRuntimeCanary(): Promise<z.infer<typeof runtimeCanarySuccessEn
 		}
 		return envelope;
 	} catch (error) {
-		await runProcess("pnpm", ["run", "verify:ui:stop"]).catch(() => undefined);
-		await waitForHostExit(host, 10_000).catch(() => undefined);
+		// 不按共享状态文件停止宿主：失败时另一轮可能已取得 Fresh 路径。
+		if (host.pid && host.exitCode === null && host.signalCode === null) {
+			try {
+				if (process.platform === "win32") {
+					const result = spawnSync("taskkill", ["/PID", String(host.pid), "/T", "/F"], { windowsHide: true, timeout: 15_000 });
+					if (result.error) throw result.error;
+				} else host.kill("SIGTERM");
+				await waitForHostExit(host, 10_000);
+			} catch (cleanup) {
+				throw new AggregateError([error, cleanup], "Runtime Canary failed and host exit was not confirmed");
+			}
+		}
 		throw error;
 	}
 }
 
 async function ensureNoVerificationHost(): Promise<void> {
-	const status = await runProcess("pnpm", ["run", "verify:ui:status"]);
+	const status = await runProcess(["status"]);
 	const parsed = parseJsonLine(status.stdout, verificationStatusSchema);
 	if (parsed.hostPid !== null) {
 		throw new Error(`UI verification host is already active with pid ${parsed.hostPid}`);
 	}
 }
 
-async function waitForVerificationReady(host: ChildProcess): Promise<void> {
+async function waitForVerificationReady(host: ChildProcess, runId: string): Promise<void> {
 	const startedAt = Date.now();
 	while (Date.now() - startedAt < 120_000) {
 		if (host.exitCode !== null || host.signalCode !== null) {
 			throw new Error("UI verification host exited before becoming ready");
 		}
-		const status = await runProcess("pnpm", ["run", "verify:ui:status"]);
-		try {
-			const parsed = parseJsonLine(status.stdout, verificationStatusSchema);
-			if (status.code === 0 && parsed.running) return;
-		} catch {
-			// Desktop and the installed CLI are still starting.
-		}
+		const status = await runProcess(["status"]);
+		const parsed = parseJsonLine(status.stdout, verificationStatusSchema);
+		if (parsed.hostPid !== null) assertCanaryOwner(parsed, host.pid, runId);
+		if (status.code === 0 && parsed.running && parsed.hostPid !== null) return;
 		await delay(500);
 	}
 	throw new Error("Timed out waiting for the UI verification host");
@@ -87,22 +101,24 @@ async function waitForVerificationReady(host: ChildProcess): Promise<void> {
 
 async function waitForHostExit(host: ChildProcess, timeoutMs: number): Promise<void> {
 	if (host.exitCode !== null || host.signalCode !== null) return;
-	await Promise.race([
-		new Promise<void>((resolve) => host.once("exit", () => resolve())),
-		delay(timeoutMs).then(() => {
-			throw new Error("Timed out waiting for UI verification host to exit");
-		}),
-	]);
+	await new Promise<void>((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error("Timed out waiting for UI verification host to exit")), timeoutMs);
+		host.once("exit", () => {
+			clearTimeout(timer);
+			resolve();
+		});
+	});
 }
 
 async function runProcess(
-	command: string,
 	args: string[],
+	ownerPid?: number,
 ): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
 	return await new Promise((resolve, reject) => {
-		const child = spawn(command, args, {
+		const command = process.execPath;
+		const child = spawn(command, ["scripts/ui-verification.mjs", ...args], {
 			cwd: desktopRoot,
-			env: process.env,
+			env: { ...isolated, PI_SQUARE_VERIFY_OWNER_PID: ownerPid?.toString() },
 			stdio: ["ignore", "pipe", "pipe"],
 			windowsHide: true,
 		});
@@ -117,7 +133,7 @@ async function runProcess(
 			stderr += chunk;
 		});
 		child.once("error", reject);
-		child.once("exit", (code, signal) => {
+		child.once("close", (code, signal) => {
 			if (signal) {
 				reject(new Error(`${command} exited with signal ${signal}\n${stderr}`));
 				return;

@@ -1,12 +1,35 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+
+export function areKnowledgeRawsUnlocked(knowledgeRoot: string) {
+	// Windows 不执行 POSIX chmod 锁。每代退出后，验证原文仍在且可写打开，不改动其内容。
+	const raws = join(knowledgeRoot, "raws");
+	if (!existsSync(raws) || realpathSync.native(raws) !== raws) return false;
+	const source = join(raws, "runtime-canary", "source.md");
+	let observed = false;
+	const pending = [raws];
+	while (pending.length) {
+		const current = pending.pop()!;
+		const info = lstatSync(current);
+		if ((info.mode & 0o200) === 0) return false;
+		if (info.isDirectory()) {
+			for (const entry of readdirSync(current)) pending.push(join(current, entry));
+		} else {
+			if (!info.isFile() || info.nlink !== 1) return false;
+			closeSync(openSync(current, "r+"));
+			if (current === source) observed = true;
+		}
+	}
+	return observed;
+}
 
 const stages = [
 	{ scope: "knowledge", handoff: "conversation" },
 	{ scope: "automation", handoff: "scheduler" },
 	{ scope: "batch", handoff: "batch" },
+	{ scope: "project", handoff: "project" },
 	{ scope: "knowledge", handoff: null },
 ] as const;
 
@@ -47,6 +70,12 @@ export function desktopVerificationEnvironment(env: NodeJS.ProcessEnv, profile: 
 }
 
 const pid = z.number().int().positive();
+
+export function assertCanaryOwner(state: unknown, hostPid: number | undefined, runId: string) {
+	if (!hostPid || !runId || !z.looseObject({
+		profile: z.literal("fresh"), hostPid: z.literal(hostPid), runId: z.literal(runId), runtimeCanary: z.object({}),
+	}).safeParse(state).success) throw new Error("Unexpected Runtime Canary owner");
+}
 const launchState = z.looseObject({
 	profile: z.literal("fresh"), workspaceId: z.string(), hostPid: pid,
 	desktopGeneration: z.number().int(), desktopPid: pid.nullable(),
@@ -57,9 +86,10 @@ const launchState = z.looseObject({
 export function canaryElectronLaunch(env: NodeJS.ProcessEnv, runtimeRoot: string, workspaceId: string) {
 	if (env.PI_SQUARE_UI_VERIFICATION !== "1" || env.PI_SQUARE_DESKTOP_RUNTIME_CANARY !== "1") return;
 	const raw = env.PI_SQUARE_DESKTOP_CANARY_GENERATION;
-	if (!raw || !/^[1-4]$/.test(raw) || env.PI_SQUARE_CONFIG_DIR !== `.pi-square-ui-fresh-${workspaceId}`)
+	if (!raw || !/^[1-9]$/.test(raw) || env.PI_SQUARE_CONFIG_DIR !== `.pi-square-ui-fresh-${workspaceId}`)
 		throw new Error("Invalid Runtime Canary launch");
 	const generation = Number(raw);
+	const { scope } = stage(generation);
 	const directory = join(runtimeRoot, "fresh");
 	const statePath = join(directory, "host.json");
 	function read() {
@@ -75,7 +105,7 @@ export function canaryElectronLaunch(env: NodeJS.ProcessEnv, runtimeRoot: string
 	const initial = read();
 	if (initial.desktopPid !== null) throw new Error("Runtime Canary already started");
 	return {
-		argument: `--pi-square-managed-${stage(generation).scope}`,
+		argument: `--pi-square-managed-${scope}`,
 		started(desktopPid: number) {
 			const current = read();
 			if (!isDeepStrictEqual(current, initial)) throw new Error("Stale Runtime Canary launch");

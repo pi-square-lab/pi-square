@@ -15,6 +15,7 @@ import { DesktopConversationService } from "../../conversations/desktop-conversa
 import { parsePromptRequest } from "../../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../../conversations/sandbox-authorization-broker.js";
 import { getDesktopUserQuestionBroker } from "../../conversations/user-question-broker.js";
+import { createConversationDebugDefinitions } from "../conversation/definitions.js";
 import {
 	RUNTIME_CANARY_FIRST_PROMPT,
 	RUNTIME_CANARY_MCP_PROMPT,
@@ -26,7 +27,13 @@ import {
 	RUNTIME_CANARY_RESTART_PROMPT,
 	RUNTIME_CANARY_SKILL_MARKER,
 } from "./contracts.js";
+import { canaryEvidence } from "./evidence.js";
 import { startRuntimeCanaryProvider } from "./provider.js";
+import {
+	runRuntimeCanaryConversation,
+	runRuntimeCanaryProject,
+	runRuntimeCanaryRestartedConversation,
+} from "./runner.js";
 import { verifyCanarySkillTurn } from "./skill-turn.js";
 
 const state = await vi.hoisted(async () => {
@@ -214,6 +221,73 @@ async function openProject(
 			),
 	};
 }
+
+function debug(home: string, project: Awaited<ReturnType<typeof openProject>>, scope: string) {
+	const definitions = [
+		...createConversationDebugDefinitions(project.service),
+		canaryEvidence(home, project.service, project.runtime, [`--pi-square-managed-${scope}`]),
+	];
+	return async (name: string, input: unknown) => {
+		const definition = definitions.find((item) => item.id === name)!;
+		return definition.run(definition.validateInput(input), { source: "local-server" });
+	};
+}
+
+it("联合验收等待窗口签发首轮，在独立项目代核验 Skill 和提问中止，再恢复原 MCP 会话", async () => {
+	const fixture = await projectFixture();
+	const { cwd, modelKey, requestLogPath, provider } = fixture;
+	const { piSquareHome } = provider.fixture;
+	const first = await openProject(fixture, "mcp");
+	const invoke = debug(piSquareHome, first, "knowledge");
+	await expect(
+		invoke("conversation.create", { cwd, prompt: RUNTIME_CANARY_FIRST_PROMPT, modelKey }),
+	).rejects.toThrow();
+	await first.send("first", RUNTIME_CANARY_FIRST_PROMPT);
+	const conversation = await runRuntimeCanaryConversation(invoke, { cwd, modelKey });
+	expect(conversation.sessionId).toBe(first.sessionId);
+	await first.runtime.close();
+	const project = await openProject(fixture, "context");
+	const projectDebug = debug(piSquareHome, project, "project");
+	const name = "runtime-canary";
+	await project.send("skill", `${RUNTIME_CANARY_FIRST_PROMPT} @skill:${name}`, [name]);
+	const log = await readFile(requestLogPath, "utf8");
+	await expect(
+		debug(piSquareHome, project, "knowledge")("runtime-canary.evidence", { kind: "skill" }),
+	).rejects.toThrow();
+	await expect(runRuntimeCanaryProject(projectDebug, { cwd, modelKey }, log.split("\n")[0])).rejects.toThrow();
+	const interactive = await runRuntimeCanaryProject(projectDebug, { cwd, modelKey }, log);
+	expect(interactive.sessionId).toBe(project.sessionId);
+	expect(interactive.sessionId).not.toBe(first.sessionId);
+	expect(interactive.questionOperationId).not.toBe(interactive.pendingQuestionOperationId);
+	const broker = getDesktopUserQuestionBroker();
+	const pending = broker.listPendingQuestions();
+	expect(pending).toMatchObject([
+		{ sessionId: project.sessionId, questions: [{ question: RUNTIME_CANARY_QUESTION }] },
+	]);
+	const operation = { operationId: interactive.pendingQuestionOperationId };
+	await expect(projectDebug("conversation.wait", operation)).resolves.toMatchObject({
+		...operation,
+		status: "input_required",
+		sessionId: project.sessionId,
+		interaction: { id: pending[0].requestId },
+	});
+	await project.runtime.close();
+	expect(broker.listPendingQuestions()).toEqual([]);
+	expect(broker.answer(pending[0].requestId, { cancelled: true, answers: [] })).toBe(false);
+	onTestFinished(getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => "allow_once"));
+	const next = await openProject(fixture, "mcp", first.sessionPath);
+	await next.runtime.disposeSession(next.sessionId);
+	const nextDebug = debug(piSquareHome, next, "knowledge");
+	await expect(nextDebug("conversation.wait", operation)).rejects.toMatchObject({ code: "DEBUG_OPERATION_NOT_FOUND" });
+	const resumed = await runRuntimeCanaryRestartedConversation(nextDebug, {
+		cwd,
+		modelKey,
+		...conversation,
+	});
+	expect(resumed.sessionPath).toBe(first.sessionPath);
+	expect(provider.mcpCalls).toBe(1);
+	verifyCanarySkillTurn(cwd, await readFile(requestLogPath, "utf8"));
+}, 45000);
 
 it("only the selected project Skill reaches its turn; a real pending question can be aborted and reopened", async () => {
 	const fixture = await projectFixture();

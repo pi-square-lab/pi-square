@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { getPiSquareHomeEnvOverride, getPiSquareHomePath, writePiSquareBootstrapPointer } from "@pi-square/action-rpc";
 import { expect, it, onTestFinished } from "vitest";
 import { getStorageLocationOverview, updateCacheDirConfig } from "../storage/home-migration-service.js";
-import { configureWindowsCoexist, isWindowsCoexistBuild } from "./windows-coexist.js";
+import { configureWindowsCoexist, isWindowsCoexistBuild, registerDesktopDeepLink } from "./windows-coexist.js";
 
 function fixture() {
 	const parent = mkdtempSync(join(tmpdir(), "pi-square-profile-"));
@@ -36,6 +36,23 @@ function fixture() {
 		configureWindowsCoexist(app, env, ["pi-square.exe", ...args], "win32", "pi-square.exe");
 	return { app, paths, home, old, env, boot };
 }
+
+it("隔离验收不改系统协议关联，普通 Windows 开发版仍传入主入口", () => {
+	const registrations: unknown[][] = [];
+	const app = {
+		isPackaged: false,
+		setAsDefaultProtocolClient(...args: unknown[]) {
+			registrations.push(args);
+			return true;
+		},
+	};
+	registerDesktopDeepLink(app, "entry.js", { PI_SQUARE_UI_VERIFICATION: "1" }, "win32");
+	registerDesktopDeepLink(app, "entry.js", { PI_SQUARE_DESKTOP_RUNTIME_CANARY: "1" }, "win32");
+	expect(registrations).toEqual([]);
+	registerDesktopDeepLink(app, "entry.js", {}, "win32");
+	registerDesktopDeepLink({ ...app, isPackaged: true }, "entry.js", {}, "win32");
+	expect(registrations).toEqual([["pi-square", process.execPath, ["entry.js"]], ["pi-square"]]);
+});
 
 it("refuses mismatched Windows executables and previous product identities", () => {
 	expect(isWindowsCoexistBuild(false, "win32", "Electron", "electron.exe")).toBe(false);

@@ -136,12 +136,23 @@ export function resolveProfileLayout(
   };
 }
 
+// Fresh 不转交父进程的模型、远控、代理或插件配置。仅保留构建工具与图形会话所需的系统环境。
+const freshSystemKeys = new Set([
+  "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE", "PROGRAMFILES", "PROGRAMFILES(X86)",
+  "PROGRAMDATA", "TEMP", "TMP", "TMPDIR",
+  "USER", "USERNAME", "LANG", "LC_ALL", "TZ", "SHELL", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR",
+  "DBUS_SESSION_BUS_ADDRESS", "PNPM_HOME", "GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "NUMBER_OF_PROCESSORS",
+  "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "OS",
+]);
+
 export function createProfileEnvironment(
   layout: UiVerificationProfileLayout,
   environment: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
   const profileEnvironment: NodeJS.ProcessEnv = {
-    ...environment,
+    ...(layout.profile === "fresh"
+      ? Object.fromEntries(Object.keys(environment).filter(key => freshSystemKeys.has(key.toUpperCase())).map(key => [key, environment[key]]))
+      : environment),
     PI_SQUARE_CONFIG_DIR: layout.configDir,
     PI_SQUARE_HOME: layout.piSquareHome,
     PI_SQUARE_CODING_AGENT_DIR: join(layout.piSquareHome, "agent"),
@@ -150,6 +161,13 @@ export function createProfileEnvironment(
     PI_SQUARE_THEME_DEV_SERVER: "0",
   };
 
+  if (layout.profile === "fresh") {
+    const profile = join(dirname(layout.piSquareHome), "profile");
+    profileEnvironment.HOME = profile;
+    profileEnvironment.USERPROFILE = profile;
+    profileEnvironment.APPDATA = join(profile, "roaming");
+    profileEnvironment.LOCALAPPDATA = join(profile, "local");
+  }
   if (layout.profile !== "dev") {
     profileEnvironment.PI_SQUARE_UI_VERIFICATION = "1";
   } else {

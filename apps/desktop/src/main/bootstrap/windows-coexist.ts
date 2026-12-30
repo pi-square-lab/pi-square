@@ -13,6 +13,21 @@ export function isWindowsCoexistBuild(packaged: boolean, platform: string, name:
 	return true;
 }
 
+// 系统协议关联独立于 Electron userData，隔离验证不得覆盖日常安装的处理程序。
+export function registerDesktopDeepLink(
+	app: Pick<App, "isPackaged" | "setAsDefaultProtocolClient">,
+	devMainEntryPath: string,
+	env: NodeJS.ProcessEnv,
+	platform: NodeJS.Platform = process.platform,
+) {
+	if (env.PI_SQUARE_UI_VERIFICATION === "1" || env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1") return;
+	if (!app.isPackaged && platform === "win32") {
+		app.setAsDefaultProtocolClient(APP_RUNTIME_NAME, process.execPath, [devMainEntryPath]);
+	} else {
+		app.setAsDefaultProtocolClient(APP_RUNTIME_NAME);
+	}
+}
+
 export function configureWindowsCoexist(
 	app: Pick<App, "setPath" | "setAppUserModelId" | "name" | "isPackaged">,
 	env: NodeJS.ProcessEnv,

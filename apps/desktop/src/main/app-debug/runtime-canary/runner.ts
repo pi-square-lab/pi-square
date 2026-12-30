@@ -1,10 +1,10 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { PLUGIN_CAPABILITY_CHANNELS } from "../../../shared/plugin-capability-ipc.js";
 import {
 	canaryProviderFailureSchema,
 	RUNTIME_CANARY_BATCH_PROMPT,
-	RUNTIME_CANARY_FIRST_PROMPT,
 	RUNTIME_CANARY_MCP_PROMPT,
 	RUNTIME_CANARY_QUESTION,
 	RUNTIME_CANARY_QUESTION_PROMPT,
@@ -18,6 +18,7 @@ import {
 	runtimeCanaryPlanSchema,
 	runtimeCanarySchedulerSchema,
 } from "./contracts.js";
+import { verifyCanarySkillTurn } from "./skill-turn.js";
 
 const scanFailureSchema = z
 	.object({
@@ -70,49 +71,28 @@ export function verifyKnowledgeProviderFailure(
 	});
 }
 
-const completedOperationSchema = z
-	.object({
-		operationId: z.uuid(),
-		sessionId: z.string().min(1),
-		sessionPath: z.string().min(1),
-		cwd: z.string().min(1),
-		status: z.literal("completed"),
-		assistantText: z.string(),
-		messageCount: z.number().int().nonnegative(),
-	})
-	.loose();
-
-const inputRequiredOperationSchema = z
-	.object({
-		operationId: z.uuid(),
-		sessionId: z.string().min(1),
-		sessionPath: z.string().min(1),
-		cwd: z.string().min(1),
-		status: z.literal("input_required"),
-		interaction: z
-			.object({
-				id: z.uuid(),
-				type: z.literal("ask_user_question"),
-				questions: z.array(z.object({ question: z.string() }).loose()).min(1),
-			})
-			.loose(),
-	})
-	.loose();
-
-const terminalOperationSchema = z.discriminatedUnion("status", [
-	z
-		.object({
-			operationId: z.uuid(),
-			sessionPath: z.string().min(1),
-			status: z.literal("aborted"),
-		})
-		.loose(),
-	completedOperationSchema,
-]);
-const resumableOperationSchema = z.discriminatedUnion("status", [
-	completedOperationSchema,
-	inputRequiredOperationSchema,
-]);
+const operationIdentity = {
+	operationId: z.uuid(),
+	sessionId: z.string().min(1),
+	sessionPath: z.string().min(1),
+	cwd: z.string().min(1),
+};
+const completedOperationSchema = z.looseObject({
+	...operationIdentity,
+	status: z.literal("completed"),
+	assistantText: z.string(),
+	messageCount: z.number().int().nonnegative(),
+});
+const abortedOperationSchema = z.looseObject({ ...operationIdentity, status: z.literal("aborted") });
+const inputRequiredOperationSchema = z.looseObject({
+	...operationIdentity,
+	status: z.literal("input_required"),
+	interaction: z.looseObject({
+		id: z.uuid(),
+		type: z.literal("ask_user_question"),
+		questions: z.tuple([z.looseObject({ question: z.literal(RUNTIME_CANARY_QUESTION) })]),
+	}),
+});
 
 const sessionSummarySchema = z.object({ sessionPath: z.string().min(1), cwd: z.string().min(1) }).loose();
 const quitResultSchema = z.object({ status: z.literal("scheduled"), delayMs: z.number().int().positive() }).strict();
@@ -122,7 +102,6 @@ export type RuntimeCanaryDebugInvoker = (debugId: string, input: unknown) => Pro
 export interface RuntimeCanaryConversationResult {
 	readonly sessionId: string;
 	readonly sessionPath: string;
-	readonly questionOperationId: string;
 }
 
 export interface RuntimeCanaryPendingQuestion {
@@ -136,6 +115,17 @@ export interface RuntimeCanaryRestartResult {
 	readonly messageCount: number;
 }
 
+async function windowTurn(invoke: RuntimeCanaryDebugInvoker, kind: "initial" | "skill") {
+	const receipt = z.tuple([z.strictObject({ kind: z.literal(kind), id: z.string().min(1), path: z.string().min(1) })]);
+	const deadline = Date.now() + 15_000;
+	while (Date.now() < deadline) {
+		const result = await invoke("runtime-canary.evidence", { kind });
+		if (!z.strictObject({ pending: z.literal(true) }).safeParse(result).success) return receipt.parse(result)[0];
+		await delay(250);
+	}
+	throw new Error("Unconfirmed Canary window turn");
+}
+
 export async function runRuntimeCanaryConversation(
 	invokeDebug: RuntimeCanaryDebugInvoker,
 	options: { readonly cwd: string; readonly modelKey: string },
@@ -145,16 +135,8 @@ export async function runRuntimeCanaryConversation(
 		modelKey: options.modelKey,
 		timeoutMs: 30_000,
 	};
-	const created = completedOperationSchema.parse(
-		await invokeDebug("conversation.create", {
-			cwd: options.cwd,
-			prompt: RUNTIME_CANARY_FIRST_PROMPT,
-			...common,
-		}),
-	);
-	if (created.assistantText !== "DESKTOP_PROCESS_CANARY_FIRST") {
-		throw new Error(`Unexpected first Runtime Canary response: ${created.assistantText}`);
-	}
+	const { id, path } = await windowTurn(invokeDebug, "initial");
+	const created = { sessionId: id, sessionPath: path };
 
 	const continued = completedOperationSchema.parse(
 		await invokeDebug("conversation.continue", {
@@ -164,6 +146,7 @@ export async function runRuntimeCanaryConversation(
 		}),
 	);
 	if (
+		continued.cwd !== options.cwd ||
 		continued.sessionId !== created.sessionId ||
 		continued.sessionPath !== created.sessionPath ||
 		continued.assistantText !== "DESKTOP_PROCESS_CANARY_SECOND"
@@ -178,24 +161,45 @@ export async function runRuntimeCanaryConversation(
 		throw new Error("Runtime Canary session was not returned by conversation.list");
 	}
 
-	const question = await startRuntimeCanaryQuestion(invokeDebug, {
-		sessionPath: created.sessionPath,
-		modelKey: options.modelKey,
-		timeoutMs: common.timeoutMs,
-	});
+	return created;
+}
 
-	const terminal = terminalOperationSchema.parse(
+export async function runRuntimeCanaryProject(
+	invokeDebug: RuntimeCanaryDebugInvoker,
+	options: { cwd: string; modelKey: string },
+	requests: string,
+) {
+	verifyCanarySkillTurn(options.cwd, requests);
+	const { id: sessionId, path: sessionPath } = await windowTurn(invokeDebug, "skill");
+	const optionsForQuestion = { ...options, sessionId, sessionPath };
+	const question = await abortRuntimeCanaryQuestion(invokeDebug, optionsForQuestion);
+	const pending = await startRuntimeCanaryQuestion(invokeDebug, optionsForQuestion);
+	if (pending.operationId === question.operationId) throw new Error("Reused Canary question");
+	return {
+		sessionId,
+		sessionPath,
+		questionOperationId: question.operationId,
+		pendingQuestionOperationId: pending.operationId,
+	};
+}
+
+export async function abortRuntimeCanaryQuestion(
+	invokeDebug: RuntimeCanaryDebugInvoker,
+	options: RuntimeCanaryConversationResult & { cwd: string; modelKey: string },
+) {
+	const question = await startRuntimeCanaryQuestion(invokeDebug, options);
+	const terminal = abortedOperationSchema.parse(
 		await invokeDebug("conversation.abort", { operationId: question.operationId }),
 	);
-	if (terminal.operationId !== question.operationId || terminal.sessionPath !== created.sessionPath) {
+	if (
+		terminal.operationId !== question.operationId ||
+		terminal.sessionPath !== options.sessionPath ||
+		terminal.sessionId !== options.sessionId ||
+		terminal.cwd !== options.cwd
+	) {
 		throw new Error("Runtime Canary abort did not preserve the operation and session identity");
 	}
-
-	return {
-		sessionId: created.sessionId,
-		sessionPath: created.sessionPath,
-		questionOperationId: question.operationId,
-	};
+	return question;
 }
 
 export async function runRuntimeCanaryRestartedConversation(
@@ -212,29 +216,14 @@ export async function runRuntimeCanaryRestartedConversation(
 		modelKey: options.modelKey,
 		timeoutMs: 30_000,
 	};
-	const restartAttempt = resumableOperationSchema.parse(
+	// 第五代只续问首代的 MCP 会话，不得代答或取消第四代普通项目的交互。
+	const restarted = completedOperationSchema.parse(
 		await invokeDebug("conversation.continue", {
 			sessionPath: options.sessionPath,
 			prompt: RUNTIME_CANARY_RESTART_PROMPT,
 			...common,
 		}),
 	);
-	if (
-		restartAttempt.status === "input_required" &&
-		!restartAttempt.interaction.questions.some((item) => item.question === RUNTIME_CANARY_QUESTION)
-	) {
-		throw new Error("Restarted Runtime Canary recovered an unexpected pending interaction");
-	}
-	const restarted =
-		restartAttempt.status === "input_required"
-			? completedOperationSchema.parse(
-					await invokeDebug("conversation.answer", {
-						operationId: restartAttempt.operationId,
-						interactionId: restartAttempt.interaction.id,
-						cancelled: true,
-					}),
-				)
-			: restartAttempt;
 	if (
 		restarted.sessionId !== options.sessionId ||
 		restarted.sessionPath !== options.sessionPath ||
@@ -252,6 +241,7 @@ export async function runRuntimeCanaryRestartedConversation(
 		}),
 	);
 	if (
+		mcp.cwd !== options.cwd ||
 		mcp.sessionId !== options.sessionId ||
 		mcp.sessionPath !== options.sessionPath ||
 		mcp.assistantText !== "DESKTOP_PROCESS_CANARY_MCP"
@@ -275,7 +265,7 @@ export async function runRuntimeCanaryRestartedConversation(
 
 export async function startRuntimeCanaryQuestion(
 	invokeDebug: RuntimeCanaryDebugInvoker,
-	options: { readonly sessionPath: string; readonly modelKey: string; readonly timeoutMs?: number },
+	options: RuntimeCanaryConversationResult & { cwd: string; modelKey: string },
 ): Promise<RuntimeCanaryPendingQuestion> {
 	const question = inputRequiredOperationSchema.parse(
 		await invokeDebug("conversation.continue", {
@@ -283,15 +273,21 @@ export async function startRuntimeCanaryQuestion(
 			prompt: RUNTIME_CANARY_QUESTION_PROMPT,
 			executionMode: "sandbox",
 			modelKey: options.modelKey,
-			timeoutMs: options.timeoutMs ?? 30_000,
+			timeoutMs: 30_000,
 		}),
 	);
 	if (
-		question.sessionPath !== options.sessionPath ||
-		!question.interaction.questions.some((item) => item.question === RUNTIME_CANARY_QUESTION)
+		question.sessionId !== options.sessionId ||
+		question.cwd !== options.cwd ||
+		question.sessionPath !== options.sessionPath
 	) {
 		throw new Error("Runtime Canary did not receive the expected ask_user_question interaction");
 	}
+	// 只读复核原操作和原交互，不能把首次回执当成中止或交接前仍在待答的证据。
+	const observed = inputRequiredOperationSchema.parse(
+		await invokeDebug("conversation.wait", { operationId: question.operationId }),
+	);
+	if (!isDeepStrictEqual(observed, question)) throw new Error("Changed Runtime Canary pending interaction");
 	return { operationId: question.operationId, sessionPath: question.sessionPath };
 }
 
@@ -316,7 +312,7 @@ export function verifyRuntimeCanaryRestart(
 		throw new Error("Unverified Runtime Canary restart");
 }
 
-type CanaryPhase = "conversation" | "scheduler" | "batch";
+export type CanaryPhase = "conversation" | "scheduler" | "batch" | "project";
 export type CanarySession = { id: string; path: string };
 
 /** 首代只登记计划。每次交锁成功后才能取得下一代的调用入口，最后一代才恢复原会话。 */
@@ -349,8 +345,8 @@ export async function runRuntimeCanaryConsumers(
 		throw new Error("Unexpected Canary batch receipt");
 	await waitForRequest(RUNTIME_CANARY_BATCH_PROMPT);
 	const sessions = [...projectSessions, { id: batch.batchSessionId, path: batch.batchSessionPath }];
-	const resumed = await restart("batch", sessions);
-	return { resumed, sessions, consumers: { ...scheduler, ...batch } };
+	const project = await restart("batch", sessions);
+	return { project, sessions, consumers: { ...scheduler, ...batch } };
 }
 
 export async function scheduleRuntimeCanaryQuit(invokeDebug: RuntimeCanaryDebugInvoker): Promise<number> {

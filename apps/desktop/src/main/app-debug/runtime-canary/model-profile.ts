@@ -60,7 +60,6 @@ function binding(temp: string, env: NodeJS.ProcessEnv) {
 		state.profile !== "fresh" ||
 		state.workspaceId !== id ||
 		state.desktopPid !== process.pid ||
-		state.desktopGeneration > 4 ||
 		!/^\d+-\d+$/.test(run) ||
 		!run.endsWith(`-${state.hostPid}`) ||
 		home !== join(fresh, "runtime-canary", run, "home") ||

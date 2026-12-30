@@ -36,6 +36,23 @@ describe("UI verification profiles", () => {
     }
   });
 
+  test("Fresh 仅继承启动所需环境，拒绝外部服务、模型认证与自动批准", () => {
+    const layout = resolveProfileLayout({ profile: "fresh", workspaceId: "12345678", runtimeRoot: temporaryDirectory("env") });
+    const inherited = {
+      Path: "runtime-path", SystemRoot: "system", TEMP: "scratch", TENGEN_HOME: "retired",
+      PI_SQUARE_REMOTE_DESKTOP_PAIRING_TOKEN: "unused", PI_SQUARE_REMOTE_DESKTOP_SIGNALING_URL: "unused",
+      PI_SQUARE_WINDOWS_SANDBOX_HOST_PATH: "outside", PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS: "1",
+      PI_SQUARE_PLUGIN_DEV: "outside", OPENAI_API_KEY: "unused", other_provider_token: "unused",
+      NODE_OPTIONS: "external", HTTP_PROXY: "unused", Home: "outside", UserProfile: "outside",
+      AppData: "outside", LocalAppData: "outside",
+    };
+    const environment = createProfileEnvironment(layout, inherited);
+    expect(environment).toMatchObject({ Path: "runtime-path", SystemRoot: "system", TEMP: "scratch", PI_SQUARE_HOME: layout.piSquareHome });
+    expect(Object.keys(inherited).filter(key => key in environment)).toEqual(["Path", "SystemRoot", "TEMP"]);
+    const profile = join(layout.runtimeDir, "runs", layout.runId!, "profile");
+    expect(environment).toMatchObject({ HOME: profile, USERPROFILE: profile, APPDATA: join(profile, "roaming"), LOCALAPPDATA: join(profile, "local") });
+  });
+
   test("Runtime Canary publishes RPC under the fixture home without redirecting the regular profile", () => {
     const layout = resolveProfileLayout({
       profile: "fresh",

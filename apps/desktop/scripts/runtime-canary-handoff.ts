@@ -11,7 +11,8 @@ const request = z.discriminatedUnion("phase", [
 	z.strictObject({ phase: z.literal("conversation"), sessions: z.tuple([session]), rounds: roundsSchema }),
 	z.strictObject({ phase: z.literal("scheduler"), sessions: z.tuple([session, session]), rounds: roundsSchema }),
 	z.strictObject({ phase: z.literal("batch"), sessions: z.tuple([session, session, session]), rounds: roundsSchema }),
-	z.strictObject({ phase: z.literal("final"), sessions: z.tuple([session, session, session]), rounds: roundsSchema }),
+	z.strictObject({ phase: z.literal("project"), sessions: z.tuple([session, session, session, session]), rounds: roundsSchema }),
+	z.strictObject({ phase: z.literal("final"), sessions: z.tuple([session, session, session, session]), rounds: roundsSchema }),
 ]);
 
 /** 只查已参与各代的全部写者。阶段不能用来缩减最终核验的会话集。 */

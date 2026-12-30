@@ -110,9 +110,9 @@ Debug 返回值用于验证业务执行结果，Playwright 用于验证结果是
 
 首代在项目选择前核对宿主、Electron PID、代次、隔离根及回环模型配置。只在原生确认后，向本轮独立保险库存入随机合成值；不输入账号密钥。后续代只认同一根的引用，缺失即停止。项目内 `runtime` 服务通过回环 HTTP 提供 `canary_echo`；选择预授权 MCP 时首代和恢复代必须是同一服务、同一工具，仅首次创建收据库，执行再单独审批。此选择不提供项目上下文和交互 Skill。
 
-可独立执行 `pnpm -C apps/desktop run test scripts/ui-verification-canary.test.ts scripts/runtime-canary-handoff.test.ts scripts/runtime-canary-runner.test.ts src/main/app-debug/runtime-canary/`。这些测试覆盖模拟启动器、真实受管写者交接、分权执行 Scheduler 与 Batch、知识四轮及脱敏历史，不代替四次 Electron 退出。仅在未打包、回环、Fresh 且显式启用 Canary 的宿主登记诊断；`runtime-canary.evidence` 不接受文件路径或任意查询，按原授权核实固定标记，只交付身份和结果。中止前只取得活动批次 ID，交锁后由下一代核对原 ID。每次交接和最后退出都使用目录 Worker 的归属查询，不根据锁文件是否存在推断写权。
+可独立执行 `pnpm -C apps/desktop run test scripts/ui-verification-canary.test.ts scripts/runtime-canary-handoff.test.ts scripts/runtime-canary-runner.test.ts src/main/app-debug/runtime-canary/`。这些测试覆盖模拟启动器、真实受管写者交接、分权执行 Scheduler 与 Batch、知识四轮及脱敏历史，不代替五次 Electron 退出。仅在未打包、回环、Fresh 且显式启用 Canary 的宿主登记诊断；`runtime-canary.evidence` 不接受任意路径，按原授权核实固定标记。中止前只取得活动批次 ID，交锁后由下一代核对原 ID。每次交接和最后退出都使用目录 Worker 的归属查询，不根据锁文件是否存在推断写权。
 
-每次 `knowledge.manage` 扫描由操作员核对目标后决定是否批准，脚本只读通知快照，不代点页面按钮。项目 Skill 的标记只写入材料正文；必须来自本轮项目路径，独立出现在首次提示前的输入块中，不能来自清单、普通消息或另一轮。当前 Debug 创建入口不等于项目窗口，知识专项也不签发普通项目上下文。以下是联合验收目标，并非可直接通过的操作教程；实际窗口选择 Skill、提问和中止仍须独立接入。不得为使脚本通过而给 Debug 调用者签发窗口权限。
+每次 `knowledge.manage` 扫描由操作员核对目标后决定是否批准，脚本只读通知快照，不代点页面按钮。项目 Skill 的标记只写入材料正文；必须来自本轮项目路径，独立出现在首次提示前的输入块中，不能来自清单、普通消息或另一轮。按[五代操作步骤](../../apps/desktop/scripts/README.md#fresh-runtime-canary)从首代和第四代项目窗口各发一次；Debug 只核实已提交的首轮并沿原路径续问，不代替窗口新建或领取 Skill。
 
 以下命令只供定位原有验证流程，不应据此操作真实用户环境：
 
@@ -122,12 +122,13 @@ pnpm run verify:ui:status
 pnpm run verify:ui:debug runtime-canary
 ```
 
-`runtime-canary` 使用同一隔离目录和独立 CLI，必须由操作员为每代单独完成原生授权。启动器不会转交开发自动审批或任意额外参数。第一代选择知识专项，创建、继续、列举会话，触发问题并中止，运行前两轮知识加工并预登记未执行的批量计划。第二代只启动自动化；第三代只启动批量，保持一项活动、一项排队；第四代重新选择知识专项，恢复原会话，核对待回答交互、MCP 及后两轮知识。专项参数不授予凭据或工具权限；缺少凭据、专项许可、交互或 MCP 装配时整体验收未通过。命令成功返回前须验证：
+`runtime-canary` 使用同一隔离目录和本轮开发 CLI。仓外启动器可能仍指向仓内编译入口，不证明独立安装。必须由操作员逐代完成原生授权。首代为知识与预选 MCP，窗口首发后续问，完成前两轮知识验证并登记未执行的批量计划。第二代只启动自动化；第三代只启动批量，保持一项活动、一项排队；第四代是普通项目，单独选中 Skill，提问、中止、再次待答后退出；第五代回到原知识和 MCP 绑定，恢复首代会话并完成后两轮知识验证。每次人工发送和换代各限 180 秒，联合脚本总期限 30 分钟。命令成功返回前须验证：
 
-- 会话已持久化，三次交接没有替换原会话或知识轮次；
-- 四代使用不同的直接派生 Electron PID，Electron 与包装进程均退出 `0`；
-- 第四代保留原 session id、session path 和 cwd；
-- 宿主 Skill 与 MCP 重新装配并实际进入模型调用；
+- 会话已持久化，四次交接没有替换原会话或知识轮次；
+- 五代使用不同的直接派生 Electron PID，Electron 与包装进程均退出 `0`；
+- 第五代保留首代的 session id、session path 和 cwd；
+- 第四代项目 Skill 与第五代 MCP 分别在相应授权下实际进入模型调用；
+- 每代退出后原文仍在且可读写打开；Windows 上这不是排他锁证明；
 - 交互、Scheduler、Batch Session 锁在每次退出后已经释放；
 - Batch 排队任务没有在退出期间启动；
 - 每代 Debug RPC endpoint 均已删除；
@@ -137,7 +138,7 @@ pnpm run verify:ui:debug runtime-canary
 
 Canary 的 RPC 端点位于本轮夹具的 `PI_SQUARE_HOME`，显式覆盖普通 Fresh 的端点；安装 CLI、重启和退出核验使用同一路径。MCP 工具若为延迟披露，夹具先通过 `tool_search` 精确加载，收到匹配结果后才请求执行。
 
-Canary 须使用独立的 `PI_SQUARE_HOME`、Coding Agent 目录、Electron user data、工作区和本地 Provider，不读取或修改用户的真实模型、认证及会话数据。完整成功流程主动结束四代验证实例，无须再执行 `verify:ui:stop`。
+Canary 须使用独立的 `PI_SQUARE_HOME`、Coding Agent 目录、Electron user data、工作区和本地 Provider，不读取或修改用户的真实模型、认证及会话数据。完整成功流程主动结束五代验证实例，无须再执行 `verify:ui:stop`。
 
 ## 定位和断言规则
 

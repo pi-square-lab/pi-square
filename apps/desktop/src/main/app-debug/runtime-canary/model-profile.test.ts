@@ -116,7 +116,7 @@ it("首代经同意才写入独立保险库，后续只查原引用，移除后�
 	const value = createStore().get(ref);
 	expect(value).toMatch(/^synthetic-[a-f0-9-]{36}$/);
 	await expect(prepare(true)).rejects.toThrow("Previous Canary");
-	for (const generation of [2, 3, 4]) {
+	for (const generation of [2, 3, 4, 5]) {
 		state.desktopGeneration = generation;
 		publish();
 		expect(await prepare(false)).toBe(true);

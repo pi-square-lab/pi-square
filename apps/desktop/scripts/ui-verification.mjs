@@ -1,15 +1,14 @@
 import { spawn, spawnSync } from "node:child_process";
+import { resolvePnpmCommand } from "../../../scripts/quality/lib.mjs";
 import {
 	closeSync,
 	existsSync,
 	mkdirSync,
 	openSync,
 	readFileSync,
-	readdirSync,
 	realpathSync,
 	renameSync,
 	rmSync,
-	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -25,7 +24,7 @@ import {
 	seedDebugProfile,
 } from "./ui-verification-profile.ts";
 import { readHttpJson } from "./ui-verification-http.ts";
-import { checkCanaryHandoff, desktopVerificationEnvironment, verifyCanaryElectronExit } from "./ui-verification-canary.ts";
+import { areKnowledgeRawsUnlocked, assertCanaryOwner, checkCanaryHandoff, desktopVerificationEnvironment, verifyCanaryElectronExit } from "./ui-verification-canary.ts";
 import {
 	formatPlaywrightAttachFailure,
 	validatePlaywrightArguments,
@@ -207,6 +206,7 @@ async function statusResult(profile) {
 }
 
 function createStatusResult(layout, state, uiInfo) {
+	const profile = resolveVerificationEnv(layout, state);
 	return {
 		ok: uiInfo.ok === true,
 		running: uiInfo.ok === true && uiInfo.result?.reachable === true,
@@ -216,8 +216,10 @@ function createStatusResult(layout, state, uiInfo) {
 		workspaceId,
 		sessionName: layout.sessionName,
 		configDir: layout.configDir,
-		piSquareHome: layout.piSquareHome,
-		userDataDir: layout.userDataDir,
+		runId: state?.layout?.runId ?? null,
+		piSquareHome: profile.PI_SQUARE_HOME,
+		userDataDir: profile.PI_SQUARE_DESKTOP_USER_DATA_DIR,
+		endpointFile: profile.PI_SQUARE_ACTION_RPC_ENDPOINT_FILE,
 		artifactDir: layout.artifactDir,
 		logPath: layout.logPath,
 		hostPid: state?.hostPid ?? null,
@@ -226,6 +228,8 @@ function createStatusResult(layout, state, uiInfo) {
 		runtimeCanary: state?.runtimeCanary
 			? {
 					workspace: state.runtimeCanary.workspace,
+					providerBaseUrl: state.runtimeCanary.providerBaseUrl,
+					modelKey: state.runtimeCanary.modelKey,
 					providerPid: state.runtimeCanary.providerPid,
 					installedCliPath: state.runtimeCanary.installedCliPath,
 				}
@@ -236,7 +240,8 @@ function createStatusResult(layout, state, uiInfo) {
 }
 
 function runPlaywright(layout, args, capture = false, timeout = childTimeoutMs) {
-	return spawnSync("pnpm", ["exec", "playwright-cli", `-s=${layout.sessionName}`, ...args], {
+	const invocation = resolvePnpmCommand(["exec", "playwright-cli", `-s=${layout.sessionName}`, ...args]);
+	return spawnSync(invocation.command, invocation.args, {
 		cwd: repoRoot,
 		encoding: capture ? "utf8" : undefined,
 		stdio: capture ? "pipe" : "inherit",
@@ -255,7 +260,8 @@ function containsSession(value, sessionName) {
 }
 
 function ensureAttached(layout, uiInfo) {
-	const listResult = spawnSync("pnpm", ["exec", "playwright-cli", "list", "--json"], {
+	const invocation = resolvePnpmCommand(["exec", "playwright-cli", "list", "--json"]);
+	const listResult = spawnSync(invocation.command, invocation.args, {
 		cwd: repoRoot,
 		encoding: "utf8",
 		timeout: 15_000,
@@ -306,6 +312,10 @@ function selectMainWindow(layout, uiInfo) {
 function prepareProfile(layout, sync = false) {
 	mkdirSync(layout.runtimeDir, { recursive: true });
 	mkdirSync(layout.artifactDir, { recursive: true });
+	if (layout.profile === "fresh") {
+		const env = createProfileEnvironment(layout);
+		for (const path of [env.APPDATA, env.LOCALAPPDATA]) mkdirSync(path, { recursive: true, mode: 0o700 });
+	}
 	if (layout.profile !== "debug") return null;
 	return seedDebugProfile({
 		sourceHome: join(homedir(), ".pi-square-dev"),
@@ -367,7 +377,7 @@ async function startDetached(layout, runtimeCanaryEnabled) {
 					profile: layout.profile,
 					workspaceId,
 					sessionName: layout.sessionName,
-					piSquareHome: layout.piSquareHome,
+					piSquareHome: state.runtimeCanary?.piSquareHome ?? layout.piSquareHome,
 					artifactDir: layout.artifactDir,
 					logPath: layout.logPath,
 					seed,
@@ -550,6 +560,7 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 						desktopExitCodes,
 						desktopProcessIds,
 						restartCount,
+						knowledgeRawsUnlocked: areKnowledgeRawsUnlocked(runtimeCanary.state.knowledgeRoot),
 						endpointRemoved: !existsSync(join(runtimeCanary.state.piSquareHome, "action-server.json")),
 						providerStopped,
 					},
@@ -558,27 +569,9 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 				),
 			);
 		}
-		if (layout.statePath && existsSync(layout.statePath)) rmSync(layout.statePath, { force: true });
+		if (readState(layout)?.hostPid === process.pid) rmSync(layout.statePath, { force: true });
 	}
 	process.exitCode = stopping ? 0 : desktopExitCode;
-}
-
-function areKnowledgeRawsUnlocked(knowledgeRoot) {
-	if (process.platform === "win32") return true;
-	const rawsDirectory = join(knowledgeRoot, "raws");
-	if (!existsSync(rawsDirectory)) return false;
-	const pending = [rawsDirectory];
-	while (pending.length > 0) {
-		const current = pending.pop();
-		if (!current) continue;
-		const currentStat = statSync(current);
-		if ((currentStat.mode & 0o200) === 0) return false;
-		if (!currentStat.isDirectory()) continue;
-		for (const entry of readdirSync(current, { withFileTypes: true })) {
-			pending.push(join(current, entry.name));
-		}
-	}
-	return true;
 }
 
 async function startDesktopVerificationProcess(layout, runtimeCanary, desktopGeneration, requestedPorts) {
@@ -599,7 +592,8 @@ async function startDesktopVerificationProcess(layout, runtimeCanary, desktopGen
 		...(runtimeCanary ? { runtimeCanary: runtimeCanary.state } : {}),
 	};
 	writeState(layout, state);
-	const child = spawn("pnpm", ["run", "dev:verify"], {
+	const invocation = resolvePnpmCommand(["run", "dev:verify"]);
+	const child = spawn(invocation.command, invocation.args, {
 		cwd: desktopRoot,
 		env: {
 			...desktopVerificationEnvironment(
@@ -771,6 +765,9 @@ if (parsed.command === "start") {
 } else if (parsed.command === "debug") {
 	const state = readState(layout);
 	const runtimeCanaryRequested = parsed.args.length === 1 && parsed.args[0] === "runtime-canary";
+	if (runtimeCanaryRequested && parsed.runId) assertCanaryOwner(
+		{ ...state, runId: state?.layout?.runId }, Number(process.env.PI_SQUARE_VERIFY_OWNER_PID), parsed.runId,
+	);
 	if (runtimeCanaryRequested && !state?.runtimeCanary) {
 		throw new Error("The UI verification host was not started in Runtime Canary mode");
 	}
@@ -780,7 +777,8 @@ if (parsed.command === "start") {
 				cwd: repoRoot,
 				env: resolveVerificationEnv(stateLayout, state),
 				stdio: "inherit",
-				timeout: childTimeoutMs,
+				// 五次独立授权、四次重启及两次人工发送；普通 Debug 的期限保持不变。
+				timeout: 30 * 60_000,
 			})
 		: (() => {
 				const cli = resolveDebugCli(state);

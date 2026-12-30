@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+export const RUNTIME_CANARY_GENERATIONS = 5;
 export const RUNTIME_CANARY_MODEL_PROVIDER = "runtime-canary";
 export const RUNTIME_CANARY_MODEL_ID = "runtime-canary-model";
 export const RUNTIME_CANARY_MODEL_KEY = `${RUNTIME_CANARY_MODEL_PROVIDER}/${RUNTIME_CANARY_MODEL_ID}`;
@@ -140,10 +141,13 @@ export const runtimeCanarySuccessEnvelopeSchema = z.strictObject({
 		knowledgeContract: runtimeCanaryKnowledgeContractSchema,
 		...runtimeCanarySchedulerSchema.shape,
 		...runtimeCanaryBatchSchema.shape,
+		projectSessionId: z.string().min(1),
+		questionOperationId: z.uuid(),
+		pendingQuestionOperationId: z.uuid(),
 		desktopProcessIds: z
 			.array(z.number().int().positive())
-			.length(4)
-			.refine((ids) => new Set(ids).size === 4),
+			.length(RUNTIME_CANARY_GENERATIONS)
+			.refine((ids) => new Set(ids).size === RUNTIME_CANARY_GENERATIONS),
 	}),
 });
 
@@ -167,7 +171,7 @@ export const runtimeCanaryHostStateSchema = z
 		workspaceId: z.string().min(1),
 		hostPid: z.number().int().positive(),
 		desktopPid: z.number().int().positive(),
-		desktopGeneration: z.number().int().positive(),
+		desktopGeneration: z.number().int().positive().max(RUNTIME_CANARY_GENERATIONS),
 		cdpPort: z.number().int().positive(),
 		runtimeCanary: runtimeCanaryFixtureSchema.extend({
 			providerPid: z.number().int().positive(),
@@ -194,6 +198,7 @@ export const runtimeCanaryExitReportSchema = z
 		desktopExitCodes: z.array(z.number().int()).min(1),
 		desktopProcessIds: z.array(z.number().int().positive()).min(1),
 		restartCount: z.number().int().nonnegative(),
+		knowledgeRawsUnlocked: z.boolean(),
 		endpointRemoved: z.boolean(),
 		providerStopped: z.boolean(),
 	})

@@ -37,7 +37,16 @@ function fixture() {
 		createdAt: 1,
 		updatedAt: 1,
 	};
+	const pending = new Set<string>();
+	let observed!: () => void;
+	const reading = new Promise<void>((resolve) => {
+		observed = resolve;
+	});
 	const scheduler = {
+		abort: async (taskId: string) => {
+			pending.delete(taskId);
+			return { status: "accepted" as const, taskId };
+		},
 		createTask: vi.fn(async () => ({
 			id: "scheduler-task",
 			name: "Runtime Canary Scheduler",
@@ -69,11 +78,20 @@ function fixture() {
 				workspace,
 				scheduler,
 				batch,
-				readSchedulerState: () => ({
-					activeTasks: [
-						{ taskId: "scheduler-task", sessionId: "scheduler", sessionPath: "scheduler.pi/session.sqlite" },
-					],
-				}),
+				readSchedulerState: () => {
+					observed();
+					return {
+						activeTasks: [
+							pending.has("scheduler-task")
+								? { taskId: "scheduler-task" }
+								: {
+										taskId: "scheduler-task",
+										sessionId: "scheduler",
+										sessionPath: "scheduler.pi/session.sqlite",
+									},
+						],
+					};
+				},
 				readBatchState: () => ({
 					activeTasks: [
 						{ projectId, taskId: taskIds[0], sessionId: taskIds[0], sessionPath: "batch.pi/session.sqlite" },
@@ -88,11 +106,30 @@ function fixture() {
 			return definition.run(definition.validateInput(input), { source: "local-server" });
 		};
 	}
-	return { scheduler, batch, project, host, queuedTaskIds };
+	return { scheduler, batch, project, host, queuedTaskIds, pending, reading };
 }
 
 const debugId = "runtime-canary.consumers.start";
 describe("Runtime Canary consumer definitions", () => {
+	it.each([true, false])("等待操作员授权，超时只撤销本次未派发的任务：%s", async (approved) => {
+		const { host, pending, reading } = fixture();
+		pending.add("scheduler-task");
+		pending.add("unrelated");
+		const now = Date.now();
+		const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+		try {
+			const started = host("automation")(debugId, { ...options, phase: "scheduler" });
+			const outcome = started.catch((error: Error) => error.message);
+			await reading;
+			clock.mockReturnValue(now + (approved ? 11_000 : 181_000));
+			if (approved) pending.delete("scheduler-task");
+			if (approved) expect(await outcome).toMatchObject({ schedulerSessionId: "scheduler" });
+			else expect(await outcome).toMatch(/Timed out/);
+			expect([...pending]).toEqual(["unrelated"]);
+		} finally {
+			clock.mockRestore();
+		}
+	});
 	it("prepares only, then starts separately approved consumers, proving each dispatch before handoff", async () => {
 		const { host } = fixture();
 		const first = host("knowledge");

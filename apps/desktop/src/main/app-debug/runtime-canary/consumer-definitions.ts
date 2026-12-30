@@ -24,7 +24,7 @@ const inputSchema = z.discriminatedUnion("phase", [
 ]);
 
 export interface RuntimeCanaryConsumerDependencies {
-	readonly scheduler: Pick<SchedulerService, "createTask" | "runNow">;
+	readonly scheduler: Pick<SchedulerService, "createTask" | "runNow" | "abort">;
 	readonly batch: Pick<BatchTaskService, "createProject" | "getProject" | "startProject">;
 	readonly readSchedulerState: () => {
 		activeTasks: Array<{ taskId: string; sessionId?: string; sessionPath?: string }>;
@@ -128,16 +128,30 @@ export function createRuntimeCanaryConsumerDefinitions(
 					const command = await scheduler.runNow(task.id);
 					if (command.status !== "accepted" || command.taskId !== task.id)
 						throw new Error("Canary Scheduler not accepted");
-					return waitForState(context.signal, () => {
-						const active = readSchedulerState().activeTasks.find((item) => item.taskId === task.id);
-						if (!active) throw new Error("Canary Scheduler stopped before dispatch");
-						if (!active.sessionPath) return;
-						return runtimeCanarySchedulerSchema.parse({
-							schedulerTaskId: task.id,
-							schedulerSessionId: active.sessionId,
-							schedulerSessionPath: active.sessionPath,
-						});
-					});
+					// runNow 只确认登记；此时操作员可能仍在核对原生授权框。
+					try {
+						return await waitForState(
+							context.signal,
+							() => {
+								const active = readSchedulerState().activeTasks.find((item) => item.taskId === task.id);
+								if (!active) throw new Error("Canary Scheduler stopped before dispatch");
+								if (!active.sessionPath) return;
+								return runtimeCanarySchedulerSchema.parse({
+									schedulerTaskId: task.id,
+									schedulerSessionId: active.sessionId,
+									schedulerSessionPath: active.sessionPath,
+								});
+							},
+							180_000,
+						);
+					} catch (error) {
+						try {
+							await scheduler.abort(task.id);
+						} catch (cleanup) {
+							throw new AggregateError([error, cleanup], "Canary Scheduler cancellation failed");
+						}
+						throw error;
+					}
 				}
 				if (!isDeepStrictEqual(plan(await batch.getProject(projectId)), parsed.plan))
 					throw new Error("Canary batch plan changed");
@@ -174,8 +188,8 @@ export function createRuntimeCanaryConsumerDefinitions(
 	];
 }
 
-async function waitForState<T>(signal: AbortSignal | undefined, read: () => T | undefined) {
-	const deadline = Date.now() + 10_000;
+async function waitForState<T>(signal: AbortSignal | undefined, read: () => T | undefined, timeoutMs = 10_000) {
+	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
 		signal?.throwIfAborted();
 		const result = read();

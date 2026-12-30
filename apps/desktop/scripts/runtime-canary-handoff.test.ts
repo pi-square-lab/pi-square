@@ -68,6 +68,17 @@ it("checks physical writer release before restart and after final shutdown witho
 	await expect(verifyCanaryHandoff(home, entries, {...input, rounds: [rounds[0],rounds[0]]}, 2)).rejects.toThrow();
 	await expect(verifyCanaryHandoff(home, entries, {...input, rounds: [rounds[0],randomUUID()]}, 2)).rejects.toThrow();
 	await expect(verifyCanaryHandoff(home, entries, {...input,sessions:[{...sessions[0], id:"other"}, sessions[1], batch]}, 2)).rejects.toThrow();
+	await expect(verifyCanaryHandoff(home, entries, { phase: "final", sessions, rounds }, 4)).rejects.toThrow();
+	const ordinary = await create(project, "shared-2");
+	sessions.push(ordinary);
+	await verifyCanaryHandoff(home, entries, { phase: "project", sessions, rounds: input.rounds }, 2);
+	const projectHost = await open(project, [ordinary.id]);
+	try {
+		await projectHost.createConversation({ ...config, sessionId: ordinary.id, sessionPath: ordinary.path });
+		await expect(verifyCanaryHandoff(home, entries, { phase: "project", sessions, rounds: input.rounds }, 2)).rejects.toThrow("directory read failed");
+	} finally {
+		await projectHost.close();
+	}
 	const second = await open(project, ids);
 	try {
 		const s = await second.createConversation({...config, sessionId: ids[0], sessionPath: sessions[0].path});
