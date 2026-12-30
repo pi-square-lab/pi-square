@@ -8,9 +8,19 @@ import { stagedBuilderEnvironment } from "./run-electron-builder.js";
 // pi-square 的 QA MSI 升级族，不接管旧产品或 Inno 安装。
 export const testUpgradeCode = "7F2AB559-086C-4C5B-9C41-2456ED39BCC8";
 
+// Windows Installer 只比较前三段；禁止前导零，避免不同目录映射到同一版本。
+export function msiVersionNumber(version) {
+	if (typeof version === "string" && /^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,4})$/.test(version)) {
+		const [major, minor, build] = version.split(".").map(Number);
+		if (major <= 255 && minor <= 255 && build <= 65535) return (major * 256 + minor) * 65536 + build;
+	}
+	throw new Error("Expected a canonical MSI version within 255.255.65535");
+}
+
 export function coexistConfig(staged, version) {
-	if (!/^\d+\.\d+\.\d+$/.test(version) || staged.appId !== "dev.pi-square.desktop" || staged.publish !== null || !staged.asar)
-		throw new Error("Expected a staged Desktop build and numeric test version");
+	msiVersionNumber(version);
+	if (staged.appId !== "dev.pi-square.desktop" || staged.publish !== null || !staged.asar)
+		throw new Error("Expected a staged Desktop build");
 	// 使用白名单，不能从正式配置继承协议、关联、安装钩子、签名或发布目标。
 	return {
 		appId: "dev.pi-square.desktop",
