@@ -13,7 +13,7 @@ import {
 	unlink,
 	writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, resolve, toNamespacedPath } from "node:path";
+import { basename, dirname, join, parse, resolve, sep, toNamespacedPath } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
@@ -511,12 +511,14 @@ export async function readFamily<T>(
 
 // 先拒绝旧产品路径，再检查物理目录。未签认的根不能用于扫描、预留或创建旁挂文件。
 export function validateRoot(root: string) {
+	if (process.platform === "win32" && !/^[a-z]:\\/i.test(root)) throw new Error("Invalid pi-square Durable root");
 	const retired = root
 		.replaceAll("\\", "/")
 		.split("/")
 		.some(
 			(name) =>
 				/^\.?tengen2?(?:data)?(?:[._-]|$)/i.test(name.trimEnd()) ||
+				/\.jsonl(?:\.|$)/i.test(name) ||
 				(process.platform === "win32" && (/[. ]$/.test(name) || /~\d+(?:\.|$)/.test(name))),
 		);
 	if (resolve(root) !== root || dirname(root) === root || retired) throw new Error("Invalid pi-square Durable root");
@@ -544,6 +546,17 @@ export function inspectRecoveryRoot(root: string, fresh: boolean) {
 
 async function inspectTaggedRoot(root: string, fresh: boolean, format: string) {
 	validateRoot(root);
+	// 先逐段核对祖先；直接对完整路径 realpath 会穿过联接点探测已退役的目录。
+	let current = parse(root).root;
+	for (const name of root.slice(current.length).split(sep)) {
+		current = join(current, name);
+		try {
+			if (!(await lstat(current)).isDirectory()) throw new Error("Durable directory alias rejected");
+		} catch (error) {
+			if (!fresh || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			break;
+		}
+	}
 	await ensureDirectory(root, fresh);
 	const tag = join(root, ROOT_MARKER);
 	const dir = await lstat(root, { bigint: true });

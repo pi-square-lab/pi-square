@@ -30,6 +30,8 @@ it.each([
 	".tengen2-backup",
 	".TENGEN2Data_qa",
 	"tengen.profile",
+	"retired.jsonl",
+	"state.JSONL.bak",
 	...(process.platform === "win32" ? ["TENGEN~1", "TengenData "] : []),
 ])("拒绝 %s 的目录探测、直读和写者预留", async (name) => {
 	const base = await fixture();
@@ -66,6 +68,29 @@ it.each([
 		syncBuiltinESMExports();
 	}
 	expect(await fs.readdir(retired)).toEqual(["sessions"]);
+});
+
+it("遇到祖先目录链接时立即拒绝，不解析其下的旧目录或创建根", async () => {
+	const base = await fixture();
+	const old = join(base, ".tengen");
+	const alias = join(base, "linked");
+	await fs.mkdir(old);
+	await fs.symlink(old, alias, "junction");
+	const root = join(alias, "new", "sessions");
+	const resolves = vi.spyOn(fs, "realpath");
+	const stats = vi.spyOn(fs, "lstat");
+	syncBuiltinESMExports();
+	try {
+		await expect(prepareDurableDirectory(root, true)).rejects.toThrow(/alias/);
+		await expect(listDurableSessions(root)).rejects.toThrow();
+		const touched = [...resolves.mock.calls, ...stats.mock.calls].map(([path]) => String(path));
+		expect(touched.filter((path) => path.startsWith(join(alias, "new")))).toEqual([]);
+		expect(resolves.mock.calls.map(([path]) => String(path))).not.toContain(alias);
+	} finally {
+		vi.restoreAllMocks();
+		syncBuiltinESMExports();
+	}
+	expect(await fs.readdir(old)).toEqual([]);
 });
 
 it("未标识的非空根不初始化、不读取历史；新根冷重开只认原根和原标记", async () => {
