@@ -1,11 +1,11 @@
-import {
+import type {
 	StopReason as BedrockStopReason,
-	type ContentBlockDeltaEvent,
-	type ContentBlockStartEvent,
-	type ContentBlockStopEvent,
+	ContentBlockDeltaEvent,
+	ContentBlockStartEvent,
+	ContentBlockStopEvent,
 	ConversationRole,
-	type ConverseStreamMetadataEvent,
-	type ConverseStreamOutput,
+	ConverseStreamMetadataEvent,
+	ConverseStreamOutput,
 } from "@aws-sdk/client-bedrock-runtime";
 import { calculateCost } from "../../models.js";
 import { AIStreamProtocolError } from "../../protocol/index.js";
@@ -93,9 +93,9 @@ export class BedrockEventReducer {
 		if (!this.#messageStopped) this.#fail("Stream ended without messageStop");
 	}
 
-	#startMessage(role: string | undefined): void {
+	#startMessage(role: ConversationRole | undefined): void {
 		if (this.#messageStarted) this.#fail("Received duplicate messageStart");
-		if (role !== ConversationRole.ASSISTANT) this.#fail("Bedrock messageStart role must be assistant", { role });
+		if (role !== "assistant") this.#fail("Bedrock messageStart role must be assistant", { role });
 		this.#messageStarted = true;
 		this.stream.push({ type: "start", partial: this.output });
 	}
@@ -253,20 +253,20 @@ function handleMetadata(
 	calculateCost(model, output.usage);
 }
 
-function mapStopReason(reason: string | undefined): StopReason {
+function mapStopReason(reason: BedrockStopReason | undefined): StopReason {
 	switch (reason) {
-		case BedrockStopReason.END_TURN:
-		case BedrockStopReason.STOP_SEQUENCE:
+		case "end_turn":
+		case "stop_sequence":
 			return "stop";
-		case BedrockStopReason.MAX_TOKENS:
-		case BedrockStopReason.MODEL_CONTEXT_WINDOW_EXCEEDED:
+		case "max_tokens":
+		case "model_context_window_exceeded":
 			return "length";
-		case BedrockStopReason.TOOL_USE:
+		case "tool_use":
 			return "toolUse";
-		case BedrockStopReason.CONTENT_FILTERED:
-		case BedrockStopReason.GUARDRAIL_INTERVENED:
-		case BedrockStopReason.MALFORMED_MODEL_OUTPUT:
-		case BedrockStopReason.MALFORMED_TOOL_USE:
+		case "content_filtered":
+		case "guardrail_intervened":
+		case "malformed_model_output":
+		case "malformed_tool_use":
 			throw new Error(`Bedrock stopped with provider failure: ${reason}`);
 		default:
 			throw new AIStreamProtocolError(`Unhandled Bedrock stop reason: ${reason ?? "missing"}`);

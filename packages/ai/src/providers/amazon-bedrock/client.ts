@@ -1,4 +1,4 @@
-import { BedrockRuntimeClient, type BedrockRuntimeClientConfig } from "@aws-sdk/client-bedrock-runtime";
+import type { BedrockRuntimeClient, BedrockRuntimeClientConfig } from "@aws-sdk/client-bedrock-runtime";
 import { isSdkRouteBound, resolveSdkRoute } from "../../provider-fetch.js";
 import { resolveProviderMaxAttempts } from "../retry-policy.js";
 import type { BedrockOptions } from "./options.js";
@@ -29,6 +29,7 @@ export async function createBedrockClient(options: BedrockOptions): Promise<Bedr
 	} else if (managed) {
 		throw new Error("Managed Bedrock transport requires Node.js");
 	}
+	const { BedrockRuntimeClient } = await import("@aws-sdk/client-bedrock-runtime");
 	return new BedrockRuntimeClient(config);
 }
 

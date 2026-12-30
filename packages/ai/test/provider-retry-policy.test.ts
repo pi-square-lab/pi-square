@@ -110,7 +110,7 @@ describe("provider retry ownership", () => {
 				}),
 		);
 		vi.stubGlobal("fetch", googleFetch);
-		const client = createGoogleClient({
+		const client = await createGoogleClient({
 			model: {
 				...modelDefaults,
 				api: "google-generative-ai",
@@ -138,13 +138,13 @@ describe("provider retry ownership", () => {
 		expect(googleFetch).toHaveBeenCalledTimes(1);
 	});
 
-	it("leaves native Google and Vertex retry wrappers disabled for the default single attempt", () => {
-		const googleClient = createGoogleClient({
+	it("leaves native Google and Vertex retry wrappers disabled for the default single attempt", async () => {
+		const googleClient = await createGoogleClient({
 			model: { ...modelDefaults, api: "google-generative-ai" },
 			context: { messages: [] },
 			options: { apiKey: "key" },
 		});
-		const vertexClient = createGoogleVertexClient({
+		const vertexClient = await createGoogleVertexClient({
 			model: { ...modelDefaults, api: "google-vertex" },
 			context: { messages: [] },
 			options: { project: "test-project", location: "us-central1" },

@@ -63,13 +63,13 @@ describe.each([
 });
 
 describe("Google Generative AI native adapter", () => {
-	it("disables implicit Vertex AI env takeover when constructing a custom Gemini client", () => {
+	it("disables implicit Vertex AI env takeover when constructing a custom Gemini client", async () => {
 		const previousUseVertex = process.env.GOOGLE_GENAI_USE_VERTEXAI;
 		const previousGeminiKey = process.env.GEMINI_API_KEY;
 		process.env.GOOGLE_GENAI_USE_VERTEXAI = "true";
 		process.env.GEMINI_API_KEY = "leaked-gemini-key";
 		try {
-			const client = createGoogleClient({
+			const client = await createGoogleClient({
 				model: googleModel,
 				context,
 				options: { apiKey: "custom-gemini-key" },
@@ -259,7 +259,11 @@ describe("Google Vertex native adapter", () => {
 
 	it("keeps Vertex identity options in transport while sharing the Gemini event reducer", async () => {
 		let observedRequest: Parameters<GoogleVertexContentSender>[1] | undefined;
-		const send: GoogleVertexContentSender = async (_params, request) => {
+		const send: GoogleVertexContentSender = async (params, request) => {
+			expect(params.config).toMatchObject({
+				thinkingConfig: { includeThoughts: true, thinkingLevel: "HIGH" },
+				toolConfig: { functionCallingConfig: { mode: "ANY" } },
+			});
 			observedRequest = request;
 			return chunks([
 				{ candidates: [{ content: { role: "model", parts: [{ text: "vertex" }] } }] },
@@ -271,7 +275,12 @@ describe("Google Vertex native adapter", () => {
 			await adapter.stream({
 				model: vertexModel,
 				context,
-				options: { project: "project", location: "us-central1", thinking: { enabled: true, level: "HIGH" } },
+				options: {
+					project: "project",
+					location: "us-central1",
+					toolChoice: "any",
+					thinking: { enabled: true, level: "HIGH" },
+				},
 			}),
 		);
 

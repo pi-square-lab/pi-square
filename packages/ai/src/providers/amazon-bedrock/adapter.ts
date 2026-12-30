@@ -1,8 +1,7 @@
-import {
-	type BedrockRuntimeClient,
-	ConverseStreamCommand,
-	type ConverseStreamCommandInput,
-	type ConverseStreamCommandOutput,
+import type {
+	BedrockRuntimeClient,
+	ConverseStreamCommandInput,
+	ConverseStreamCommandOutput,
 } from "@aws-sdk/client-bedrock-runtime";
 import {
 	AIAbortedError,
@@ -71,21 +70,25 @@ async function produceBedrockStream(
 	stream: LanguageModelStream,
 ): Promise<void> {
 	const { model, context, options = {} } = request;
+	const { signal } = options;
 	const output = createAssistantMessage(model);
 	const diagnostics = new ProviderStreamDiagnostics();
 	let client: BedrockRuntimeClient | undefined;
 	try {
-		if (options.signal?.aborted) throw new AIAbortedError();
+		if (signal?.aborted) throw new AIAbortedError();
 		const commandInput = buildBedrockCommandInput(model, context, options);
 		options.onPayload?.(commandInput);
+		signal?.throwIfAborted();
 		let response: Pick<ConverseStreamCommandOutput, "stream">;
 		if (send) {
 			diagnostics.begin();
 			response = await send(commandInput, options);
 		} else {
 			client = await createBedrockClient(options);
+			const { ConverseStreamCommand } = await import("@aws-sdk/client-bedrock-runtime");
+			signal?.throwIfAborted();
 			diagnostics.begin();
-			response = await client.send(new ConverseStreamCommand(commandInput), { abortSignal: options.signal });
+			response = await client.send(new ConverseStreamCommand(commandInput), { abortSignal: signal });
 		}
 		diagnostics.streamStarted();
 		if (!response.stream) throw new EmptyProviderStreamError();
@@ -102,18 +105,18 @@ async function produceBedrockStream(
 		}
 		if (!receivedProviderEvent) throw new EmptyProviderStreamError();
 		reducer.finish();
-		if (options.signal?.aborted) throw new AIAbortedError();
+		if (signal?.aborted) throw new AIAbortedError();
 		if (output.stopReason === "error" || output.stopReason === "aborted") {
 			throw new Error("Amazon Bedrock returned a failed response status");
 		}
 		stream.push({ type: "done", reason: output.stopReason, message: output });
 	} catch (error) {
-		const normalizedError = options.signal?.aborted
+		const normalizedError = signal?.aborted
 			? new AIAbortedError(undefined, { provider: model.provider, modelId: model.id, cause: error })
 			: diagnostics.failure(normalizeProviderError(error, model), output);
-		failLanguageModelStream(stream, model, normalizedError, options.signal?.aborted ? "aborted" : "error", {
+		failLanguageModelStream(stream, model, normalizedError, signal?.aborted ? "aborted" : "error", {
 			...output,
-			stopReason: options.signal?.aborted ? "aborted" : "error",
+			stopReason: signal?.aborted ? "aborted" : "error",
 			errorMessage: normalizedError.message,
 		});
 	} finally {

@@ -2,7 +2,7 @@
  * Shared utilities for Google Generative AI and Google Cloud Code Assist providers.
  */
 
-import { type Content, FinishReason, FunctionCallingConfigMode, type Part } from "@google/genai";
+import type { Content, FinishReason, FunctionCallingConfigMode, Part } from "@google/genai";
 import type { Context, ImageContent, Model, StopReason, TextContent, Tool } from "../types.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 import { transformMessages } from "./transform-messages.js";
@@ -263,64 +263,45 @@ export function convertTools(
  * Map tool choice string to Gemini FunctionCallingConfigMode.
  */
 export function mapToolChoice(choice: string): FunctionCallingConfigMode {
-	switch (choice) {
-		case "auto":
-			return FunctionCallingConfigMode.AUTO;
-		case "none":
-			return FunctionCallingConfigMode.NONE;
-		case "any":
-			return FunctionCallingConfigMode.ANY;
-		default:
-			return FunctionCallingConfigMode.AUTO;
-	}
+	const mode = (
+		choice === "none" ? "NONE" : choice === "any" ? "ANY" : "AUTO"
+	) satisfies `${FunctionCallingConfigMode}`;
+	return mode as FunctionCallingConfigMode;
 }
 
-/**
- * Map Gemini FinishReason to our StopReason.
- */
+// 编译期穷举 SDK 枚举；仅解析兼容网关的字符串时允许未知值，不能因此提前加载 Google 客户端。
+const stopReasons = {
+	STOP: "stop",
+	CONTINUATION: "length",
+	MAX_TOKENS: "length",
+	BLOCKLIST: "error",
+	PROHIBITED_CONTENT: "error",
+	SPII: "error",
+	SAFETY: "error",
+	IMAGE_SAFETY: "error",
+	IMAGE_PROHIBITED_CONTENT: "error",
+	IMAGE_RECITATION: "error",
+	IMAGE_OTHER: "error",
+	RECITATION: "error",
+	FINISH_REASON_UNSPECIFIED: "error",
+	OTHER: "error",
+	LANGUAGE: "error",
+	MALFORMED_FUNCTION_CALL: "error",
+	UNEXPECTED_TOOL_CALL: "error",
+	NO_IMAGE: "error",
+	TOO_MANY_TOOL_CALLS: "error",
+	MISSING_THOUGHT_SIGNATURE: "error",
+	MALFORMED_RESPONSE: "error",
+	ESCALATION: "error",
+	PUP_LIMITED_DISABLED: "error",
+	MODEL_ARMOR: "error",
+} satisfies Record<FinishReason, StopReason>;
+
 export function mapStopReason(reason: FinishReason): StopReason {
-	switch (reason) {
-		case FinishReason.STOP:
-			return "stop";
-		case FinishReason.CONTINUATION:
-		case FinishReason.MAX_TOKENS:
-			return "length";
-		case FinishReason.BLOCKLIST:
-		case FinishReason.PROHIBITED_CONTENT:
-		case FinishReason.SPII:
-		case FinishReason.SAFETY:
-		case FinishReason.IMAGE_SAFETY:
-		case FinishReason.IMAGE_PROHIBITED_CONTENT:
-		case FinishReason.IMAGE_RECITATION:
-		case FinishReason.IMAGE_OTHER:
-		case FinishReason.RECITATION:
-		case FinishReason.FINISH_REASON_UNSPECIFIED:
-		case FinishReason.OTHER:
-		case FinishReason.LANGUAGE:
-		case FinishReason.MALFORMED_FUNCTION_CALL:
-		case FinishReason.UNEXPECTED_TOOL_CALL:
-		case FinishReason.NO_IMAGE:
-		case FinishReason.TOO_MANY_TOOL_CALLS:
-		case FinishReason.MISSING_THOUGHT_SIGNATURE:
-		case FinishReason.MALFORMED_RESPONSE:
-		case FinishReason.ESCALATION:
-		case FinishReason.PUP_LIMITED_DISABLED:
-		case FinishReason.MODEL_ARMOR:
-			return "error";
-		default: {
-			const _exhaustive: never = reason;
-			throw new Error(`Unhandled stop reason: ${_exhaustive}`);
-		}
-	}
+	if (!Object.hasOwn(stopReasons, reason)) throw new Error(`Unhandled stop reason: ${reason}`);
+	return stopReasons[reason];
 }
 
-/**
- * Map string finish reason to our StopReason (for raw API responses).
- */
 export function mapStopReasonString(reason: string): StopReason {
-	// CLI 和兼容网关可能返回 SDK 未声明的终止原因。
-	for (const known of Object.values(FinishReason)) {
-		if (reason === known) return mapStopReason(known);
-	}
-	return "error";
+	return Object.hasOwn(stopReasons, reason) ? stopReasons[reason as keyof typeof stopReasons] : "error";
 }

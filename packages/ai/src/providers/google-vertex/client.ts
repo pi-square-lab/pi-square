@@ -1,16 +1,18 @@
-import { GoogleGenAI } from "@google/genai";
+import type { GoogleGenAI, GoogleGenAIOptions } from "@google/genai";
 import type { ModelCallRequest } from "../../runtime/language-model-adapter.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
 import type { GoogleVertexOptions } from "./options.js";
 
 const API_VERSION = "v1";
 
-export function createGoogleVertexClient(request: ModelCallRequest<"google-vertex", GoogleVertexOptions>): GoogleGenAI {
+export async function createGoogleVertexClient(
+	request: ModelCallRequest<"google-vertex", GoogleVertexOptions>,
+): Promise<GoogleGenAI> {
 	const { model, options } = request;
 	const headers = model.headers || options?.headers ? { ...model.headers, ...options?.headers } : undefined;
 	// Retry outside the SDK so its final response parser can preserve error details.
 	resolveProviderMaxRetries(options?.maxRetries);
-	return new GoogleGenAI({
+	const config: GoogleGenAIOptions = {
 		vertexai: true,
 		project: resolveProject(options),
 		location: resolveLocation(options),
@@ -19,7 +21,11 @@ export function createGoogleVertexClient(request: ModelCallRequest<"google-verte
 			...(options?.fetch ? { fetch: options.fetch } : {}),
 			...(headers ? { headers } : {}),
 		},
-	});
+	};
+	const signal = options?.signal;
+	const { GoogleGenAI } = await import("@google/genai");
+	signal?.throwIfAborted();
+	return new GoogleGenAI(config);
 }
 
 function resolveProject(options?: GoogleVertexOptions): string {

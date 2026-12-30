@@ -84,6 +84,20 @@ function invoke(resolve?: (target?: string) => { proxyUrl?: string }) {
 }
 
 describe("Bedrock SDK route", () => {
+	it("does not dispatch after cancellation while loading the SDK", async () => {
+		const origin = await endpoint("unexpected");
+		fixture.endpoint = origin.url;
+		const controller = new AbortController();
+		const pending = streamSimpleBedrock(
+			model,
+			{ messages: [{ role: "user", content: "cancel", timestamp: 1 }] },
+			{ signal: controller.signal },
+		);
+		controller.abort();
+		expect((await pending.result()).stopReason).toBe("aborted");
+		expect(origin.requests).toEqual([]);
+	});
+
 	it("honors explicit proxy and direct routing while unmanaged calls keep the environment proxy", async () => {
 		const origin = await endpoint("origin response");
 		const proxy = await endpoint("proxy response");

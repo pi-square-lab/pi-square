@@ -10,7 +10,9 @@ export interface GoogleVertexAdapterDependencies {
 }
 
 const sendGoogleVertexContent: GoogleVertexContentSender = async (params, request) => {
-	return await createGoogleVertexClient(request).models.generateContentStream(params);
+	const client = await createGoogleVertexClient(request);
+	params.config?.abortSignal?.throwIfAborted();
+	return client.models.generateContentStream(params);
 };
 
 export const googleVertexAdapter = createGoogleVertexAdapter();
