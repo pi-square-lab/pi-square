@@ -10,7 +10,7 @@ import { ActionApprovalBroker } from "./app-actions/approval-broker.js";
 import { createAppActionSystem } from "./app-actions/index.js";
 import { createActionRpcRuntime } from "./app-actions/rpc.js";
 import { registerAppAssetProtocol } from "./app-asset-protocol.js";
-import { createAppDebugRuntime } from "./app-debug/index.js";
+import { confirmCanaryProfile, createAppDebugRuntime } from "./app-debug/index.js";
 import { createDebugRpcRuntime } from "./app-debug/rpc.js";
 import { configureRendererCdp } from "./app-debug/ui/renderer-cdp.js";
 import { applyAppIcon } from "./app-icon/app-icon-service.js";
@@ -605,6 +605,7 @@ if (!gotSingleLock) {
 		};
 
 		if (mainWindow.isDestroyed()) return;
+		const requireProject = coexist || (!app.isPackaged && process.env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1");
 		let managedKnowledge = false;
 		let managedScheduler: CoexistAutomation | undefined;
 		let managedBatch: CoexistBatch | undefined;
@@ -612,6 +613,7 @@ if (!gotSingleLock) {
 			await rendererBootPaintPromise;
 			if (mainWindow.isDestroyed()) return;
 			try {
+				if (!(await confirmCanaryProfile(mainWindow)) || mainWindow.isDestroyed()) return app.quit();
 				const { chooseCoexistProject } = await import("./agent-runtime/coexist-project.js");
 				const project = await chooseCoexistProject(mainWindow);
 				if (project) {
@@ -620,7 +622,7 @@ if (!gotSingleLock) {
 					managedScheduler = project.scheduler;
 					managedBatch = project.batchRecords;
 					getSharedRuntime();
-				} else if (coexist) return app.quit();
+				} else if (requireProject) return app.quit();
 			} catch (error) {
 				mainLog.warn("Managed Desktop initialization refused", error instanceof Error ? error.name : "unknown");
 				dialog.showErrorBox(
@@ -635,7 +637,7 @@ if (!gotSingleLock) {
 									: "runtime.managedProjectUnavailable",
 					),
 				);
-				if (coexist) return app.quit();
+				if (requireProject) return app.quit();
 			}
 		}
 		const actionApprovalBroker = new ActionApprovalBroker(mainWindow.webContents);

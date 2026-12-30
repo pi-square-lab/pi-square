@@ -125,8 +125,12 @@ describe("Runtime Canary Provider", () => {
 
 		expect(readStorageHomeId(provider.fixture.piSquareHome)).toMatch(/^[a-f0-9-]{36}$/);
 		expect(existsSync(join(provider.fixture.agentDir, "models.json"))).toBe(true);
-		expect(existsSync(join(provider.fixture.agentDir, "auth.json"))).toBe(true);
-		expect(existsSync(join(provider.fixture.agentDir, "mcp.json"))).toBe(true);
+		expect(existsSync(join(provider.fixture.agentDir, "auth.json"))).toBe(false);
+		expect(existsSync(join(provider.fixture.agentDir, "mcp.json"))).toBe(false);
+		expect(existsSync(join(rootDir, "runtime-canary-mcp.mjs"))).toBe(false);
+		expect(JSON.parse(await readFile(join(provider.fixture.workspace, ".pi-square", "mcp.json"), "utf8"))).toEqual({
+			mcpServers: { runtime: { type: "http", url: `${provider.fixture.providerBaseUrl}/mcp` } },
+		});
 		expect(await readFile(join(provider.fixture.agentDir, "skills", "runtime-canary", "SKILL.md"), "utf8")).toContain(
 			RUNTIME_CANARY_SKILL_MARKER,
 		);
@@ -143,9 +147,11 @@ describe("Runtime Canary Provider", () => {
 			knowledgeBase: { enabled: boolean; pollIntervalMinutes: number; processingModelKey: string };
 		};
 		expect(desktopConfig.projects).toEqual([{ path: provider.fixture.workspace, name: "Runtime Canary" }]);
-		expect
-			.soft(desktopConfig)
-			.toMatchObject({ defaultExecutionMode: "sandbox", knowledgeBase: { processingModelReasoningLevel: "off" } });
+		expect.soft(desktopConfig).toMatchObject({
+			defaultExecutionMode: "sandbox",
+			defaultAgentMode: "work",
+			knowledgeBase: { processingModelReasoningLevel: "off" },
+		});
 		expect(desktopConfig.knowledgeBase).toMatchObject({
 			enabled: true,
 			pollIntervalMinutes: 0,

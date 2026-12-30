@@ -106,7 +106,9 @@ Debug 返回值用于验证业务执行结果，Playwright 用于验证结果是
 
 ## Runtime 进程级 Canary
 
-> **S7 限制：下述联合流程仍不是放行证据。** Fresh 端点与 Chromium 资料均位于本轮 `PI_SQUARE_HOME`。检查快照中的可操作控件及控制台；CDP 连通不证明 Renderer 已绘制。自动化与批量是互斥专项，知识还须独立授权；回环夹具没有受管凭据。不得自动批准原生授权、拼接各专项权限或用真实用户实例运行。见 [S7 复核](../agent/durable-runtime/13-g0-acceptance.md)。
+> **S7 限制：下述联合流程仍不是放行证据。** Fresh 端点与 Chromium 资料均位于本轮 `PI_SQUARE_HOME`。检查快照中的可操作控件及控制台；CDP 连通不证明 Renderer 已绘制。自动化与批量是互斥专项，知识还须独立授权。不得自动批准原生授权、拼接各专项权限或用真实用户实例运行。见 [S7 复核](../agent/durable-runtime/13-g0-acceptance.md)。
+
+首代在项目选择前核对宿主、Electron PID、代次、隔离根及回环模型配置。只在原生确认后，向本轮独立保险库存入随机合成值；不输入账号密钥。后续代只认同一根的引用，缺失即停止。项目内 `runtime` 服务通过回环 HTTP 提供 `canary_echo`；选择预授权 MCP 时首代和恢复代必须是同一服务、同一工具，仅首次创建收据库，执行再单独审批。此选择不提供项目上下文和交互 Skill。
 
 可独立执行 `pnpm -C apps/desktop run test scripts/ui-verification-canary.test.ts scripts/runtime-canary-handoff.test.ts src/main/app-debug/runtime-canary/`。这些测试覆盖模拟启动器、真实受管写者交接、分权执行 Scheduler 与 Batch、知识四轮及脱敏历史，不代替四次 Electron 退出。仅在未打包、回环、Fresh 且显式启用 Canary 的宿主登记诊断；`runtime-canary.evidence` 不接受文件路径或任意查询，按原授权核实固定标记，只交付身份和结果。中止前只取得活动批次 ID，交锁后由下一代核对原 ID。每次交接和最后退出都使用目录 Worker 的归属查询，不根据锁文件是否存在推断写权。
 

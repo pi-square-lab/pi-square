@@ -16,9 +16,7 @@ import {
 	RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH,
 	RUNTIME_CANARY_MCP_PROMPT,
 	RUNTIME_CANARY_MCP_RESULT,
-	RUNTIME_CANARY_MODEL_ID,
 	RUNTIME_CANARY_MODEL_KEY,
-	RUNTIME_CANARY_MODEL_PROVIDER,
 	RUNTIME_CANARY_QUESTION,
 	RUNTIME_CANARY_QUESTION_PROMPT,
 	RUNTIME_CANARY_RESTART_PROMPT,
@@ -27,6 +25,8 @@ import {
 	RUNTIME_CANARY_SKILL_MARKER,
 	type RuntimeCanaryFixture,
 } from "./contracts.js";
+import { echoTool, serveCanaryMcp, writeCanaryMcp } from "./mcp-fixture.js";
+import { canaryModels } from "./model-profile.js";
 
 const providerRequestSchema = z
 	.object({
@@ -37,7 +37,6 @@ const providerRequestSchema = z
 	})
 	.loose();
 
-const echoTool = "mcp_runtime_canary_echo";
 const searchArguments = { query: `select:${echoTool}` };
 const echoArguments = { value: "restart" };
 const mcpPrompt = z.object({
@@ -82,6 +81,7 @@ function mcpResponseEvents({ input, tools }: z.infer<typeof providerRequestSchem
 
 export interface RuntimeCanaryProvider {
 	readonly fixture: RuntimeCanaryFixture;
+	readonly mcpCalls: number;
 	close(): Promise<void>;
 }
 
@@ -112,12 +112,17 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 		writeFile(join(knowledgeRoot, "raws", RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH), knowledgeSourceContent),
 	]);
 
+	let mcpCalls = 0;
 	const server = createServer(async (request, response) => {
-		if (request.method !== "POST" || request.url !== "/responses") {
-			response.writeHead(404).end();
-			return;
-		}
 		try {
+			if (request.url === "/mcp") {
+				await serveCanaryMcp(request, response, () => mcpCalls++);
+				return;
+			}
+			if (request.method !== "POST" || request.url !== "/responses") {
+				response.writeHead(404).end();
+				return;
+			}
 			const rawBody = await readBody(request);
 			const body = providerRequestSchema.parse(JSON.parse(rawBody));
 			await writeFile(requestLogPath, `${rawBody}\n`, { flag: "a" });
@@ -227,6 +232,9 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 
 	return {
 		fixture,
+		get mcpCalls() {
+			return mcpCalls;
+		},
 		async close() {
 			server.closeAllConnections?.();
 			await closeServer(server);
@@ -235,9 +243,7 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 }
 
 async function writeRuntimeCapabilities(fixture: RuntimeCanaryFixture): Promise<void> {
-	const rootDir = dirname(fixture.piSquareHome);
 	const skillDir = join(fixture.agentDir, "skills", "runtime-canary");
-	const mcpServerPath = join(rootDir, "runtime-canary-mcp.mjs");
 	await mkdir(skillDir, { recursive: true });
 	await Promise.all([
 		writeFile(
@@ -254,98 +260,16 @@ async function writeRuntimeCapabilities(fixture: RuntimeCanaryFixture): Promise<
 				"",
 			].join("\n"),
 		),
-		writeFile(
-			mcpServerPath,
-			[
-				'import { createInterface } from "node:readline";',
-				"",
-				"const lines = createInterface({ input: process.stdin });",
-				"for await (const line of lines) {",
-				"\tconst request = JSON.parse(line);",
-				'\tif (!Object.hasOwn(request, "id")) continue;',
-				"\tlet result;",
-				'\tif (request.method === "initialize") {',
-				"\t\tresult = {",
-				'\t\t\tprotocolVersion: request.params?.protocolVersion ?? "2024-11-05",',
-				"\t\t\tcapabilities: { tools: {} },",
-				'\t\t\tserverInfo: { name: "runtime-canary", version: "1.0.0" },',
-				"\t\t};",
-				'\t} else if (request.method === "tools/list") {',
-				"\t\tresult = {",
-				"\t\t\ttools: [{",
-				'\t\t\t\tname: "echo",',
-				'\t\t\t\tdescription: "Desktop Runtime Canary MCP echo tool",',
-				"\t\t\t\tinputSchema: {",
-				'\t\t\t\t\ttype: "object",',
-				'\t\t\t\t\tproperties: { value: { type: "string" } },',
-				'\t\t\t\t\trequired: ["value"],',
-				"\t\t\t\t\tadditionalProperties: false,",
-				"\t\t\t\t},",
-				"\t\t\t}],",
-				"\t\t};",
-				'\t} else if (request.method === "tools/call") {',
-				'\t\tconst value = typeof request.params?.arguments?.value === "string" ? request.params.arguments.value : "";',
-				`\t\tresult = { content: [{ type: "text", text: ${JSON.stringify("RUNTIME_CANARY_MCP_RESULT:")} + value }] };`,
-				"\t} else {",
-				"\t\tresult = {};",
-				"\t}",
-				'\tprocess.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }) + "\\n");',
-				"}",
-				"",
-			].join("\n"),
-			{ flag: "wx" },
-		),
+		writeCanaryMcp(fixture.workspace, fixture.providerBaseUrl),
 	]);
-	await writeFile(
-		join(fixture.agentDir, "mcp.json"),
-		JSON.stringify({
-			mcpServers: {
-				runtime_canary: {
-					args: [mcpServerPath],
-					command: process.execPath,
-					startupTimeout: 10_000,
-				},
-			},
-		}),
-	);
 }
 
 async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise<void> {
 	await Promise.all([
 		writeFile(
 			join(fixture.agentDir, "models.json"),
-			JSON.stringify(
-				{
-					providers: {
-						[RUNTIME_CANARY_MODEL_PROVIDER]: {
-							baseUrl: fixture.providerBaseUrl,
-							// 本地夹具只提供根路径 /responses，不接受默认追加的 /v1。
-							autoVersionPath: false,
-							api: "openai-responses",
-							apiKey: "runtime-canary-key",
-							models: [
-								{
-									id: RUNTIME_CANARY_MODEL_ID,
-									name: "Desktop Process Canary Model",
-									reasoning: false,
-									input: ["text"],
-									cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-									contextWindow: 8_000,
-									maxTokens: 1_000,
-								},
-							],
-						},
-					},
-				},
-				null,
-				2,
-			),
-		),
-		writeFile(
-			join(fixture.agentDir, "auth.json"),
-			JSON.stringify({
-				[RUNTIME_CANARY_MODEL_PROVIDER]: { type: "api_key", key: "runtime-canary-key" },
-			}),
+			JSON.stringify(canaryModels(fixture.piSquareHome, fixture.providerBaseUrl), null, 2),
+			{ flag: "wx", mode: 0o600 },
 		),
 		writeFile(
 			join(fixture.piSquareHome, "desktop-config.json"),
@@ -355,7 +279,7 @@ async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise
 					archivedProjects: [],
 					workspacePath: fixture.workspace,
 					defaultExecutionMode: "sandbox",
-					defaultAgentMode: "coding",
+					defaultAgentMode: "work",
 					experimental: { piSquareCli: false, promptPrediction: false, agentSkills: false },
 					knowledgeBase: {
 						enabled: true,

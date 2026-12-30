@@ -154,6 +154,8 @@
 	},
 	"runtime": {
 		"selectManagedProject": "Choose a local project already added to pi-square",
+		"canaryCredential": "Create a test credential for this local Canary run?",
+		"canaryCredentialScope": "Endpoint: {{endpoint}}\nIsolated profile: {{home}}\n\nA new random test value will be stored in this profile’s secure vault for this run and its restarts. This does not grant project, model or tool access. Never enter an account key.",
 		"confirmManagedProject": "Use managed text sessions for this project until you quit?",
 		"managedProjectScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nLocal sandboxed projects support Coding and Work modes. Preselected local MCP tools and dedicated workflows such as automation still use Work mode. Modes do not grant tool access. In regular local projects, pasted images stay on this device. The model receives filenames, not image contents. Sending a message shares mode instructions, conversation text and history with the selected model and may incur charges. The selected or default reasoning level may affect costs. Reasoning records from tool calls are sent back only to the original model. File tools, plugins and background tasks are off by default. Sessions from other products are not read.",
 		"teamTextChoice": "Also enable team text sessions",

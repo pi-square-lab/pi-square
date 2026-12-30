@@ -1,7 +1,8 @@
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { streamSimple } from "@pi-square/ai";
-import { app } from "electron";
+import { app, type BrowserWindow, dialog } from "electron";
 import { getOrCreateSharedModelRuntime } from "../agent-runtime/host-services.js";
 import { getDesktopProviderObservationRuntime } from "../agent-runtime/provider-observation.js";
 import { getBatchTaskExecutorState } from "../batch-tasks/batch-task-executor.js";
@@ -9,6 +10,7 @@ import { getDesktopBatchTaskService } from "../batch-tasks/batch-task-service.js
 import { getApplicationCacheService } from "../cache/application-cache-service.js";
 import { readDesktopConfig } from "../config/desktop-config-store.js";
 import { getDesktopConversationService } from "../conversations/desktop-conversation-service.js";
+import { mainT } from "../i18n/index.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
@@ -24,8 +26,31 @@ import { createManagedDefinition, isManagedDebugProfile } from "./provider/manag
 import { AppDebugRuntime } from "./runtime.js";
 import { createRuntimeCanaryConsumerDefinitions } from "./runtime-canary/consumer-definitions.js";
 import { canaryEvidence, isCanaryProfile } from "./runtime-canary/evidence.js";
+import { prepareCanaryModel } from "./runtime-canary/model-profile.js";
 import { createUiDebugDefinitions } from "./ui/definitions.js";
 import type { RendererCdpConfiguration } from "./ui/renderer-cdp.js";
+
+export async function confirmCanaryProfile(window: BrowserWindow) {
+	if (app.isPackaged || process.env.PI_SQUARE_DESKTOP_RUNTIME_CANARY !== "1") return true;
+	if (!isCanaryProfile(false, process.env)) return false;
+	return prepareCanaryModel(
+		app.isPackaged,
+		tmpdir(),
+		process.env,
+		getDesktopModelCredentialStore(),
+		async (home, endpoint) => {
+			const answer = await dialog.showMessageBox(window, {
+				type: "question",
+				message: mainT("runtime.canaryCredential"),
+				detail: mainT("runtime.canaryCredentialScope", { home, endpoint }),
+				buttons: [mainT("runtime.projectDeny"), mainT("runtime.projectAllowOnce")],
+				defaultId: 0,
+				cancelId: 0,
+			});
+			return answer.response === 1 && !window.isDestroyed();
+		},
+	);
+}
 
 export interface AppDebugRuntimeOptions {
 	rendererCdp: RendererCdpConfiguration;
