@@ -126,6 +126,11 @@ async function checkEmpty(path: string, identity: string) {
 	if (file.identity !== identity || file.size !== 0n) throw new Error("Changed Durable scratch file");
 }
 
+function retryScratch(error: unknown, attempt: number) {
+	const code = (error as NodeJS.ErrnoException)?.code;
+	return process.platform === "win32" && attempt < 4 && !!code && ["EPERM", "EBUSY", "EACCES"].includes(code);
+}
+
 // 仅用于可恢复的空临时槽。等待后必须仍持有原族的排他，且源目录与登记内容均未变。
 // 不能重试包含复制、SQLite 备份、业务回调或正式发布的外层操作。
 async function moveScratch(
@@ -171,9 +176,7 @@ async function moveScratch(
 		try {
 			return await rename(from, to);
 		} catch (error) {
-			const code = (error as NodeJS.ErrnoException).code;
-			if (process.platform !== "win32" || attempt >= 4 || !code || !["EPERM", "EBUSY", "EACCES"].includes(code))
-				throw error;
+			if (!retryScratch(error, attempt)) throw error;
 		}
 	}
 }
@@ -186,6 +189,8 @@ async function reclaimScratch(scratch: string, expected: string, verifyLease: ()
 		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		return;
 	}
+	const directory = await lstat(scratch, { bigint: true });
+	if (!directory.isDirectory()) throw new Error("Invalid Durable scratch directory");
 	const names = await readdir(scratch);
 	const marker = join(scratch, "owner");
 	if (!names.includes("owner")) throw new Error("Unverified Durable scratch directory");
@@ -206,17 +211,35 @@ async function reclaimScratch(scratch: string, expected: string, verifyLease: ()
 	)
 		throw new Error("Unverified Durable scratch directory");
 	const identities = new Map(Object.entries(proof.identities));
-	const files = names.filter((name) => name !== "owner");
-	if (files.some((name) => !/^(source|backup|restore)\.sqlite(-wal|-shm|-journal)?$/.test(name)))
+	let remaining = names.filter((name) => name !== "owner");
+	if (remaining.some((name) => !/^(source|backup|restore)\.sqlite(-wal|-shm|-journal)?$/.test(name)))
 		throw new Error("Unverified Durable scratch file");
-	await settleFiles(
-		files.map(async (name) => {
-			if (identities.get(name) !== (await fileInfo(join(scratch, name))).identity)
-				throw new Error("Unverified Durable scratch file");
-		}),
-	);
-	// 全套身份核实后才开始删除；失败或强退时凭据仍能证明剩余文件的归属。
-	await settleFiles(files.map((name) => unlink(join(scratch, name))));
+	// 独立还原使用一次性槽，下一次不会再访问它。只重试本次短时占用的文件，不重放读取。
+	for (let attempt = 0; remaining.length; attempt++) {
+		await settleFiles(
+			remaining.map(async (name) => {
+				if (identities.get(name) !== (await fileInfo(join(scratch, name))).identity)
+					throw new Error("Unverified Durable scratch file");
+			}),
+		);
+		const outcomes = await Promise.allSettled(remaining.map((name) => unlink(join(scratch, name))));
+		remaining = remaining.filter((_, index) => {
+			const outcome = outcomes[index];
+			if (outcome.status === "fulfilled") return false;
+			if (!retryScratch(outcome.reason, attempt)) throw outcome.reason;
+			return true;
+		});
+		if (!remaining.length) break;
+		await delay(10 * (attempt + 1));
+		await verifyLease();
+		await ensureDirectory(scratch, false);
+		const current = await lstat(scratch, { bigint: true });
+		if (!current.isDirectory() || fileIdentity(current) !== fileIdentity(directory))
+			throw new Error("Changed Durable scratch directory");
+		if ((await fileInfo(marker)).stamp !== info.stamp || (await readFile(marker, "utf8")) !== encoded)
+			throw new Error("Changed Durable scratch proof");
+		if ((await readdir(scratch)).length !== remaining.length + 1) throw new Error("Changed Durable scratch files");
+	}
 	// 先释放固定槽，再注销归属。此时只剩凭据，强退不会留下阻塞下次读取的空槽。
 	const retired = `${scratch}.retired-${randomUUID()}`;
 	await moveScratch(scratch, retired, { owner: info.identity, proof: encoded, identities: {} }, verifyLease);

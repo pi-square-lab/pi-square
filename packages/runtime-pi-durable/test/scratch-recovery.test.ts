@@ -442,6 +442,51 @@ it("灾备预置退休前取消不交付收据，重新预置不认领孤立映�
 	expect(calls).toHaveLength(1);
 });
 
+it.runIf(process.platform === "win32").each(["busy", "replace", "marker", "persistent"])(
+	"恢复临时库删除受阻时仅重核本次占位并有限重试：%s",
+	async (stage) => {
+		const { root, history, calls } = await fixture();
+		const binding = { cwd: root, agentId: "queue", revision: "r1" };
+		const archive = await archiveDurableFamily(root, sessionId, binding);
+		const recovery = await fs.mkdtemp(join(import.meta.dirname, ".recovery-"));
+		onTestFinished(() => fs.rm(recovery, { recursive: true, force: true }));
+		const receipt = await provisionDurableRecovery(root, recovery, sessionId, binding, archive);
+		const original = await fs.readdir(recovery);
+		let scratch = "";
+		let copies = 0;
+		let attempts = 0;
+		fault.afterBackup = async (target) => {
+			scratch = dirname(target);
+			copies++;
+		};
+		fault.remove = async (name) => {
+			if (name !== "source.sqlite") return;
+			attempts++;
+			if (attempts > 1 && stage !== "persistent") return;
+			if (stage === "marker") await fs.writeFile(join(scratch, "owner"), "changed");
+			if (stage === "replace") {
+				const file = join(scratch, name);
+				await fs.rename(file, join(recovery, "original"));
+				await fs.writeFile(file, "replacement", { flag: "wx" });
+			}
+			throw Object.assign(new Error("delete busy"), { code: "EBUSY" });
+		};
+		const read = restoreDurableRecovery(root, recovery, sessionId, binding, receipt);
+		if (stage === "busy") {
+			await expect(read).resolves.toEqual([{ id: sessionId, history }]);
+			expect(await fs.readdir(recovery)).toEqual(original);
+			expect(attempts).toBe(2);
+		} else {
+			await expect(read).rejects.toThrow(stage === "persistent" ? /delete busy/ : /scratch (file|proof)/);
+			expect((await fs.readdir(scratch)).sort()).toEqual(["owner", "source.sqlite"]);
+			if (stage === "replace") expect(await fs.readFile(join(scratch, "source.sqlite"), "utf8")).toBe("replacement");
+			expect(attempts).toBe(stage === "persistent" ? 5 : 1);
+		}
+		expect(copies).toBe(1);
+		expect(calls).toHaveLength(1);
+	},
+);
+
 it("退休等待期间原族增添相邻文件，不得交付之前的快照", async () => {
 	const { scratch, verify, path } = await fixture();
 	const adjacent = `${path}-journal`;
