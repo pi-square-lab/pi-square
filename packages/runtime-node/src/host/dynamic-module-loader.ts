@@ -1,6 +1,5 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { createJiti } from "@mariozechner/jiti";
 
 export interface NodeDynamicModuleLoaderOptions {
 	readonly aliases?: Readonly<Record<string, string>>;
@@ -18,11 +17,14 @@ export function createNodeDynamicModuleLoader(
 ): NodeDynamicModuleLoader {
 	return {
 		async importDefault(modulePath) {
+			const aliases = options.aliases && { ...options.aliases };
+			const virtualModules = options.virtualModules && { ...options.virtualModules };
+			const { createJiti } = await import("@mariozechner/jiti");
 			const loader = createJiti(baseUrl, {
 				moduleCache: false,
 				tryNative: false,
-				...(options.aliases ? { alias: { ...options.aliases } } : {}),
-				...(options.virtualModules ? { virtualModules: { ...options.virtualModules } } : {}),
+				...(aliases && { alias: aliases }),
+				...(virtualModules && { virtualModules }),
 			});
 			const loaded: unknown = await loader.import(modulePath, { default: true });
 			return loaded;

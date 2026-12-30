@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import extractZip from "extract-zip";
 import type { CodingToolDownloadPlan } from "./catalog.js";
 
 export interface CodingToolArchiveOperations {
@@ -59,7 +58,10 @@ export const defaultCodingToolArchiveOperations: CodingToolArchiveOperations = {
 			throw new Error(`Failed to extract ${assetName}: ${message}`);
 		}
 	},
-	extractZip: (archivePath, extractDirectory) => extractZip(archivePath, { dir: extractDirectory }),
+	extractZip: async (archivePath, extractDirectory) => {
+		const { default: extractZip } = await import("extract-zip");
+		await extractZip(archivePath, { dir: extractDirectory });
+	},
 	fileExists: existsSync,
 	findBinary: findBinaryRecursively,
 	moveFile: renameSync,
