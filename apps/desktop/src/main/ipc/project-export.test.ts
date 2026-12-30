@@ -58,6 +58,11 @@ async function file(name: string, content: string) {
 }
 const family = `${"a".repeat(64)}.pi`;
 const cases = [
+	[".tengen/sessions/old.jsonl", "old"],
+	[".tengen2/sessions/old.jsonl", "old"],
+	[".pi-square/sessions/a.conversation.jsonl", "old"],
+	[".pi-square/sessions/.subagents/a/child.jsonl", "child"],
+	[".pi-square/task-states.json", JSON.stringify({ a: { sessionPath: "a.conversation.jsonl" } })],
 	[`custom/records/${family}/session.sqlite`, "separate"],
 	[`.pi-square/other/.offline-${"b".repeat(64)}.retired-copy/source.sqlite`, "scratch"],
 	[`records/.session-admission-${"d".repeat(64)}/id`, "reserved"],
@@ -117,24 +122,20 @@ it("批次首次回执前仅有任务目录时不能生成看似可恢复的空�
 	expect(existsSync(host.zip)).toBe(false);
 });
 
-it("普通批次仍可导出再导入，重写 JSONL 与状态路径，保留子会话和项目自有数据库", async () => {
-	const session = ".pi-square/sessions/a.conversation.jsonl";
+it("无会话绑定的普通批次可往返导入，项目自有 JSONL 和数据库原样保留", async () => {
+	const states = JSON.stringify({ a: { status: "pending" } });
+	const data = JSON.stringify({ recordType: "conversation.header", cwd: project });
 	await file(".pi-square/meta.json", JSON.stringify({ type: "batch", items: [] }));
-	await file(".pi-square/task-states.json", JSON.stringify({ a: { sessionPath: join(project, session) } }));
-	await file(session, JSON.stringify({ recordType: "conversation.header", cwd: project }));
-	await file(`${session}.owner.lock`, "transient");
-	await file(".pi-square/sessions/.subagents/a/child.jsonl", "child");
+	await file(".pi-square/task-states.json", states);
+	await mkdir(join(project, ".pi-square", "sessions"));
+	await file("data/records.jsonl", data);
 	await file("data/session.sqlite", "app data");
 	expect(await save()).toMatchObject({ saved: true });
 	const target = join(host.config.workspacePath, "sample");
 	expect(await load()).toMatchObject({ path: target, type: "batch" });
 	expect(host.allowed).toEqual([target]);
 	expect(host.config.projects).toEqual([{ path: target, name: "sample" }]);
-	expect(JSON.parse(await readFile(join(target, session), "utf8"))).toMatchObject({ cwd: target });
-	expect(JSON.parse(await readFile(join(target, ".pi-square/task-states.json"), "utf8"))).toEqual({
-		a: { sessionPath: join(target, session) },
-	});
-	expect(existsSync(join(target, `${session}.owner.lock`))).toBe(false);
-	expect(await readFile(join(target, ".pi-square/sessions/.subagents/a/child.jsonl"), "utf8")).toBe("child");
+	expect(await readFile(join(target, "data/records.jsonl"), "utf8")).toBe(data);
+	expect(await readFile(join(target, ".pi-square/task-states.json"), "utf8")).toBe(states);
 	expect(await readFile(join(target, "data/session.sqlite"), "utf8")).toBe("app data");
 });

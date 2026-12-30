@@ -1,25 +1,35 @@
-import { posix } from "node:path";
-import { isManagedBatchSessionPath } from "../batch-tasks/batch-session-path.js";
 import { isManagedStorageMarker } from "../conversations/session-directory-protection.js";
 
-/** 项目 ZIP v1 只能改写 JSONL 路径，不能迁移受管存储、锁或单独的批次绑定。 */
+const metadata = /^\.pi[-_]square(?:-dev|-debug)?$/i;
+
+function portableComponent(name: string): boolean {
+	return (
+		!!name &&
+		!/[\\/:\0]|[. ]$/.test(name) &&
+		!/^\.?tengen2?(?:data)?(?:[._-]|$)/i.test(name) &&
+		!isManagedStorageMarker(name)
+	);
+}
+
+/** 根名称同时用于 ZIP 前缀和本机目录，必须是单个可移植的路径分量。 */
+export function isPortableProjectName(name: string): boolean {
+	return portableComponent(name) && !metadata.test(name);
+}
+
+export function isSessionArchivePath(path: string): boolean {
+	const parts = path.toLowerCase().split(/[\\/]/);
+	return parts.some((name, i) => isManagedStorageMarker(name) || (metadata.test(name) && parts[i + 1] === "sessions"));
+}
+
+/** 项目 ZIP 不是会话备份。只允许批量项目初始化的空 sessions 目录，不能认领其中任何条目。 */
 export function isPortableProjectEntry(path: string, directory: boolean, read: () => Buffer): boolean {
-	const parts = posix.normalize(path.replaceAll("\\", "/")).toLowerCase().split("/").filter(Boolean);
-	if (parts.some(isManagedStorageMarker)) return false;
+	const parts = path.toLowerCase().replace(/\/$/, "").split("/");
+	if (!parts.every(portableComponent)) return false;
 	for (let index = 0; index < parts.length; index++) {
-		if (parts[index] !== ".pi-square") continue;
+		if (!metadata.test(parts[index])) continue;
+		if (parts[index + 1] === "sessions") return directory && index + 2 === parts.length;
 		if (parts[index + 1] === "task-states.json" && index + 2 === parts.length && !directory)
 			return portableTaskStates(read());
-		if (parts[index + 1] !== "sessions") continue;
-		const storage = parts.slice(index + 2);
-		// 专属任务在首次回执前可能只有空目录。原 JSONL 子会话使用 .subagents。
-		if (storage.length && (directory || storage.length > 1) && storage[0] !== ".subagents") return false;
-		if (
-			storage.some((name) =>
-				/^(?:\.(?:session-admission|creating|offline)-|session\.sqlite(?:$|-)|writer\.lock$)|\.pi$/.test(name),
-			)
-		)
-			return false;
 	}
 	return true;
 }
@@ -35,7 +45,6 @@ function portableTaskStates(bytes: Buffer): boolean {
 	if (!states || typeof states !== "object" || Array.isArray(states)) return false;
 	return Object.values(states).every((state: unknown) => {
 		if (!state || typeof state !== "object" || Array.isArray(state)) return false;
-		if (!("sessionPath" in state)) return true;
-		return typeof state.sessionPath === "string" && !isManagedBatchSessionPath(state.sessionPath);
+		return !("sessionPath" in state || "sessionId" in state);
 	});
 }

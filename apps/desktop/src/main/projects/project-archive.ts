@@ -4,10 +4,11 @@ import { basename, join, resolve, sep } from "node:path";
 import AdmZip from "adm-zip";
 import { dialog } from "electron";
 import { readDesktopConfig, updateDesktopConfig } from "../config/desktop-config-store.js";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { allowProjectRoot } from "../filesystem/filesystem-service.js";
 import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
-import { isPortableProjectEntry } from "./project-archive-sessions.js";
+import { isPortableProjectEntry, isPortableProjectName, isSessionArchivePath } from "./project-archive-sessions.js";
 
 const log = getAppLogger("project-export");
 
@@ -27,7 +28,7 @@ interface ExportManifest {
 	version: number;
 	type: SupportedProjectType;
 	name: string;
-	/** Source root for rebasing JSONL sessions and batch metadata only. */
+	/** v1 来源信息。导入时不得据此改写文件或恢复会话。 */
 	originalPath: string;
 	/** Top-level directory name inside the zip that holds the project payload. */
 	rootDir: string;
@@ -68,26 +69,9 @@ export class ProjectExportError extends Error {
 
 // ─── Helpers ───
 
-function detectSupportedType(projectDir: string): SupportedProjectType | "unsupported" {
-	const metaPath = join(projectDir, ".pi-square", "meta.json");
-	if (!existsSync(metaPath)) return "normal";
-	try {
-		const parsed = JSON.parse(readFileSync(metaPath, "utf-8")) as Record<string, unknown>;
-		if (parsed.type === "batch") return "batch";
-		if (parsed.type === "flowing") return "unsupported";
-		return "normal";
-	} catch {
-		return "normal";
-	}
-}
-
-/**
- * Files we deliberately drop from exports. Currently just per-process file
- * locks (`*.lock`) under `.pi-square/sessions/` — they would be stale on the target
- * machine and Sessions re-create them lazily on open.
- */
-function shouldSkipForExport(zipRelativePath: string): boolean {
-	return zipRelativePath.endsWith(".lock");
+async function inspectArchivePath(path: string, kind: "file" | "directory") {
+	if (isSessionArchivePath(path)) return "unsafe" as const;
+	return inspectSessionPath(path, kind);
 }
 
 function addDirectoryToZip(zip: AdmZip, sourceDir: string, zipDir: string): void {
@@ -109,7 +93,6 @@ function addDirectoryToZip(zip: AdmZip, sourceDir: string, zipDir: string): void
 			continue;
 		}
 		if (!entry.isFile()) continue;
-		if (shouldSkipForExport(zipRelative)) continue;
 		// 状态文件必须打包被核验的那份字节，不能在检查后重新读取。
 		if (checked) zip.addFile(zipRelative, checked);
 		else zip.addLocalFile(sourcePath, zipDir);
@@ -160,7 +143,7 @@ function readManifest(zip: AdmZip): ExportManifest {
 		throw new ProjectExportError("unsupported-zip", mainT("projectArchive.invalidArchive"));
 	}
 	const m = parsed as Partial<ExportManifest> & Record<string, unknown>;
-	if (typeof m.version !== "number" || m.version > MANIFEST_VERSION) {
+	if (m.version !== MANIFEST_VERSION) {
 		throw new ProjectExportError(
 			"incompatible-version",
 			mainT("projectArchive.invalidVersion", { version: String(m.version) }),
@@ -169,10 +152,12 @@ function readManifest(zip: AdmZip): ExportManifest {
 	if (m.type !== "normal" && m.type !== "batch") {
 		throw new ProjectExportError("unsupported-type", mainT("projectArchive.invalidType", { type: String(m.type) }));
 	}
-	if (typeof m.name !== "string" || !m.name) {
-		throw new ProjectExportError("unsupported-zip", mainT("projectArchive.invalidArchive"));
-	}
-	if (typeof m.rootDir !== "string" || !m.rootDir) {
+	if (
+		typeof m.name !== "string" ||
+		!isPortableProjectName(m.name) ||
+		typeof m.rootDir !== "string" ||
+		!isPortableProjectName(m.rootDir)
+	) {
 		throw new ProjectExportError("unsupported-zip", mainT("projectArchive.invalidArchive"));
 	}
 	return {
@@ -186,132 +171,17 @@ function readManifest(zip: AdmZip): ExportManifest {
 	};
 }
 
-// ─── Cross-machine path rewriting ───
-//
-// When a project is imported on a different host (or even just a different
-// workspace path on the same host), every absolute path stored inside the
-// project that points back to the OLD project root needs to be rewritten to
-// point at the NEW one. Two known places store such paths:
-//   1. `.pi-square/task-states.json` — `sessionPath` of each batch task
-//   2. `.pi-square/sessions/*.jsonl` — `cwd` in the session header line, plus
-//      file paths inside tool_call args/results
-//
-// We deliberately limit rewriting to strings that *exactly* start with the
-// old project root (followed by a separator or end-of-string). External
-// paths (sourcePath of batch items, references to system / home files)
-// stay untouched: they would be stale on a new machine but rewriting them
-// would silently corrupt unrelated data.
-
-/** Rewrite a single string if it's an absolute path under `oldRoot`. */
-function rewriteSingleAbsolutePath(value: string, oldRoot: string, newRoot: string): string {
-	// Normalize separators so a path stored with `/` matches an oldRoot stored
-	// with `\` (cross-platform export → import).
-	const oldNorm = oldRoot.replace(/\\/g, "/").replace(/\/+$/, "");
-	const valueNorm = value.replace(/\\/g, "/");
-	if (valueNorm === oldNorm) return newRoot;
-	if (valueNorm.startsWith(`${oldNorm}/`)) {
-		const tail = valueNorm.slice(oldNorm.length + 1);
-		const parts = tail.split("/").filter(Boolean);
-		return join(newRoot, ...parts);
-	}
-	return value;
-}
-
-/** Recursively walk a parsed JSON value and rewrite any qualifying absolute path. */
-function rewritePathsInValue(value: unknown, oldRoot: string, newRoot: string): unknown {
-	if (typeof value === "string") {
-		return rewriteSingleAbsolutePath(value, oldRoot, newRoot);
-	}
-	if (Array.isArray(value)) {
-		return value.map((v) => rewritePathsInValue(v, oldRoot, newRoot));
-	}
-	if (value && typeof value === "object") {
-		const result: Record<string, unknown> = {};
-		for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-			result[k] = rewritePathsInValue(v, oldRoot, newRoot);
-		}
-		return result;
-	}
-	return value;
-}
-
-function rewriteJsonFile(path: string, oldRoot: string, newRoot: string): void {
-	if (!existsSync(path)) return;
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(readFileSync(path, "utf-8"));
-	} catch (error) {
-		log.warn(`skipped JSON rewrite for ${path}: ${(error as Error).message}`);
-		return;
-	}
-	const rewritten = rewritePathsInValue(parsed, oldRoot, newRoot);
-	writeFileSync(path, `${JSON.stringify(rewritten, null, 2)}\n`, "utf-8");
-}
-
-function rewriteJsonlFile(path: string, oldRoot: string, newRoot: string): void {
-	let raw: string;
-	try {
-		raw = readFileSync(path, "utf-8");
-	} catch {
-		return;
-	}
-	const lines = raw.split("\n");
-	const out: string[] = [];
-	for (const line of lines) {
-		if (!line) {
-			out.push(line);
-			continue;
-		}
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(line);
-		} catch {
-			// Not a JSON line (e.g. truncated tail); leave verbatim.
-			out.push(line);
-			continue;
-		}
-		out.push(JSON.stringify(rewritePathsInValue(parsed, oldRoot, newRoot)));
-	}
-	writeFileSync(path, out.join("\n"), "utf-8");
-}
-
-/**
- * Rewrite all known absolute-path-bearing files under `newRoot` so paths that
- * pointed at `oldRoot` now point at `newRoot`. Called after extraction. Tolerant
- * of missing files / parse errors — best-effort migration of historical state.
- */
-function rewriteAbsolutePathsAfterImport(newRoot: string, oldRoot: string): void {
-	if (!oldRoot) return;
-	rewriteJsonFile(join(newRoot, ".pi-square", "task-states.json"), oldRoot, newRoot);
-	const sessionsDir = join(newRoot, ".pi-square", "sessions");
-	if (!existsSync(sessionsDir)) return;
-	for (const entry of readdirSync(sessionsDir, { withFileTypes: true })) {
-		if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
-		rewriteJsonlFile(join(sessionsDir, entry.name), oldRoot, newRoot);
-	}
-}
-
-/**
- * After a batch project lands on disk, walk its `meta.json:items[].sourcePath`
- * and report which absolute paths don't exist on this machine. The UI uses
- * this to surface a "源路径缺失" warning. We deliberately don't mutate
- * meta.json — keeping the original path lets the user re-link later.
- */
-function collectMissingBatchSources(projectDir: string): string[] {
-	const metaPath = join(projectDir, ".pi-square", "meta.json");
-	if (!existsSync(metaPath)) return [];
-	let parsed: Record<string, unknown>;
-	try {
-		parsed = JSON.parse(readFileSync(metaPath, "utf-8")) as Record<string, unknown>;
-	} catch {
-		return [];
-	}
-	if (parsed.type !== "batch" || !Array.isArray(parsed.items)) return [];
+// 外部来源只报告缺失，不改写项目元数据，也不探测旧产品目录。
+async function collectMissingBatchSources(projectDir: string): Promise<string[]> {
+	const parsed = await readProjectMeta(projectDir);
+	if (parsed?.type !== "batch" || !Array.isArray(parsed.items)) return [];
 	const missing: string[] = [];
 	for (const item of parsed.items as Array<Record<string, unknown>>) {
-		const sourcePath = item.sourcePath;
+		const sourcePath = item?.sourcePath;
 		if (typeof sourcePath !== "string" || !sourcePath) continue;
-		if (!existsSync(sourcePath)) missing.push(sourcePath);
+		// 来源是用户选择的外部目录，失效或无法核实时保留原引用，由用户重新选择。
+		const source = await inspectArchivePath(sourcePath, "directory").catch(() => "unsafe");
+		if (typeof source === "string") missing.push(sourcePath);
 	}
 	return missing;
 }
@@ -319,11 +189,15 @@ function collectMissingBatchSources(projectDir: string): string[] {
 // ─── Export ───
 
 export async function handleExport(projectDir: string): Promise<ExportProjectResult> {
-	if (!existsSync(projectDir)) {
+	const root = await inspectArchivePath(projectDir, "directory");
+	if (root === "unsafe" || !isPortableProjectName(basename(projectDir)))
+		throw new ProjectExportError("unsupported-type", mainT("projectArchive.exportUnavailable"));
+	if (root === "missing") {
 		throw new ProjectExportError("invalid-zip", mainT("projectArchive.missing", { path: projectDir }));
 	}
-	const type = detectSupportedType(projectDir);
-	if (type === "unsupported") {
+	const meta = await readProjectMeta(projectDir);
+	const type = meta?.type === "batch" ? "batch" : "normal";
+	if (meta?.type === "flowing") {
 		throw new ProjectExportError("unsupported-type", mainT("projectArchive.unsupported"));
 	}
 
@@ -337,6 +211,8 @@ export async function handleExport(projectDir: string): Promise<ExportProjectRes
 		return { saved: false };
 	}
 
+	if ((await inspectArchivePath(saveResult.filePath, "file")) === "unsafe")
+		throw new ProjectExportError("unsupported-type", mainT("projectArchive.exportUnavailable"));
 	const zip = new AdmZip();
 	const manifest: ExportManifest = {
 		format: MANIFEST_FORMAT,
@@ -366,6 +242,8 @@ export async function handleImport(): Promise<ImportProjectResult | null> {
 	if (open.canceled || open.filePaths.length === 0) return null;
 	const zipPath = open.filePaths[0];
 
+	if (typeof (await inspectArchivePath(zipPath, "file")) === "string")
+		throw new ProjectExportError("unsupported-zip", mainT("projectArchive.invalidArchive"));
 	let zip: AdmZip;
 	try {
 		zip = new AdmZip(zipPath);
@@ -376,6 +254,8 @@ export async function handleImport(): Promise<ImportProjectResult | null> {
 	const manifest = readManifest(zip);
 
 	const config = await readDesktopConfig();
+	if ((await inspectArchivePath(config.workspacePath, "directory")) === "unsafe")
+		throw new ProjectExportError("unsupported-zip", mainT("projectArchive.importUnavailable"));
 	const knownPaths = new Set<string>();
 	for (const p of config.projects) knownPaths.add(p.path);
 	for (const p of config.archivedProjects) knownPaths.add(p.path);
@@ -384,36 +264,31 @@ export async function handleImport(): Promise<ImportProjectResult | null> {
 
 	// Validate every entry stays under projectDir BEFORE extracting anything,
 	// so a malicious zip can't leave debris.
-	const rootPrefix = manifest.rootDir.endsWith("/") ? manifest.rootDir : `${manifest.rootDir}/`;
+	const rootPrefix = `${manifest.rootDir}/`;
 	const entries = zip.getEntries();
+	const payload = new Map<string, AdmZip.IZipEntry>();
 	for (const entry of entries) {
-		if (entry.entryName === MANIFEST_NAME) continue;
-		if (entry.entryName !== manifest.rootDir && !entry.entryName.startsWith(rootPrefix)) {
-			continue; // ignore anything outside the declared rootDir
-		}
-		const relative = entry.entryName.slice(manifest.rootDir.length).replace(/^\//, "");
-		if (!relative) continue;
-		ensureSafeExtractionPath(projectDir, relative);
+		if (entry.entryName === MANIFEST_NAME || entry.entryName === rootPrefix) continue;
+		if (!entry.entryName.startsWith(rootPrefix))
+			throw new ProjectExportError("unsupported-zip", mainT("projectArchive.invalidArchive"));
+		const relative = entry.entryName.slice(rootPrefix.length);
 		if (!isPortableProjectEntry(relative, entry.isDirectory, () => entry.getData()))
 			throw new ProjectExportError("unsupported-zip", mainT("projectArchive.importUnavailable"));
+		const dest = ensureSafeExtractionPath(projectDir, relative);
+		if (payload.has(dest)) throw new ProjectExportError("unsupported-zip", mainT("projectArchive.invalidArchive"));
+		payload.set(dest, entry);
 	}
 
-	await mkdir(projectDir, { recursive: true });
+	await mkdir(config.workspacePath, { recursive: true });
+	await mkdir(projectDir);
 	try {
-		for (const entry of entries) {
-			if (entry.entryName === MANIFEST_NAME) continue;
-			if (entry.entryName !== manifest.rootDir && !entry.entryName.startsWith(rootPrefix)) {
-				continue;
-			}
-			const relative = entry.entryName.slice(manifest.rootDir.length).replace(/^\//, "");
-			if (!relative) continue;
-			const dest = ensureSafeExtractionPath(projectDir, relative);
+		for (const [dest, entry] of payload) {
 			if (entry.isDirectory) {
 				await mkdir(dest, { recursive: true });
 				continue;
 			}
 			await mkdir(join(dest, ".."), { recursive: true });
-			writeFileSync(dest, entry.getData());
+			writeFileSync(dest, entry.getData(), { flag: "wx" });
 		}
 	} catch (error) {
 		// Rollback: drop the half-extracted project dir so the user can retry cleanly.
@@ -424,12 +299,6 @@ export async function handleImport(): Promise<ImportProjectResult | null> {
 		throw new ProjectExportError("extract-failed", mainT("projectArchive.extractFailed", { message }));
 	}
 
-	// Rewrite any absolute path inside extracted state files that still points
-	// at the source-machine project root. Without this, batch task-states.json
-	// keeps pointing at e.g. `/Users/m4/.../<project>/.pi-square/sessions/foo.jsonl`
-	// on a Windows host, which then crashes session open with EPERM.
-	rewriteAbsolutePathsAfterImport(projectDir, manifest.originalPath);
-
 	// Authorize the new root for fs IPC operations and register in config.
 	allowProjectRoot(projectDir);
 	await updateDesktopConfig((fresh) =>
@@ -438,7 +307,7 @@ export async function handleImport(): Promise<ImportProjectResult | null> {
 			: { ...fresh, projects: [...fresh.projects, { path: projectDir, name }] },
 	);
 
-	const missingSources = manifest.type === "batch" ? collectMissingBatchSources(projectDir) : undefined;
+	const missingSources = manifest.type === "batch" ? await collectMissingBatchSources(projectDir) : undefined;
 
 	log.info(
 		`imported ${manifest.type} project from ${zipPath} → ${projectDir} (missing-sources=${missingSources?.length ?? 0})`,
@@ -452,9 +321,9 @@ export async function handleImport(): Promise<ImportProjectResult | null> {
 }
 
 /** 读取项目 `.pi-square/meta.json`（用于识别 batch 等项目类型）；不存在或解析失败返回 null。 */
-export function readProjectMeta(projectDir: string): Record<string, unknown> | null {
+export async function readProjectMeta(projectDir: string): Promise<Record<string, unknown> | null> {
 	const metaPath = join(projectDir, ".pi-square", "meta.json");
-	if (!existsSync(metaPath)) return null;
+	if (typeof (await inspectArchivePath(metaPath, "file")) === "string") return null;
 	try {
 		return JSON.parse(readFileSync(metaPath, "utf-8")) as Record<string, unknown>;
 	} catch {
