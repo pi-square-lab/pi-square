@@ -159,6 +159,10 @@ if ($LASTEXITCODE) { throw 'G0 构建或成品复核失败' }
 
 只有完整命令通过，且 EXE、`.exe.sha256` 和 `.exe.qa.json` 相互匹配，才能登记为 G0 构建通过。`.files.json`、`.blockmap` 和 `latest.yml` 只留本轮本地。被动探针和文件检查不替代[隔离客体安装验收](../agent/durable-runtime/15-windows-lifecycle.md)。
 
+[客户端手动 Inno QA](../../.github/workflows/desktop-windows-inno-qa.yml) 默认关闭。仅在组织策略、零费用、制品公开范围及独立仓读取权限核准后，才可配置 `PI_SQUARE_INNO_QA_ENABLED=true`。要求受保护的默认分支、明确输入匹配的客户端完整 SHA、已审核的两层制品锁。`PI_SQUARE_SANDBOX_ACTIONS_READ` 仅允许独立仓 Actions 读取；不得复用旧产品或发布凭据。未配置时不要调度。
+
+专用 `pi-square-g0-ephemeral` Runner 必须由维护者限制为**仅受信工作流可调度**的一次性 Windows x64 普通用户构建机，不接收 PR、无生产环境、无共享用户根或主仓挂载；仅标签不能证明隔离。共享安装 Action 按根清单准备 Node 24.24.0、pnpm 12.29.0。预装 Go 1.25.3、PowerShell 7、Git（含 Bash）与已核准的便携 ISCC 6.7.4，设置 `PI_SQUARE_INNO_SETUP_COMPILER`。工作树和临时根至少一个须足够短（本轮最长版本相对路径 190 字符，含编译联接的绝对路径须短于 260 字符）。构建后只上传 EXE、SHA-256 和包含 `transport` 的 QA 记录，保留 3 天；销毁一次性构建机。不使用构建机做真实安装验收。
+
 正式 workspace 构建继续 `--force`，不启用 Turbo Remote Cache，不跨版本复用签名产物。
 
 GitHub 说明：[重跑工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)。

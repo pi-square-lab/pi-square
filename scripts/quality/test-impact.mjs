@@ -161,6 +161,8 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 		[CLIENT_PROFILE_TEST, "scripts/quality/desktop-packaging-scope.test.mjs", DESKTOP_RELEASE_WORKFLOW_TEST],
 	],
 	[".github/workflows/desktop-release.yml", [DESKTOP_RELEASE_WORKFLOW_TEST]],
+	[".github/workflows/desktop-windows-inno-qa.yml", [DESKTOP_RELEASE_WORKFLOW_TEST]],
+	[".github/actions/prepare-windows-sandbox/action.yml", [DESKTOP_RELEASE_WORKFLOW_TEST]],
 	[".github/workflows/desktop-promote.yml", [DESKTOP_RELEASE_WORKFLOW_TEST]],
 	[".github/workflows/desktop-upgrade-e2e.yml", [CLIENT_PROFILE_TEST, DESKTOP_RELEASE_WORKFLOW_TEST]],
 	[

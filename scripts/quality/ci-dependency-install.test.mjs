@@ -53,10 +53,10 @@ describe("CI dependency installation", () => {
 		expect(installAction.inputs["working-directory"].default).toBe(".");
 		expect(installAction.runs.steps).toEqual([
 			{
-				uses: "actions/setup-node@v6",
+				uses: "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
 				with: { "node-version-file": "package.json", "package-manager-cache": false },
 			},
-			{ uses: "pnpm/action-setup@v6" },
+			{ uses: "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115" },
 			{
 				shell: "bash",
 				"working-directory": `\${{ github.workspace }}`,

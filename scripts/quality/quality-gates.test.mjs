@@ -1630,6 +1630,16 @@ describe("affected package selection", () => {
 			selectionErrors: [],
 			targets: [],
 		});
+		for (const path of [
+			".github/workflows/desktop-windows-inno-qa.yml",
+			".github/actions/prepare-windows-sandbox/action.yml",
+		]) {
+			expect(createImpactTestPlan([path])).toMatchObject({
+				qualityTests: ["scripts/quality/desktop-release-workflow.test.mjs"],
+				runQuality: true,
+				selectionErrors: [],
+			});
+		}
 		const workflow = createImpactTestPlan([".github/workflows/desktop-release.yml"]);
 		expect(workflow).toMatchObject({
 			qualityTests: ["scripts/quality/desktop-release-workflow.test.mjs"],

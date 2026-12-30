@@ -25,6 +25,46 @@ function actionSteps(name) {
 }
 
 describe("Desktop release workflow contracts", () => {
+	it("limits manual Inno QA to a reviewed commit, unprivileged ephemeral runner and three outputs", () => {
+		const source = readFileSync(
+			join(import.meta.dirname, "../../.github/workflows/desktop-windows-inno-qa.yml"),
+			"utf8",
+		);
+		const qa = parse(source);
+		expect(Object.keys(qa.on)).toEqual(["workflow_dispatch"]);
+		expect(qa.permissions).toEqual({ contents: "read" });
+		expect(Object.keys(qa.jobs)).toEqual(["build"]);
+		const job = qa.jobs.build;
+		for (const guard of [
+			"PI_SQUARE_INNO_QA_ENABLED == 'true'",
+			"github.ref_protected",
+			"github.event.repository.default_branch",
+			"inputs.commit == github.sha",
+		])
+			expect(job.if).toContain(guard);
+		expect(job["runs-on"]).toEqual(["self-hosted", "Windows", "X64", "pi-square-g0-ephemeral"]);
+		expect(job.steps[0].run).toContain("IsInRole");
+		const uses = job.steps.filter((step) => step.uses);
+		expect(uses.map((step) => step.uses)).toEqual([
+			expect.stringMatching(/^actions\/checkout@[a-f0-9]{40}$/),
+			"./.github/actions/install-pnpm-dependencies",
+			"./.github/actions/prepare-windows-sandbox",
+			expect.stringMatching(/^actions\/upload-artifact@[a-f0-9]{40}$/),
+		]);
+		expect(uses[0].with["persist-credentials"]).toBe(false);
+		const [, , sandbox, upload] = uses;
+		expect(sandbox.with.mode).toBe("test");
+		expect(job.steps.filter((step) => JSON.stringify(step).includes("secrets.")).map((step) => step.uses)).toEqual([
+			sandbox.uses,
+		]);
+		expect(job.steps.map((step) => step.run)).toContain("pnpm -C apps/desktop run package:win:inno:test");
+		expect(upload.with["retention-days"]).toBe(3);
+		const output = "$" + "{{ steps.output.outputs.exe }}";
+		expect(upload.with.path.trim().split("\n")).toEqual([output, `${output}.sha256`, `${output}.qa.json`]);
+		expect(source).not.toMatch(
+			/: write|gh release|git push|--publish|latest\.yml|\.blockmap|\.files\.json|environment:/,
+		);
+	});
 	it("downloads packaging inputs directly instead of restoring Actions caches", () => {
 		expect(actionSteps("install-pnpm-dependencies").some((step) => step.uses?.startsWith("actions/cache"))).toBe(
 			false,
