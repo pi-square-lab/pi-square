@@ -214,6 +214,13 @@ node --import tsx packages/coding-agent/test/durable-backend/endurance.ts fixed 
 node --import tsx packages/coding-agent/test/durable-backend/endurance.ts growing growing.ndjson
 ```
 
+保留两条采样命令各自的退出状态。两者均正常退出后，分别对原始文件运行[离线审计](test/durable-backend/endurance-audit.ts)，不得截取窗口或拼接中断前后的样本。审计只核验文件内的时序、计数、资源和子进程退出，不能替代控制命令退出证据。
+
+```bash
+node --import tsx packages/coding-agent/test/durable-backend/endurance-audit.ts fixed fixed.ndjson
+node --import tsx packages/coding-agent/test/durable-backend/endurance-audit.ts growing growing.ndjson
+```
+
 [夹具](test/durable-backend/endurance.ts)只使用合成模型，控制端、Host、Worker 不主动换代或强制 GC。每分钟依次重开 100 个会话，固定组重复原键，增长组每圈提交新键。每圈记录调用数、主库字节、三进程私有内存、工作集、句柄、装配及提交分位数。沿用原门槛：总私有内存不超过 1.5 GiB，预热 30 分钟后句柄净增不超过 16；从第 180 分钟起按整点比较前两个完整小时的私有内存最近秩中位数，增长不超过 32 MiB。每组需 481 个采样点、48100 次操作、固定组 100 或增长组 48100 次请求、末行两子进程退出码均为 0、总时长至少 28800 秒且命令成功退出。短测只验证门槛和进程接线，不替代长稳。跨平台门槛与完整放行条件见 [G0 验收](../../docs/agent/durable-runtime/13-g0-acceptance.md)。
 
 ## License
