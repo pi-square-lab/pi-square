@@ -117,6 +117,13 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 		"windows-sandbox-binaries.json",
 		"windows-sandbox-packaging.mjs",
 		"windows-sandbox-packaging.test.mjs",
+		"windows-sandbox-qa.mjs",
+		"windows-sandbox-qa.lock.json",
+		"windows-sandbox-artifact.mjs",
+		"windows-sandbox-qa.node-test.mjs",
+		"run-inno-qa.mjs",
+		"verify-inno-qa.mjs",
+		"verify-inno-qa.node-test.mjs",
 	].map((script) => [`apps/desktop/scripts/${script}`, [DESKTOP_WINDOWS_PACKAGING_TEST]]),
 	["apps/desktop/build/installer.iss", [DESKTOP_WINDOWS_PACKAGING_TEST]],
 	...[

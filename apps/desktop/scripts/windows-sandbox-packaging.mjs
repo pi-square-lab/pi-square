@@ -1,4 +1,4 @@
-import { chmodSync, constants, copyFileSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { chmodSync, constants, copyFileSync, lstatSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import binaries from "./windows-sandbox-binaries.json" with { type: "json" };
 
@@ -32,9 +32,14 @@ export function stageWindowsSandboxBinaries({ sourceDir, destinationDir }) {
 	// prepare-pack 已创建 sandbox 父目录。只允许本轮新目录，不能混入旧文件。
 	if (!checkDirectory(dirname(destinationDir))) throw new Error("[prepare-pack] missing sandbox staging parent");
 	mkdirSync(destinationDir);
-	for (const binaryName of WINDOWS_SANDBOX_BINARY_NAMES) {
-		const destinationPath = join(destinationDir, binaryName);
-		copyFileSync(join(sourceDir, binaryName), destinationPath, constants.COPYFILE_EXCL);
-		if (process.platform !== "win32") chmodSync(destinationPath, 0o755);
+	try {
+		for (const binaryName of WINDOWS_SANDBOX_BINARY_NAMES) {
+			const destinationPath = join(destinationDir, binaryName);
+			copyFileSync(join(sourceDir, binaryName), destinationPath, constants.COPYFILE_EXCL);
+			if (process.platform !== "win32") chmodSync(destinationPath, 0o755);
+		}
+	} catch (error) {
+		rmSync(destinationDir, { recursive: true, force: true });
+		throw error;
 	}
 }

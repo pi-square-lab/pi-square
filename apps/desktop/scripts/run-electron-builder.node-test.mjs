@@ -102,8 +102,11 @@ test("package scripts can build every Windows format independently", async () =>
 		assert.equal(scripts[`dist:${scriptName.slice("package:".length)}`], `pnpm run ${scriptName}`);
 		assert.equal(
 			scripts[`${scriptName}:test`],
-			`cross-env PI_SQUARE_BUILD_ENV=test pnpm run ${scriptName}`,
+			target === "inno"
+				? "cross-env PI_SQUARE_BUILD_ENV=test PI_SQUARE_VENDOR_PLATFORM=win32-x64 node scripts/run-inno-qa.mjs"
+				: `cross-env PI_SQUARE_BUILD_ENV=test pnpm run ${scriptName}`,
 		);
 	}
+	assert.equal(scripts["dist:win:inno:test"], "pnpm run package:win:inno:test");
 	assert.equal(scripts["dist:win:test"], "pnpm run package:win:test");
 });

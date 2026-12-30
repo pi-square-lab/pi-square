@@ -250,26 +250,22 @@ describe("Desktop release workflow contracts", () => {
 		expect(workflow).toContain("needs: [prepare, quality]");
 	});
 
-	it("downloads and verifies the pinned Windows sandbox release before packaging", () => {
-		const sandboxSteps = actionSteps("prepare-windows-sandbox");
-		expect(sandboxSteps).toHaveLength(1);
-		const [download] = sandboxSteps;
-		expect(download.env.SANDBOX_REPOSITORY).toBe("pi-square-lab/pi-square-sandbox");
-		expect(download.env.SANDBOX_TAG).toMatch(/^pi-square-sandbox-v\d+\.\d+\.\d+$/);
-		expect(download.env.SANDBOX_COMMIT).toMatch(/^[0-9a-f]{40}$/);
-		expect(download.env.SANDBOX_ARCHIVE_SHA256).toMatch(/^[0-9a-f]{64}$/);
-		expect(download.run).toContain("SHA-256 mismatch");
-		expect(download.run).toContain("$manifest.commit -ne $env:SANDBOX_COMMIT");
-		expect(download.run).toContain("--capabilities --json");
-		expect(JSON.stringify(sandboxSteps)).not.toMatch(/cargo|rust-toolchain|actions\/checkout/);
-
+	it("verifies locked sandbox artifacts after dependencies and never grants release access to G0", () => {
+		const steps = actionSteps("prepare-windows-sandbox");
+		expect(steps.map((step) => step.run)).toEqual([
+			"node apps/desktop/scripts/windows-sandbox-artifact.mjs",
+			"pnpm -C apps/desktop run prepare:sandbox:windows",
+		]);
+		expect(steps[1].env.PI_SQUARE_SANDBOX_ACTIONS_TOKEN).toBeUndefined();
+		for (const step of steps) expect(step.env.PI_SQUARE_BUILD_ENV).toMatch(/^\$\{\{ inputs\.mode \}\}$/);
+		expect(JSON.stringify(steps)).not.toMatch(/cargo|rust-toolchain|actions\/checkout|releases\/download/);
 		for (const buildSteps of [jobs.build.steps, packagedJobs.smoke.steps]) {
 			const sandbox = buildSteps.findIndex((step) => step.uses === "./.github/actions/prepare-windows-sandbox");
-			expect(sandbox).toBeGreaterThanOrEqual(0);
+			const install = buildSteps.findIndex((step) => step.uses === "./.github/actions/install-pnpm-dependencies");
+			expect(install).toBeGreaterThanOrEqual(0);
+			expect(sandbox).toBeGreaterThan(install);
 			expect(buildSteps[sandbox].if).toBe("runner.os == 'Windows'");
-			expect(sandbox).toBeLessThan(
-				buildSteps.findIndex((step) => step.uses === "./.github/actions/install-pnpm-dependencies"),
-			);
+			expect(buildSteps[sandbox].with).toEqual({ mode: buildSteps === jobs.build.steps ? "production" : "test" });
 		}
 	});
 

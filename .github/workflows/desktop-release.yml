@@ -256,10 +256,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Prepare Windows sandbox
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/prepare-windows-sandbox
-
       - name: Set up Go for IM gateway
         uses: actions/setup-go@v5
         with:
@@ -268,6 +264,13 @@ jobs:
 
       - name: Install dependencies
         uses: ./.github/actions/install-pnpm-dependencies
+
+      # G0 has no approved production sandbox. Never substitute a QA artifact.
+      - name: Prepare Windows sandbox
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/prepare-windows-sandbox
+        with:
+          mode: production
 
       - name: Install Linux packaging dependencies
         if: runner.os == 'Linux'

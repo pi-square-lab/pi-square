@@ -1678,6 +1678,11 @@ describe("affected package selection", () => {
 		"verify-windows-packages.node-test.mjs",
 		"windows-version-layout.mjs",
 		"windows-version-layout.node-test.mjs",
+		"windows-sandbox-qa.mjs",
+		"windows-sandbox-qa.lock.json",
+		"windows-sandbox-artifact.mjs",
+		"run-inno-qa.mjs",
+		"verify-inno-qa.mjs",
 		"windows-coexist.mjs",
 	])("单改 %s 时通过 Windows Node 合同验证制品，不提交给 Desktop Vitest", (script) => {
 		expect(createImpactTestPlan([`apps/desktop/scripts/${script}`])).toMatchObject({

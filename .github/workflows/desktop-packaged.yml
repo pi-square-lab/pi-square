@@ -71,10 +71,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Prepare Windows sandbox
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/prepare-windows-sandbox
+        with:
+          persist-credentials: false
 
       - name: Set up Go for IM gateway
         uses: actions/setup-go@v5
@@ -84,6 +82,12 @@ jobs:
 
       - name: Install dependencies
         uses: ./.github/actions/install-pnpm-dependencies
+
+      - name: Prepare Windows sandbox
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/prepare-windows-sandbox
+        with:
+          mode: test
 
       # This pre-packaging test imports the real CredentialVault, whose Toolkit export points to dist/.
       - name: Build Toolkit for the Git SSH bridge test

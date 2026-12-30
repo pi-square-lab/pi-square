@@ -1,0 +1,14 @@
+{
+	"repository": "pi-square-lab/pi-square-sandbox",
+	"version": "0.1.0",
+	"commit": "acf9fa3f0841a2062e4dbdc9d9e8f0a8d434bc7f",
+	"sourceTree": "b18b3bbe66d77e26ba39afe1c8d4594b5d771e45",
+	"target": "x86_64-pc-windows-msvc",
+	"rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+	"archiveSha256": "837e014b4cf5a4939962bbb1209b7373f1351a2f49e48225d6b2c45b538a1504",
+	"sandboxSha256": {
+		"pi-square-windows-sandbox-host.exe": "ebf9a3b4ae54ffa6e7c70d3c8b16b34440f9ddc11ff0743f8eed472b145ae203",
+		"pi-square-windows-sandbox-setup.exe": "f13cf78589f76985fd5784fc4534ca8834df6482efdcceeec090739f979020f2",
+		"pi-square-command-runner.exe": "73a8e8eb3850c7395ed5378db5fca7ab5af604e131db4c3fb3b4a921fd5a445d"
+	}
+}

@@ -3,17 +3,23 @@ import { classifyDesktopPackagingRisk } from "./desktop-packaging-scope.mjs";
 
 describe("Desktop packaging risk classification", () => {
 	it("requires packaged smoke for main, preload, packaging and remote changes", () => {
-		const result = classifyDesktopPackagingRisk([
+		const paths = [
 			"apps/desktop/src/main/remote-control/desktop-remote-pairing-service.ts",
 			"apps/desktop/src/preload/api-types/remote-pairing.ts",
 			"apps/desktop/scripts/prepare-pack.js",
 			"apps/desktop/scripts/windows-sandbox-packaging.mjs",
+			"apps/desktop/scripts/windows-sandbox-qa.mjs",
+			"apps/desktop/scripts/windows-sandbox-qa.lock.json",
+			"apps/desktop/scripts/windows-sandbox-artifact.mjs",
+			"apps/desktop/scripts/verify-inno-qa.mjs",
 			"apps/desktop/scripts/desktop-build-environment.mjs",
 			"packages/remote-control/src/index.ts",
 			".github/actions/prepare-windows-sandbox/action.yml",
-		]);
+			"apps/desktop/scripts/run-inno-qa.mjs",
+		];
+		const result = classifyDesktopPackagingRisk(paths);
 		expect(result.packagedSmokeRequired).toBe(true);
-		expect(result.reasons).toHaveLength(7);
+		expect(result.reasons).toEqual([...paths].sort());
 	});
 
 	it("rechecks the embedded CLI and dependency resolution without pulling in the isolated relay lockfile", () => {

@@ -27,7 +27,7 @@ import {
 } from "./stage-system-plugins.mjs";
 import { stageSystemSkills } from "./stage-system-skills.mjs";
 import { stageSystemThemesFromArchives } from "./stage-system-themes.mjs";
-import { stageWindowsSandboxBinaries } from "./windows-sandbox-packaging.mjs";
+import { prepareSandbox } from "./windows-sandbox-qa.mjs";
 
 // 从 .env.<mode>/.env 注入构建期变量（如 PI_SQUARE_TENANT），命令行内联优先。
 const buildEnvMode = loadBuildEnv();
@@ -43,7 +43,6 @@ const imGatewayDir = join(projectRoot, "..", "im-gateway");
 const imGatewayDistDir = join(imGatewayDir, "dist");
 const codingAgentDir = join(projectRoot, "..", "..", "packages", "coding-agent");
 const cliAppDir = join(projectRoot, "..", "cli-host");
-const runtimeCoreWindowsSandboxDir = join(projectRoot, "..", "..", "packages", "runtime-core", "sandbox", "bin");
 const runtimeCoreSandboxDir = join(projectRoot, "..", "..", "packages", "runtime-core", "sandbox", "linux");
 const cliLauncherSourceDir = join(projectRoot, "native", "cli-launcher");
 const cliAppCompileTargets = {
@@ -551,8 +550,7 @@ for (const target of resolveCliAppCompileTargets()) {
 const stagedSandboxDir = join(buildStageDir, "sandbox");
 mkdirSync(stagedSandboxDir, { recursive: true });
 if (resolvePlatformFamilies().has("win32")) {
-	stageWindowsSandboxBinaries({
-		sourceDir: runtimeCoreWindowsSandboxDir,
+	prepareSandbox({
 		destinationDir: join(stagedSandboxDir, "windows"),
 	});
 }

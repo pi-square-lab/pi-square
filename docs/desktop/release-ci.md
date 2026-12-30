@@ -142,11 +142,22 @@ Mac Pre-release 若已创建专用 tag，按本文首节的说明处理。修复
 曾经的下载缓存（ADR-0120）在 Windows 和 macOS 上得不偿失：约 700 MB 的 Bun 缓存下载只要几秒，
 解压却要 2.5～4 分钟，而直接安装只需半分钟左右；默认分支预热还额外占用四种 runner。
 
-Windows 命令沙盒不在本仓库编译：`pi-square-lab/pi-square-sandbox` 的 `pi-square/windows-sandbox` 分支由
-`pi-square-windows-sandbox` 工作流测试、编译并在推送 `pi-square-sandbox-v*` tag 时发布 Release。
-[prepare-windows-sandbox](../../.github/actions/prepare-windows-sandbox/action.yml) 只下载固定 tag 的压缩包，
-校验压缩包 SHA-256、manifest 中的源码提交与各二进制哈希，再运行能力探测。升级沙盒时先在
-`pi-square-lab/pi-square-sandbox` 打新 tag，再同时更新 action 里的 tag、源码提交和压缩包 SHA-256。
+Windows x64 命令沙盒由 [pi-square-sandbox](https://github.com/pi-square-lab/pi-square-sandbox) 独立构建。目前仅支持 G0 未签名 QA，**没有可用的正式 Release 源**。不要推 Tag、沿用分离前的摘要或使用旧产品程序。`sandbox-check`、`sandbox-build` 须经组织策略、费用和权限确认后单独启用；提权 Runner 只能诊断，不能提供候选。
+
+- 本地：从干净的沙盒提交运行 `scripts/qa.ps1`，独立核对 Git 提交、树、Rust 版本、Release 程序及归档摘要。客户端在 [QA 输入锁](../../apps/desktop/scripts/windows-sandbox-qa.lock.json) 中固定 `repository`、`version`、`commit`、`sourceTree`、`target`、`rustc`、`archiveSha256` 和 `sandboxSha256`。锁是本地工程比对依据，不是签发授权。重新压缩后即使程序相同也须重新核准 ZIP，不自动写锁。
+- 跨仓：[准备 Action](../../.github/actions/prepare-windows-sandbox/action.yml) 在安装冻结依赖后使用同一校验器。必须另行审核并为该锁加入 `actions`，包括 `workflow`（`.github/workflows/sandbox-build.yml`）、正整数 `runId`、`artifactId` 和外层 `transportSha256`。仅接受独立仓 `main` 对应提交手动运行成功、未过期的 `sandbox-qa-<完整提交>`，内层仅一个 QA ZIP。无锁、无权限、下载失败、内容不符均停止，不取最新记录或复用旧暂存。只可在受信手动作业中传入独立仓 Actions 只读权限，不给 PR 注入秘密。发行工作流的 `production` 模式明确拒绝 G0 输入。
+- 编译：使用隔离的普通用户 Windows x64 构建环境、空输出目录、独立临时根和缓存，不加载用户配置或签发材料。使用从[官方 6.7.4](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) 核验的便携编译器（源包 SHA-256 `a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c`）。显式设置 `PI_SQUARE_INNO_SETUP_COMPILER`、`PI_SQUARE_WINDOWS_SANDBOX_ARCHIVE` 为已核实的绝对路径，`PI_SQUARE_WINDOWS_SANDBOX_ARCHIVE_SHA256` 为带外核准值，清除外部 Host 覆盖。不要在长稳测试期间运行强制编译。
+
+```powershell
+$env:PI_SQUARE_BUILD_ENV = 'test'
+$env:PI_SQUARE_VENDOR_PLATFORM = 'win32-x64'
+pnpm -C apps/desktop run prepare:sandbox:windows
+if ($LASTEXITCODE) { throw 'G0 沙盒验证失败' }
+pnpm -C apps/desktop run package:win:inno:test
+if ($LASTEXITCODE) { throw 'G0 构建或成品复核失败' }
+```
+
+只有完整命令通过，且 EXE、`.exe.sha256` 和 `.exe.qa.json` 相互匹配，才能登记为 G0 构建通过。`.files.json`、`.blockmap` 和 `latest.yml` 只留本轮本地。被动探针和文件检查不替代[隔离客体安装验收](../agent/durable-runtime/15-windows-lifecycle.md)。
 
 正式 workspace 构建继续 `--force`，不启用 Turbo Remote Cache，不跨版本复用签名产物。
 
