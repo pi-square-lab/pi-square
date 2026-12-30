@@ -23,7 +23,7 @@ interface Round {
 }
 
 function nearest(values: number[], p: number) {
-	return values.toSorted((a, b) => a - b)[Math.ceil(values.length * p) - 1];
+	return [...values].sort((a, b) => a - b)[Math.ceil(values.length * p) - 1];
 }
 
 // 保留基线窗口：跳过含预热的首小时，第 180 圈检查 [60,120) 和 [120,180)。

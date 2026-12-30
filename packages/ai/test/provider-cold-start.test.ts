@@ -55,7 +55,7 @@ it("列举内置适配器不加载客户端，首次加载期间撤销不派发�
 	expect(state.loaded).not.toContain("anthropic");
 	const controller = new AbortController();
 	const gemini = streamSimple(
-		{ ...getModel("openai", "gpt-4o"), api: "google-generative-ai", baseUrl: "https://fixture.invalid" },
+		{ ...getModel("google", "gemini-2.5-flash"), baseUrl: "https://fixture.invalid" },
 		{ messages: [{ role: "user", content: "cancel", timestamp: 1 }] },
 		{ signal: controller.signal, apiKey: "synthetic", fetch },
 	);
