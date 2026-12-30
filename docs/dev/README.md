@@ -110,7 +110,9 @@ Debug 返回值用于验证业务执行结果，Playwright 用于验证结果是
 
 首代在项目选择前核对宿主、Electron PID、代次、隔离根及回环模型配置。只在原生确认后，向本轮独立保险库存入随机合成值；不输入账号密钥。后续代只认同一根的引用，缺失即停止。项目内 `runtime` 服务通过回环 HTTP 提供 `canary_echo`；选择预授权 MCP 时首代和恢复代必须是同一服务、同一工具，仅首次创建收据库，执行再单独审批。此选择不提供项目上下文和交互 Skill。
 
-可独立执行 `pnpm -C apps/desktop run test scripts/ui-verification-canary.test.ts scripts/runtime-canary-handoff.test.ts src/main/app-debug/runtime-canary/`。这些测试覆盖模拟启动器、真实受管写者交接、分权执行 Scheduler 与 Batch、知识四轮及脱敏历史，不代替四次 Electron 退出。仅在未打包、回环、Fresh 且显式启用 Canary 的宿主登记诊断；`runtime-canary.evidence` 不接受文件路径或任意查询，按原授权核实固定标记，只交付身份和结果。中止前只取得活动批次 ID，交锁后由下一代核对原 ID。每次交接和最后退出都使用目录 Worker 的归属查询，不根据锁文件是否存在推断写权。
+可独立执行 `pnpm -C apps/desktop run test scripts/ui-verification-canary.test.ts scripts/runtime-canary-handoff.test.ts scripts/runtime-canary-runner.test.ts src/main/app-debug/runtime-canary/`。这些测试覆盖模拟启动器、真实受管写者交接、分权执行 Scheduler 与 Batch、知识四轮及脱敏历史，不代替四次 Electron 退出。仅在未打包、回环、Fresh 且显式启用 Canary 的宿主登记诊断；`runtime-canary.evidence` 不接受文件路径或任意查询，按原授权核实固定标记，只交付身份和结果。中止前只取得活动批次 ID，交锁后由下一代核对原 ID。每次交接和最后退出都使用目录 Worker 的归属查询，不根据锁文件是否存在推断写权。
+
+每次 `knowledge.manage` 扫描由操作员核对目标后决定是否批准，脚本只读通知快照，不代点页面按钮。项目 Skill 的标记只写入材料正文；必须来自本轮项目路径，独立出现在首次提示前的输入块中，不能来自清单、普通消息或另一轮。当前 Debug 创建入口不等于项目窗口，知识专项也不签发普通项目上下文。以下是联合验收目标，并非可直接通过的操作教程；实际窗口选择 Skill、提问和中止仍须独立接入。不得为使脚本通过而给 Debug 调用者签发窗口权限。
 
 以下命令只供定位原有验证流程，不应据此操作真实用户环境：
 

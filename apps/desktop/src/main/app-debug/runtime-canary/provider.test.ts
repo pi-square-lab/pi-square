@@ -131,9 +131,14 @@ describe("Runtime Canary Provider", () => {
 		expect(JSON.parse(await readFile(join(provider.fixture.workspace, ".pi-square", "mcp.json"), "utf8"))).toEqual({
 			mcpServers: { runtime: { type: "http", url: `${provider.fixture.providerBaseUrl}/mcp` } },
 		});
-		expect(await readFile(join(provider.fixture.agentDir, "skills", "runtime-canary", "SKILL.md"), "utf8")).toContain(
-			RUNTIME_CANARY_SKILL_MARKER,
+		expect(existsSync(join(provider.fixture.agentDir, "skills", "runtime-canary"))).toBe(false);
+		const skill = await readFile(
+			join(provider.fixture.workspace, ".pi-square", "skills", "runtime-canary", "SKILL.md"),
+			"utf8",
 		);
+		const [, header, body] = skill.split("---");
+		expect(header).not.toContain(RUNTIME_CANARY_SKILL_MARKER);
+		expect(body).toContain(RUNTIME_CANARY_SKILL_MARKER);
 		expect(
 			provider.fixture.batchSourceDirectories.every((directory) => existsSync(join(directory, "input.txt"))),
 		).toBe(true);

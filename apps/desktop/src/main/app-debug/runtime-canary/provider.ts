@@ -22,11 +22,11 @@ import {
 	RUNTIME_CANARY_RESTART_PROMPT,
 	RUNTIME_CANARY_SCHEDULER_PROMPT,
 	RUNTIME_CANARY_SECOND_PROMPT,
-	RUNTIME_CANARY_SKILL_MARKER,
 	type RuntimeCanaryFixture,
 } from "./contracts.js";
 import { echoTool, serveCanaryMcp, writeCanaryMcp } from "./mcp-fixture.js";
 import { canaryModels } from "./model-profile.js";
+import { canarySkillBody, canarySkillDir, canarySkillName } from "./skill-turn.js";
 
 const providerRequestSchema = z
 	.object({
@@ -243,25 +243,24 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 }
 
 async function writeRuntimeCapabilities(fixture: RuntimeCanaryFixture): Promise<void> {
-	const skillDir = join(fixture.agentDir, "skills", "runtime-canary");
-	await mkdir(skillDir, { recursive: true });
-	await Promise.all([
-		writeFile(
-			join(skillDir, "SKILL.md"),
-			[
-				"---",
-				"name: runtime-canary",
-				`description: ${RUNTIME_CANARY_SKILL_MARKER}`,
-				"---",
-				"",
-				"# Runtime Canary",
-				"",
-				`Preserve this host skill marker: ${RUNTIME_CANARY_SKILL_MARKER}.`,
-				"",
-			].join("\n"),
-		),
-		writeCanaryMcp(fixture.workspace, fixture.providerBaseUrl),
-	]);
+	await writeCanaryMcp(fixture.workspace, fixture.providerBaseUrl);
+	const skillDir = canarySkillDir(fixture.workspace);
+	await mkdir(dirname(skillDir), { mode: 0o700 });
+	await mkdir(skillDir, { mode: 0o700 });
+	// 发现目录不构成授权；仅在本轮选择材料后才会向模型发送正文标记。
+	await writeFile(
+		join(skillDir, "SKILL.md"),
+		[
+			"---",
+			`name: ${canarySkillName}`,
+			"description: Verify an explicitly selected project Skill.",
+			"---",
+			"",
+			canarySkillBody,
+			"",
+		].join("\n"),
+		{ flag: "wx", mode: 0o600 },
+	);
 }
 
 async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise<void> {

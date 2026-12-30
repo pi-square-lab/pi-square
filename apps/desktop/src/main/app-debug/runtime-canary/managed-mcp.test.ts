@@ -1,6 +1,9 @@
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { codingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
+import { CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
+import { loadSkillsFromDir } from "@pi-square/coding-agent/resources";
+import { createNodeResourceAccess } from "@pi-square/runtime-node/host";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
@@ -11,15 +14,20 @@ import { createManagedDesktopProject } from "../../agent-runtime/managed-project
 import { DesktopConversationService } from "../../conversations/desktop-conversation-service.js";
 import { parsePromptRequest } from "../../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../../conversations/sandbox-authorization-broker.js";
+import { getDesktopUserQuestionBroker } from "../../conversations/user-question-broker.js";
 import {
 	RUNTIME_CANARY_FIRST_PROMPT,
 	RUNTIME_CANARY_MCP_PROMPT,
 	RUNTIME_CANARY_MCP_RESULT,
 	RUNTIME_CANARY_MODEL_ID,
 	RUNTIME_CANARY_MODEL_PROVIDER,
+	RUNTIME_CANARY_QUESTION,
+	RUNTIME_CANARY_QUESTION_PROMPT,
 	RUNTIME_CANARY_RESTART_PROMPT,
+	RUNTIME_CANARY_SKILL_MARKER,
 } from "./contracts.js";
 import { startRuntimeCanaryProvider } from "./provider.js";
+import { verifyCanarySkillTurn } from "./skill-turn.js";
 
 const state = await vi.hoisted(async () => {
 	const fs = await import("node:fs/promises");
@@ -108,81 +116,177 @@ it("rejects forwarded credentials, browser origins and invalid MCP calls before 
 	await expect(readFile(provider.fixture.requestLogPath)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
-it("discovers the Canary project MCP, authorizes one echo and reopens without repeating it", async () => {
+async function projectFixture() {
 	const provider = await startRuntimeCanaryProvider(await mkdtemp(join(entries, "canary-mcp-")));
 	onTestFinished(() => provider.close());
 	const { workspace: cwd, providerBaseUrl, requestLogPath, modelKey } = provider.fixture;
 	state.endpoint = `${providerBaseUrl}/mcp`;
-	state.config.projects.push({ path: cwd });
+	state.config.projects = [{ path: cwd }];
 	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
+	return { provider, cwd, providerBaseUrl, requestLogPath, modelKey, directory };
+}
+
+async function openProject(
+	fixture: Awaited<ReturnType<typeof projectFixture>>,
+	kind: "mcp" | "context",
+	sessionPath?: string,
+) {
+	const { cwd, providerBaseUrl, modelKey, directory } = fixture;
 	const window = { isDestroyed: () => false } as BrowserWindow;
-	const open = async (sessionPath?: string) => {
-		const mcp = await chooseCoexistMcp(window, cwd, !!sessionPath);
-		if (!mcp) throw new Error("Missing project MCP grant");
-		expect(mcp.provision).toBe(!sessionPath);
-		const lease = new AbortController();
-		const durable = createManagedDesktopProject({
-			entries,
-			directory,
-			model: {
-				provider: RUNTIME_CANARY_MODEL_PROVIDER,
-				id: RUNTIME_CANARY_MODEL_ID,
-				api: "openai-responses",
-				baseUrl: providerBaseUrl,
-				name: "Desktop Process Canary Model",
-				input: ["text"],
-				reasoning: false,
-				contextWindow: 8000,
-				maxTokens: 1000,
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	const mcp = kind === "mcp" ? await chooseCoexistMcp(window, cwd, !!sessionPath) : undefined;
+	if (kind === "mcp") expect(mcp?.provision).toBe(!sessionPath);
+	const lease = new AbortController();
+	const durable = createManagedDesktopProject({
+		entries,
+		directory,
+		model: {
+			provider: RUNTIME_CANARY_MODEL_PROVIDER,
+			id: RUNTIME_CANARY_MODEL_ID,
+			api: "openai-responses",
+			baseUrl: providerBaseUrl,
+			name: "Desktop Process Canary Model",
+			input: ["text"],
+			reasoning: false,
+			contextWindow: 8000,
+			maxTokens: 1000,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		},
+		scope: { family: "canary", subject: "isolated", revision: "v1", cwd, agentId: "coding-agent" },
+		leases: new Map([["canary", lease.signal]]),
+		interactiveTextFamilies: new Set(["canary"]),
+		interactiveSkills:
+			kind === "context"
+				? async (_, name, signal) => {
+						if (name !== "runtime-canary") return [];
+						const result = await loadSkillsFromDir({
+							resourceAccess: createNodeResourceAccess(),
+							dir: join(cwd, CONFIG_DIR_NAME, "skills"),
+							source: "project",
+							signal,
+						});
+						return result.skills;
+					}
+				: undefined,
+		desktopText: {
+			verify() {
+				lease.signal.throwIfAborted();
+				if (mcp) verifyCoexistMcp(cwd, mcp);
 			},
-			scope: { family: "canary", subject: "isolated", revision: "v1", cwd, agentId: "coding-agent" },
-			leases: new Map([["canary", lease.signal]]),
-			interactiveTextFamilies: new Set(["canary"]),
-			desktopText: {
-				verify() {
-					lease.signal.throwIfAborted();
-					verifyCoexistMcp(cwd, mcp);
-				},
-				mcp,
-				confirmCancellation: async () => false,
+			...(kind === "context" ? { projectFamilies: true as const, productContext: {} } : { mcp }),
+			confirmCancellation: async () => false,
+		},
+		executionMode: "sandbox",
+		useProxy: false,
+		resolveCredential: async () => "runtime-canary-key",
+	});
+	const runtime = new DesktopRuntimeHost({
+		durable,
+		decoratePromptRequest: async (_, input) => input,
+		sessionBackend: {
+			async createAssembly() {
+				throw new Error("Unexpected execution fallback");
 			},
-			executionMode: "sandbox",
-			useProxy: false,
-			resolveCredential: async () => "runtime-canary-key",
-		});
-		const runtime = new DesktopRuntimeHost({
-			durable,
-			decoratePromptRequest: async (_, input) => input,
-			sessionBackend: {
-				async createAssembly() {
-					throw new Error("Unexpected execution fallback");
-				},
-			},
-		});
-		onTestFinished(() => runtime.close());
-		const service = new DesktopConversationService(runtime);
-		const session = await service.createSession(
-			{ cwd, scenario: "project", executionMode: "sandbox", sessionPath },
-			"conversation",
-			"interactive",
-		);
-		return {
-			...session,
-			runtime,
-			send: (messageId: string, text = RUNTIME_CANARY_MCP_PROMPT) =>
-				service.promptInteractiveSession(
-					session.sessionId,
-					parsePromptRequest({
-						messageId,
-						text,
-						modelKey,
-						streamingBehavior: "followUp",
-					}),
-				),
-		};
+		},
+	});
+	onTestFinished(() => runtime.close());
+	const service = new DesktopConversationService(runtime);
+	const session = await service.createSession(
+		{ cwd, scenario: "project", executionMode: "sandbox", sessionPath },
+		"conversation",
+		"interactive",
+	);
+	return {
+		...session,
+		runtime,
+		service,
+		send: (messageId: string, text = RUNTIME_CANARY_MCP_PROMPT, skills?: string[]) =>
+			service.promptInteractiveSession(
+				session.sessionId,
+				parsePromptRequest({
+					messageId,
+					text,
+					modelKey,
+					streamingBehavior: "followUp",
+				}),
+				cwd,
+				skills,
+			),
 	};
+}
+
+it("only the selected project Skill reaches its turn; a real pending question can be aborted and reopened", async () => {
+	const fixture = await projectFixture();
+	const first = await openProject(fixture, "context");
+	const name = "runtime-canary";
+	const prompt = `${RUNTIME_CANARY_FIRST_PROMPT} @skill:${name}`;
+	await expect(
+		first.service.promptInteractiveSession(
+			first.sessionId,
+			{
+				messageId: "external",
+				text: prompt,
+				promptRef: { kind: "skill", name },
+			},
+			fixture.cwd,
+		),
+	).rejects.toThrow("managedSkillRejected");
+	await expect(readFile(fixture.requestLogPath)).rejects.toMatchObject({ code: "ENOENT" });
+	expect((await first.send("skill", prompt, [name])).status).toBe("completed");
+	const requests = async () => (await readFile(fixture.requestLogPath, "utf8")).trim().split("\n");
+	const [initial] = await requests();
+	expect(initial).toContain(RUNTIME_CANARY_SKILL_MARKER);
+	const wire = z.object({ input: z.array(z.unknown()) }).parse(JSON.parse(initial));
+	const verify = (log: string) => verifyCanarySkillTurn(fixture.cwd, log);
+	verify(initial);
+	const [system, material, user] = wire.input;
+	for (const input of [
+		[system, user],
+		[system, user, material],
+		[system, material, material],
+		[system, material, { role: "user", content: [{ type: "input_text", text: RUNTIME_CANARY_SKILL_MARKER }] }],
+	]) {
+		expect(() => verify(JSON.stringify({ model: RUNTIME_CANARY_MODEL_ID, input }))).toThrow();
+	}
+	expect(() => verify([initial, initial].join("\n"))).toThrow();
+	expect(() => verifyCanarySkillTurn(join(fixture.cwd, "another"), initial)).toThrow();
+	expect(JSON.stringify(first.runtime.getMessages(first.sessionId))).not.toContain(RUNTIME_CANARY_SKILL_MARKER);
+	const broker = getDesktopUserQuestionBroker();
+	onTestFinished(
+		broker.setInteractiveHandler(
+			(_, signal) =>
+				new Promise((resolve) => {
+					signal?.addEventListener("abort", () => resolve({ cancelled: true, answers: [] }), { once: true });
+				}),
+		),
+	);
+	const pending = first.send("question", RUNTIME_CANARY_QUESTION_PROMPT);
+	await expect
+		.poll(() => broker.listPendingQuestions(), { timeout: 5000 })
+		.toMatchObject([{ sessionId: first.sessionId, questions: [{ question: RUNTIME_CANARY_QUESTION }] }]);
+	const id = broker.listPendingQuestions()[0].requestId;
+	await first.runtime.abort(first.sessionId);
+	await expect(pending).resolves.toMatchObject({ status: "cancelled" });
+	await expect.poll(() => broker.listPendingQuestions()).toEqual([]);
+	expect(broker.answer(id, { cancelled: true, answers: [] })).toBe(false);
+	await first.runtime.close();
+	const next = await openProject(fixture, "context", first.sessionPath);
+	expect(next.sessionId).toBe(first.sessionId);
+	expect((await next.send("restart", RUNTIME_CANARY_RESTART_PROMPT)).status).toBe("completed");
+	expect(next.runtime.getMessages(next.sessionId).at(-1)).toMatchObject({
+		role: "assistant",
+		content: [{ type: "text", text: "DESKTOP_PROCESS_CANARY_RESTARTED" }],
+	});
+	const log = await requests();
+	expect(log).toHaveLength(3);
+	verify(log.join("\n"));
+	expect(log.slice(1).join("\n")).not.toContain(RUNTIME_CANARY_SKILL_MARKER);
+}, 30000);
+
+it("discovers the Canary project MCP, authorizes one echo and reopens without repeating it", async () => {
+	const fixture = await projectFixture();
+	const { provider, requestLogPath } = fixture;
+	const open = (sessionPath?: string) => openProject(fixture, "mcp", sessionPath);
 	const approvals: string[] = [];
 	onTestFinished(
 		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (request) => {

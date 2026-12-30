@@ -18,7 +18,6 @@ import {
 	RUNTIME_CANARY_RESTART_PROMPT,
 	RUNTIME_CANARY_SCHEDULER_PROMPT,
 	RUNTIME_CANARY_SECOND_PROMPT,
-	RUNTIME_CANARY_SKILL_MARKER,
 	runtimeCanaryExitReportSchema,
 	runtimeCanaryHostStateSchema,
 	noPageNotifications,
@@ -44,6 +43,7 @@ import {
 	type RuntimeCanaryDebugInvoker,
 } from "../src/main/app-debug/runtime-canary/runner.js";
 
+import { verifyCanarySkillTurn } from "../src/main/app-debug/runtime-canary/skill-turn.js";
 import { verifyCanaryHandoff } from "./runtime-canary-handoff.js";
 
 const desktopRoot = join(import.meta.dirname, "..");
@@ -126,7 +126,16 @@ const cdpResponseSchema = z
 	.loose();
 const knowledgeMonitorSchema = z.object({ knowledgeBase: runtimeCanaryKnowledgeContractSchema.shape.monitor.strip() });
 
-try {
+if (import.meta.main) {
+	try {
+		await runCanary();
+	} catch (error) {
+		printJson({ ok: false, error: { message: error instanceof Error ? error.message : String(error) } });
+		process.exitCode = 1;
+	}
+}
+
+async function runCanary() {
 	const statePath = readArgument("--state-file");
 	const state = runtimeCanaryHostStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
 	if (state.desktopGeneration !== 1) throw new Error("Expected a fresh Runtime Canary host");
@@ -154,9 +163,9 @@ try {
 		modelKey: state.runtimeCanary.modelKey,
 	});
 	await waitForKnowledgeActionProvider(state, endpointFilePath);
-	const successfulKnowledgeAction = await startApprovedKnowledgeScan(state, endpointFilePath);
+	const successfulKnowledgeAction = startKnowledgeScan(state.runtimeCanary, endpointFilePath);
 	const successfulKnowledgeResult = normalizeKnowledgeScan(
-		parseSuccessfulKnowledgeScan(await successfulKnowledgeAction.result),
+		parseSuccessfulKnowledgeScan(await successfulKnowledgeAction),
 		"success",
 	);
 	await verifyKnowledgeSuccess(state.runtimeCanary);
@@ -170,13 +179,19 @@ try {
 		RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH,
 	);
 	await writeFile(pendingRawPath, "Runtime Canary Knowledge Pending Source", { flag: "wx" });
-	const pendingKnowledgeAction = await startApprovedKnowledgeScan(state, endpointFilePath);
+	const pendingKnowledgeAction = startKnowledgeScan(state.runtimeCanary, endpointFilePath);
+	// 此轮只有操作员批准后才会进入回环等待。提前拒绝或退出不能当作待中止状态。
+	let ended = false;
+	void pendingKnowledgeAction.then(() => { ended = true; }, () => { ended = true; });
 	await waitFor(
-		async () =>
-			existsSync(state.runtimeCanary.requestLogPath) &&
-			(await readFile(state.runtimeCanary.requestLogPath, "utf8")).includes(
-				RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH,
-			),
+		async () => {
+			if (ended) {
+				const result = await pendingKnowledgeAction;
+				throw new Error(`Pending Knowledge scan exited early with code ${result.code}`);
+			}
+			return existsSync(state.runtimeCanary.requestLogPath) &&
+				(await readFile(state.runtimeCanary.requestLogPath, "utf8")).includes(RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH);
+		},
 		30_000,
 		"Timed out waiting for the pending Knowledge provider request",
 	);
@@ -217,7 +232,7 @@ try {
 			if (!next) throw new Error("Missing Runtime Canary generation");
 			if (phase === "conversation") {
 				pendingKnowledgeResult = normalizeKnowledgeScan(
-					parseSuccessfulKnowledgeScan(await pendingKnowledgeAction.result), "graceful abort",
+					parseSuccessfulKnowledgeScan(await pendingKnowledgeAction), "graceful abort",
 				);
 				await rm(pendingRawPath);
 			}
@@ -252,8 +267,7 @@ try {
 	await writeFile(failedRawPath, "Runtime Canary Knowledge Failure Source", { flag: "wx" });
 	const injectionPath = join(dirname(state.runtimeCanary.piSquareHome), "knowledge-failure.json");
 	if (existsSync(injectionPath)) throw new Error("Stale Canary provider evidence");
-	const failedKnowledgeAction = await startApprovedKnowledgeScan(activeRestartedState, endpointFilePath);
-	const failedResult = await failedKnowledgeAction.result;
+	const failedResult = await startKnowledgeScan(activeRestartedState.runtimeCanary, endpointFilePath);
 	const { knowledgeRoot } = activeRestartedState.runtimeCanary;
 	const afterFailure = await knowledgeRounds(restartedInvokeDebug, afterAbort);
 	const failures = await readJsonFile(join(knowledgeRoot, "failures.json"), knowledgeFailuresSchema);
@@ -270,8 +284,8 @@ try {
 	// 500 没有结算文件失败。先移除该轮独占的输入，再用独立样本验证正常结束但未产页的对账。
 	await rm(failedRawPath);
 	await writeFile(join(knowledgeRoot, "raws", RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH), noPageSource, { flag: "wx" });
-	const noPageAction = await startApprovedKnowledgeScan(activeRestartedState, endpointFilePath);
-	const noPageResult = normalizeKnowledgeScan(parseSuccessfulKnowledgeScan(await noPageAction.result), "no page");
+	const noPageAction = await startKnowledgeScan(activeRestartedState.runtimeCanary, endpointFilePath);
+	const noPageResult = normalizeKnowledgeScan(parseSuccessfulKnowledgeScan(noPageAction), "no page");
 	const rounds = await knowledgeRounds(restartedInvokeDebug, afterFailure);
 	const knowledgeArtifacts = await verifyKnowledgeFailureRecorded(activeRestartedState.runtimeCanary);
 	if (!(await readFile(pagePath)).equals(originalPage)) throw new Error("No-page scan changed the existing wiki page");
@@ -333,9 +347,7 @@ try {
 			throw new Error(`Runtime Canary Provider did not observe prompt: ${prompt}`);
 		}
 	}
-	if (!providerRequests.includes(RUNTIME_CANARY_SKILL_MARKER)) {
-		throw new Error("Runtime Canary Provider did not observe the host Skill marker");
-	}
+	verifyCanarySkillTurn(state.runtimeCanary.workspace, providerRequests);
 	if (providerRequests.split(/\r?\n/).filter((line) => line.includes(RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH)).length !== 1) {
 		throw new Error("Expected exactly one failed knowledge request");
 	}
@@ -406,14 +418,6 @@ try {
 			desktopExitCode: exitReport.desktopExitCode,
 		},
 	});
-} catch (error) {
-	printJson({
-		ok: false,
-		error: {
-			message: error instanceof Error ? error.message : String(error),
-		},
-	});
-	process.exitCode = 1;
 }
 
 interface ProcessResult {
@@ -442,57 +446,23 @@ async function waitForKnowledgeActionProvider(
 	);
 }
 
-async function startApprovedKnowledgeScan(
-	state: RuntimeCanaryHostState,
+export function startKnowledgeScan(
+	fixture: Pick<RuntimeCanaryFixture, "installedCliPath" | "workspace" | "piSquareHome">,
 	endpointFilePath: string,
-): Promise<{ readonly result: Promise<ProcessResult> }> {
-	const result = runPiSquareAction(
-		state.runtimeCanary.installedCliPath,
-		state.runtimeCanary.workspace,
+): Promise<ProcessResult> {
+	return runPiSquareAction(
+		fixture.installedCliPath,
+		fixture.workspace,
 		endpointFilePath,
-		state.runtimeCanary.piSquareHome,
+		fixture.piSquareHome,
 		["run", "knowledge.manage", JSON.stringify({ operation: "scan-now" })],
 	);
-	await approveNextKnowledgeAction(state.cdpPort);
-	return { result };
 }
 
-async function approveNextKnowledgeAction(cdpPort: number): Promise<void> {
-	const deadline = Date.now() + 30_000;
-	while (Date.now() < deadline) {
-		const approved = await evaluateRenderer(
-			cdpPort,
-			`(() => {
-				const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter((candidate) => {
-					const element = /** @type {HTMLElement} */ (candidate);
-					return element.offsetWidth > 0 || element.offsetHeight > 0 || element.getClientRects().length > 0;
-				});
-				const dialog = dialogs.at(-1);
-				if (!dialog) return false;
-				const buttons = dialog.querySelectorAll('button');
-				const approveButton = buttons.item(buttons.length - 1);
-				if (buttons.length < 2 || !approveButton) return false;
-				approveButton.click();
-				return true;
-			})()`,
-			z.boolean(),
-		);
-		if (approved) return;
-		await new Promise((resolve) => setTimeout(resolve, 100));
-	}
-	throw new Error("Knowledge approval dialog did not become visible");
-}
-
-// CDP 不是受信应用代码，只读主窗口本次装载的脱敏快照，不直接访问 Host API。
+// CDP 只读取脱敏通知；不选择对话框或代替用户批准任何操作。
 async function readKnowledgeNotificationAudit(cdpPort: number) {
-	return evaluateRenderer(
-		cdpPort,
-		`({ origin: performance.timeOrigin, events: globalThis.__runtimeCanaryKnowledgeAudit() })`,
-		z.object({ origin: z.number(), events: z.array(runtimeCanaryKnowledgeNotificationSchema) }).strict(),
-	);
-}
-
-async function evaluateRenderer<T>(cdpPort: number, expression: string, schema: z.ZodType<T>): Promise<T> {
+	const expression = `({ origin: performance.timeOrigin, events: globalThis.__runtimeCanaryKnowledgeAudit() })`;
+	const schema = z.object({ origin: z.number(), events: z.array(runtimeCanaryKnowledgeNotificationSchema) }).strict();
 	const targetResponse = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
 	if (!targetResponse.ok) {
 		throw new Error(`Unable to list Runtime Canary Renderer targets: HTTP ${targetResponse.status}`);
@@ -505,7 +475,7 @@ async function evaluateRenderer<T>(cdpPort: number, expression: string, schema: 
 	const targetWebSocketUrl = target?.webSocketDebuggerUrl;
 	if (!targetWebSocketUrl) throw new Error("pi-square main Renderer CDP target was not found");
 
-	return await new Promise<T>((resolve, reject) => {
+	return await new Promise<z.infer<typeof schema>>((resolve, reject) => {
 		const requestId = 1;
 		const socket = new WebSocket(targetWebSocketUrl);
 		const timeout = setTimeout(() => {
