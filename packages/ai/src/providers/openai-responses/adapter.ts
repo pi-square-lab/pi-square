@@ -22,12 +22,6 @@ import { normalizeOpenAISdkError } from "../sdk-connection-errors.js";
 import type { OpenAIResponsesStreamOptions } from "./events.js";
 import { processResponsesStream } from "./events.js";
 import type { OpenAIResponsesOptions } from "./options.js";
-import {
-	applyServiceTierPricing,
-	buildOpenAIResponsesParams,
-	createOpenAIResponsesClient,
-	resolveOpenAIResponsesHeaders,
-} from "./request.js";
 import { runResponsesWebSocket } from "./websocket.js";
 
 export interface ResponsesAdapterExecutionContext<
@@ -54,6 +48,13 @@ export const openAIResponsesAdapter = createResponsesAdapter<"openai-responses",
 			options?.apiKey || getEnvApiKey(model.provider),
 			"OpenAI API key is required. Set OPENAI_API_KEY environment variable or pass it as an argument.",
 		);
+		const {
+			applyServiceTierPricing,
+			buildOpenAIResponsesParams,
+			createOpenAIResponsesClient,
+			resolveOpenAIResponsesHeaders,
+		} = await import("./request.js");
+		signal?.throwIfAborted();
 		const params = buildOpenAIResponsesParams(model, context, options);
 		const streamOptions = {
 			serviceTier: options?.serviceTier,

@@ -1,5 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
-import OpenAI from "openai";
+import * as Anthropic from "@anthropic-ai/sdk/core/error";
+import * as OpenAI from "openai/core/error";
 import { AIAbortedError, AIError, isAIError } from "../protocol/index.js";
 import { normalizeProviderError } from "../provider-kit/index.js";
 import type { Api, Model } from "../types.js";

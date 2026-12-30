@@ -24,7 +24,6 @@ import type { Model, SimpleStreamOptions } from "../../types.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "../github-copilot-headers.js";
 import { normalizeAnthropicSdkError } from "../sdk-connection-errors.js";
 import { adjustMaxTokensForThinking, buildBaseOptions } from "../simple-options.js";
-import { createAnthropicClient } from "./client.js";
 import { AnthropicEventReducer } from "./events.js";
 import type { AnthropicOptions } from "./options.js";
 import { mapThinkingLevelToEffort, resolveAnthropicThinkingProtocol } from "./options.js";
@@ -132,6 +131,8 @@ async function produceAnthropicStream(
 						hasImages: model.input.includes("image") && hasCopilotVisionInput(context.messages),
 					})
 				: undefined;
+		const { createAnthropicClient } = await import("./client.js");
+		if (options?.signal?.aborted) throw new AIAbortedError();
 		const { client, isOAuthToken } = createAnthropicClient(
 			model,
 			apiKey,

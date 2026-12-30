@@ -31,7 +31,6 @@ import { normalizeOpenAISdkError } from "../sdk-connection-errors.js";
 import { buildBaseOptions } from "../simple-options.js";
 import { type ThinkingTagSegment, ThinkingTagSplitter } from "../thinking-tag-splitter.js";
 import type { OpenAICompletionsOptions } from "./options.js";
-import { buildOpenAICompletionsParams, createOpenAICompletionsClient } from "./request.js";
 import { openAIChatCompletionChunkSchema } from "./response-schema.js";
 
 type PartialToolCall = ToolCall & { partialArgs?: string };
@@ -107,6 +106,8 @@ async function produceOpenAICompletions(
 	let systemFingerprint: string | undefined;
 	try {
 		const apiKey = requireProviderCredential(model, options?.apiKey || getEnvApiKey(model.provider));
+		const { buildOpenAICompletionsParams, createOpenAICompletionsClient } = await import("./request.js");
+		requestAbort.signal?.throwIfAborted();
 		const client = createOpenAICompletionsClient(
 			model,
 			context,

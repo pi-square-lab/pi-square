@@ -3,7 +3,6 @@ import { requireProviderCredential } from "../../provider-kit/index.js";
 import { createResponsesAdapter } from "../openai-responses/adapter.js";
 import { normalizeOpenAISdkError } from "../sdk-connection-errors.js";
 import type { AzureOpenAIResponsesOptions } from "./options.js";
-import { buildAzureOpenAIResponsesParams, createAzureOpenAIResponsesClient, resolveDeploymentName } from "./request.js";
 
 export const azureOpenAIResponsesAdapter = createResponsesAdapter<
 	"azure-openai-responses",
@@ -17,6 +16,10 @@ export const azureOpenAIResponsesAdapter = createResponsesAdapter<
 			options?.apiKey || getEnvApiKey(model.provider),
 			"Azure OpenAI API key is required. Set AZURE_OPENAI_API_KEY environment variable or pass it as an argument.",
 		);
+		const { buildAzureOpenAIResponsesParams, createAzureOpenAIResponsesClient, resolveDeploymentName } = await import(
+			"./request.js"
+		);
+		signal?.throwIfAborted();
 		const client = createAzureOpenAIResponsesClient(model, apiKey, options);
 		const params = buildAzureOpenAIResponsesParams(model, context, options, resolveDeploymentName(model, options));
 		options?.onPayload?.(params);
