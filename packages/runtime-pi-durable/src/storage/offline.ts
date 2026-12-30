@@ -14,6 +14,7 @@ import { registeredOperations } from "../verify-batch.js";
 import {
 	type CopyOptions,
 	checkBranchPath,
+	checkBranchRoute,
 	FamilyBusyError,
 	familyKey,
 	familyPath,
@@ -90,7 +91,11 @@ function visibleText(row: HistoryEntry) {
 		: content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
 }
 
-async function verifiedDirectory(verified: Awaited<ReturnType<typeof verifyForks>>, physicalPath: string) {
+async function verifiedDirectory(
+	verified: Awaited<ReturnType<typeof verifyForks>>,
+	physicalPath: string,
+	detached = false,
+) {
 	const { source, routes } = verified;
 	const root = dirname(dirname(physicalPath));
 	if (
@@ -108,7 +113,11 @@ async function verifiedDirectory(verified: Awaited<ReturnType<typeof verifyForks
 		!source.revision.trim()
 	)
 		throw new Error("Unowned Durable session");
-	for (const { path } of routes) await checkBranchPath(root, path);
+	// 灾备副本不参与路由；原路径仅为核验分支授权的逻辑键，不能在失联的原根探测文件。
+	for (const { path } of routes) {
+		if (detached) checkBranchRoute(root, path);
+		else await checkBranchPath(root, path);
+	}
 	const primary = {
 		sessionId: source.sessionId,
 		path: physicalPath,
@@ -223,7 +232,7 @@ export async function inspectSnapshot(
 		signal?: AbortSignal;
 		contextDelivery: boolean;
 		selection?: Selection;
-		archive?: { collect?(id: string, page: ConversationDocument): void };
+		archive?: { detached?: true; collect?(id: string, page: ConversationDocument): void };
 		binding?: DurableOfflineBinding;
 		ownershipOnly?: boolean;
 		previewRoots?: PreviewFilter;
@@ -240,7 +249,7 @@ export async function inspectSnapshot(
 			!binding ||
 			(root?.cwd === binding.cwd && root.agentId === binding.agentId && root.revision === binding.revision);
 		// 目录仍要核验被排除的物理族，不能把未授权当成不存在；但不得为其打开 Harness 投影消息。
-		const source = await verifiedDirectory(verified, physicalPath);
+		const source = await verifiedDirectory(verified, physicalPath, archive?.detached);
 		if (archive) {
 			if (!binding || !bound) throw new Error("Durable archive binding mismatch");
 			for (const member of source.sessions) {

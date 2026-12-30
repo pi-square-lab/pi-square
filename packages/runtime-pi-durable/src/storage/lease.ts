@@ -311,10 +311,14 @@ export function pathIdentity(path: string) {
 }
 
 // 分支路径只用于目录路由，不能让库内字符串指定另一份物理文件或覆盖已有旧格式。
-export async function checkBranchPath(root: string, path: string) {
+export function checkBranchRoute(root: string, path: string) {
 	const name = basename(path);
 	if (resolve(path) !== path || dirname(path) !== root || /^[.]|[<>:"|?*\\]|[. ]$|\.(pi|jsonl)$/i.test(name))
 		throw new Error("Invalid Durable fork path");
+}
+
+export async function checkBranchPath(root: string, path: string) {
+	checkBranchRoute(root, path);
 	try {
 		await lstat(path);
 	} catch (error) {
@@ -499,7 +503,7 @@ export async function readFamily<T>(
 }
 
 // 先拒绝旧产品路径，再检查物理目录。未签认的根不能用于扫描、预留或创建旁挂文件。
-function validateRoot(root: string) {
+export function validateRoot(root: string) {
 	const retired = root
 		.replaceAll("\\", "/")
 		.split("/")
@@ -522,7 +526,16 @@ function checkRoot(root: string, fresh: boolean, ledger: boolean) {
 	return ready;
 }
 
-export async function inspectRoot(root: string, fresh: boolean, ledger: boolean) {
+export function inspectRoot(root: string, fresh: boolean, ledger: boolean) {
+	return inspectTaggedRoot(root, fresh, ledger ? LEDGER_FORMAT : "pi-square.sessions/1");
+}
+
+// 使用相同的排他标记，但绝不让灾备根被会话或账本初始化为可写根。
+export function inspectRecoveryRoot(root: string, fresh: boolean) {
+	return inspectTaggedRoot(root, fresh, "pi-square.recovery/1");
+}
+
+async function inspectTaggedRoot(root: string, fresh: boolean, format: string) {
 	validateRoot(root);
 	await ensureDirectory(root, fresh);
 	const tag = join(root, ROOT_MARKER);
@@ -530,7 +543,7 @@ export async function inspectRoot(root: string, fresh: boolean, ledger: boolean)
 	if (!dir.isDirectory()) throw new Error("Invalid Durable root");
 	const proof = (marker: string) =>
 		JSON.stringify({
-			format: ledger ? LEDGER_FORMAT : "pi-square.sessions/1",
+			format,
 			root,
 			directory: fileIdentity(dir),
 			marker,

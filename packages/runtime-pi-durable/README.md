@@ -69,6 +69,14 @@ pi-square 的宿主须先 `await prepareDurableDirectory(directory, create)`。�
 
 `restoreDurableArchive(directory, familyId, binding, receipt, { signal?, maxBytes? })` 需要当前工作区、Agent、修订及所有分支的可信解析权。即使原族遗失，仍可在原根中独立还原为 `{ id, history }[]`；不直接打开存档，不发布写者，不触发外部效果。恢复会在内存中收集整族可见历史，`maxBytes` 仅限制磁盘预检。原根或映像物理身份变更、复制、缺少收据、绑定变化均拒绝。附件仅还原引用；不包括外部收据、批注私有族、团队账本、插件产物或凭据。不是跨设备、整机或可写恢复。见[决策与保留边界](../../docs/adr/durable-local-archive.md)及[冷进程还原测试](test/archive.test.ts)。
 
+### 独立根只读灾备
+
+1. **灾前**：另行批准整族导出及独立保管位置。先按上节生成 v1 存档，再调用 `provisionDurableRecovery(directory, recoveryDirectory, familyId, binding, v1Receipt, { signal?, maxBytes? })`。原根必须仍可核验；检查原收据、映像完整性、全部分支授权与路由后才初始化灾备根。两个绝对路径不能相同、嵌套或使用别名。灾备根必须为宿主独占的全新空根或先前已预置的 `pi-square.recovery/1` 根，不能是会话根或账本根。每次排他新建独立映像，既不替换旧映像，也不交付可写族。
+2. **独立保管**：将成功返回的 `DurableRecoveryReceipt`（v2）、原根绝对路径和授权目录信息保存在映像之外的可信位置。收据只用于核验，不是签名或读权；不能由映像重建，也不能与 v1 互换。收据绑定灾备根、文件物理身份、原族路径、工作区、Agent、修订、上下文格式及整库摘要。普通拷贝、换根、改名、附带 WAL 等旁挂文件均拒绝；失败时无收据的残留仅供人工核查。
+3. **灾后**：`restoreDurableRecovery(directory, recoveryDirectory, familyId, binding, v2Receipt, { signal?, maxBytes? })` 再核验当前整族授权，返回 `{ id, history }[]`。原根可完全缺失；`directory` 只参与逻辑身份核对，`binding.forks.resolve` 须由宿主用独立保管的目录和当前授权纯解析，不能去原根查路径。只在灾备根内创建、核验和回收临时副本；不打开原库、不读取附件文件、不接管队列或写锁、不执行模型、插件和工具。恢复不尝试旧收据或其他根。
+
+该能力仅保护已显式预置的单族历史，假定本机私有存储、协作式访问及灾备根完整可用。映像含完整会话数据，**不加密**；需为灾备根配置独立故障域、访问控制及恢复所需临时空间。没有自动备份、断电持久性保证、跨设备迁移、附件本体、Host 物理收据、批注私有族、团队账本或可写接管。见[独立进程与拒绝路径测试](test/archive.test.ts)。
+
 ## 失败与恢复
 
 关闭时即使取消报错也会尝试关闭存储，只有确认关闭才交锁。Pi 1.10.0 会缓存关闭拒绝；[写者连接](src/storage/close.ts)保留原生句柄，只有写者已终止且适配器关闭失败，才直接重试原句柄。会话与协调账本均须确认 `isOpen` 为假。关闭报错后由宿主重试 `disposeSession` 完成清理，不要重发输入。装配失败且未交付会话时，若关闭重试仍失败，同进程再次取得该族租约前会先重试原清理。底层 SQLite 持续拒绝关闭时不能安全交接，必须保留现场，不能强制接管。

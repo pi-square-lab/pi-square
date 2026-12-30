@@ -1,13 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { link, mkdtemp, readdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
+import { cp, link, mkdtemp, readdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
 import {
 	archiveDurableFamily,
 	durableFamilyPath,
 	listDurableSessions,
+	prepareDurableDirectory,
+	provisionDurableRecovery,
 	readBoundDurableHistory,
 	restoreDurableArchive,
+	restoreDurableRecovery,
 } from "../src/index.js";
 import { openQueue, sessionId } from "./queue-fixture.js";
 
@@ -110,6 +113,153 @@ it("原写者已退出、原族已移走，独立进程通过另存的收据取�
 	expect(JSON.parse(restored.stdout)).toEqual([{ id: sessionId, history: JSON.parse(JSON.stringify(history)) }]);
 	expect(await listDurableSessions(directory)).toEqual([]);
 }, 30000);
+
+async function independentRoots() {
+	const source = await fixture(true);
+	await source.host.close();
+	const archive = await archiveDurableFamily(source.directory, sessionId, source.binding);
+	const parent = await mkdtemp(join(import.meta.dirname, ".recovery-"));
+	onTestFinished(() => rm(parent, { recursive: true, force: true }));
+	return { ...source, archive, parent, recovery: join(parent, "vault") };
+}
+
+it("独立进程在原根完全丢失后只用灾备根和分支授权恢复历史，不探测原根或附件、不接管执行", async () => {
+	const { directory, path, route, binding, archive, recovery, parent, history, calls, input } =
+		await independentRoots();
+	const child = await readBoundDurableHistory(directory, route.sessionId, route.path, binding);
+	const receipt = await provisionDurableRecovery(directory, recovery, sessionId, binding, archive);
+	expect(receipt.version).toBe(2);
+	const files = (await readdir(recovery)).sort();
+	expect(files).toHaveLength(2);
+	await rename(directory, join(parent, "lost"));
+	await expect(readdir(directory)).rejects.toMatchObject({ code: "ENOENT" });
+	const restored = spawnSync(
+		process.execPath,
+		[
+			"--import",
+			"tsx",
+			"--input-type=module",
+			"-e",
+			`
+		import fs from "node:fs/promises";
+		import { syncBuiltinESMExports } from "node:module";
+		import { restoreDurableRecovery } from "../src/index.ts";
+		const { directory, recovery, sessionId, binding, receipt, path, route, attachment } = JSON.parse(process.argv[1]);
+		const accesses = [];
+		for (const key of ["lstat", "stat", "realpath", "readFile", "readdir", "open", "access"]) {
+			const original = fs[key];
+			fs[key] = (file, ...args) => {
+				if (String(file).startsWith(directory) || file === attachment) accesses.push(key);
+				return original(file, ...args);
+			};
+		}
+		syncBuiltinESMExports();
+		binding.forks = { resolve: (id, target) => id === route.sessionId && target === route.path
+			? { familyId: sessionId, familyPath: path } : undefined };
+		const rows = await restoreDurableRecovery(directory, recovery, sessionId, binding, receipt);
+		console.log(JSON.stringify({ rows, accesses }));
+	`,
+			JSON.stringify({
+				directory,
+				recovery,
+				sessionId,
+				binding,
+				receipt,
+				path,
+				route,
+				attachment: input.attachments[0].path,
+			}),
+		],
+		{
+			cwd: import.meta.dirname,
+			encoding: "utf8",
+			timeout: 20000,
+			env: { SystemRoot: process.env.SystemRoot, HOME: parent, USERPROFILE: parent, TMP: parent, TEMP: parent },
+		},
+	);
+	expect(restored.status, restored.stderr).toBe(0);
+	expect(JSON.parse(restored.stdout)).toEqual({
+		rows: JSON.parse(
+			JSON.stringify([
+				{ id: sessionId, history },
+				{ id: route.sessionId, history: child },
+			]),
+		),
+		accesses: [],
+	});
+	await expect(readdir(directory)).rejects.toMatchObject({ code: "ENOENT" });
+	await expect(prepareDurableDirectory(recovery, true)).rejects.toThrow();
+	await expect(listDurableSessions(recovery)).rejects.toThrow();
+	expect((await readdir(recovery)).sort()).toEqual(files);
+	expect(calls).toHaveLength(1);
+}, 30000);
+
+it("预置必须验证原 v1 收据、全部分支及独立空根，不能认领副本或覆盖其他根", async () => {
+	const { directory, binding, archive, recovery, parent, route } = await independentRoots();
+	const provision = (target: string) => provisionDurableRecovery(directory, target, sessionId, binding, archive);
+	for (const target of [directory, join(directory, "nested"), `${parent}/vault/../other`, join(parent, ".tengen")])
+		await expect(provision(target)).rejects.toThrow();
+	await expect(
+		provisionDurableRecovery(directory, recovery, sessionId, { ...binding, forks: undefined }, archive),
+	).rejects.toThrow(/binding/);
+	await expect(
+		provisionDurableRecovery(directory, recovery, sessionId, binding, { ...archive, digest: "0".repeat(64) }),
+	).rejects.toThrow(/receipt/);
+	await writeFile(route.path, "occupied", { flag: "wx" });
+	await expect(provision(recovery)).rejects.toThrow(/fork path/);
+	await unlink(route.path);
+	expect(await readdir(parent)).toEqual([]);
+	await prepareDurableDirectory(recovery, true);
+	await expect(provision(recovery)).rejects.toThrow();
+	expect(await readdir(recovery)).toEqual([".pi-square-root"]);
+	await rename(directory, join(parent, "retired"));
+	await expect(provision(join(parent, "new"))).rejects.toThrow();
+});
+
+it("灾备收据与原根收据不能互用，错授权、错根、旁挂、替换和损坏均拒绝，不改动映像", async () => {
+	const { directory, binding, archive, recovery, parent } = await independentRoots();
+	const receipt = await provisionDurableRecovery(directory, recovery, sessionId, binding, archive);
+	const read = (record: unknown) => restoreDurableRecovery(directory, recovery, sessionId, binding, record);
+	await expect(restoreDurableArchive(directory, sessionId, binding, receipt)).rejects.toThrow(/receipt/);
+	await expect(provisionDurableRecovery(directory, recovery, sessionId, binding, receipt)).rejects.toThrow(/receipt/);
+	for (const record of [
+		archive,
+		undefined,
+		{ ...receipt, id: "../outside" },
+		{ ...receipt, contextDelivery: true },
+		{ ...receipt, digest: "0".repeat(64) },
+	])
+		await expect(read(record)).rejects.toThrow();
+	for (const changed of [{ revision: "different" }, { agentId: "other" }, { cwd: recovery }, { forks: undefined }])
+		await expect(
+			restoreDurableRecovery(directory, recovery, sessionId, { ...binding, ...changed }, receipt),
+		).rejects.toThrow();
+	for (const options of [{ maxBytes: 1 }, { signal: AbortSignal.abort() }])
+		await expect(restoreDurableRecovery(directory, recovery, sessionId, binding, receipt, options)).rejects.toThrow();
+	await expect(restoreDurableRecovery(directory, recovery, "other", binding, receipt)).rejects.toThrow();
+	await expect(restoreDurableRecovery(join(parent, "other"), recovery, sessionId, binding, receipt)).rejects.toThrow();
+	const clone = join(parent, "clone");
+	await cp(recovery, clone, { recursive: true });
+	await expect(restoreDurableRecovery(directory, clone, sessionId, binding, receipt)).rejects.toThrow();
+	const image = join(recovery, (await readdir(recovery)).find((name) => name.endsWith(receipt.id))!);
+	const bytes = await readFile(image);
+	await writeFile(`${image}-wal`, "", { flag: "wx" });
+	await expect(read(receipt)).rejects.toThrow(/sidecar/);
+	await unlink(`${image}-wal`);
+	await link(image, `${image}.alias`);
+	await expect(read(receipt)).rejects.toThrow(/alias/);
+	await unlink(`${image}.alias`);
+	expect(await read(receipt)).toHaveLength(2);
+	expect(await readFile(image)).toEqual(bytes);
+	await writeFile(image, Buffer.alloc(bytes.length));
+	await expect(read(receipt)).rejects.toThrow(/receipt/);
+	await rename(image, `${image}.old`);
+	await writeFile(image, bytes, { flag: "wx" });
+	await expect(read(receipt)).rejects.toThrow(/receipt/);
+	expect((await readdir(recovery)).sort()).toEqual(
+		[basename(image), `${basename(image)}.old`, ".pi-square-root"].sort(),
+	);
+});
 
 it("取消、超额、错修订、错族、假收据、旁挂和别名均不交付；原会话重开仍按原键去重", async () => {
 	const { directory, path, host, binding, input, receipt } = await fixture();

@@ -6,9 +6,11 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	archiveDurableFamily,
 	listDurableSessions,
+	provisionDurableRecovery,
 	readBoundDurableHistoryWindow,
 	readDurableHistory,
 	restoreDurableArchive,
+	restoreDurableRecovery,
 	verifyDurableFamilyBackup,
 } from "../src/index.js";
 import { acquireFamily, familyKey, readFamily } from "../src/storage/lease.js";
@@ -293,6 +295,38 @@ it("存档已落盘但原租约尚未交还时取消，不发布收据；下一�
 	fault.afterBackup = undefined;
 	expect(await read()).toEqual([{ id: sessionId, history }]);
 	expect(await files(path)).toEqual(before);
+	expect(calls).toHaveLength(1);
+});
+
+it("灾备预置退休前取消不交付收据，重新预置不认领孤立映像，恢复临时槽不留收据摘要", async () => {
+	const { root, history, calls } = await fixture();
+	const binding = { cwd: root, agentId: "queue", revision: "r1" };
+	const archive = await archiveDurableFamily(root, sessionId, binding);
+	const recovery = await fs.mkdtemp(join(import.meta.dirname, ".recovery-"));
+	onTestFinished(() => fs.rm(recovery, { recursive: true, force: true }));
+	const stop = new AbortController();
+	fault.move = async (from) => {
+		if (!from.includes(".preparing-") && from.includes(".recover-")) stop.abort(new Error("cancel recovery"));
+	};
+	await expect(
+		provisionDurableRecovery(root, recovery, sessionId, binding, archive, { signal: stop.signal }),
+	).rejects.toThrow("cancel recovery");
+	const images = async () => (await fs.readdir(recovery)).filter((name) => name.includes(".recovery-"));
+	const orphaned = await images();
+	expect(orphaned).toHaveLength(1);
+	fault.move = undefined;
+	const receipt = await provisionDurableRecovery(root, recovery, sessionId, binding, archive);
+	expect(await images()).toHaveLength(2);
+	expect(orphaned[0]).not.toContain(receipt.id);
+	let marker: string | undefined;
+	fault.afterBackup = async (target) => {
+		marker = await fs.readFile(join(dirname(target), "owner"), "utf8");
+	};
+	expect(await restoreDurableRecovery(root, recovery, sessionId, binding, receipt)).toEqual([
+		{ id: sessionId, history },
+	]);
+	expect(marker).toBeDefined();
+	expect(marker).not.toContain(receipt.digest);
 	expect(calls).toHaveLength(1);
 });
 
