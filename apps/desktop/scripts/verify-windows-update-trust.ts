@@ -4,6 +4,7 @@ import { createReadStream } from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
+import sandboxBinaries from "./windows-sandbox-binaries.json" with { type: "json" };
 
 // 只读核验候选和可选的安装副本，不下载、安装、发布或给 QA 应用配置更新源。
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -24,6 +25,7 @@ const target = z.strictObject({
 const policy = z.strictObject({
 	publicKey: z.string().startsWith("-----BEGIN PUBLIC KEY-----"),
 	certificateSha256: digest,
+	sandboxSha256: z.record(z.enum(sandboxBinaries), digest),
 	currentVersion: version,
 	arch: target.shape.arch,
 	channel: target.shape.channel,
@@ -58,7 +60,8 @@ async function hash(path: string) {
 }
 
 // 摘要覆盖整个版本目录，包括解包的原生模块、动态导入和空文件；不采用本机区域排序。
-async function verifyLayout(root: string, manifest: z.infer<typeof target>, certificate: string) {
+async function verifyLayout(root: string, manifest: z.infer<typeof target>, trusted: z.infer<typeof policy>) {
+	const certificate = trusted.certificateSha256;
 	const pointer = join(root, "current.json");
 	await regular(pointer, 16384);
 	const expected = `${JSON.stringify({ product: manifest.product, version: manifest.version })}\n`;
@@ -70,6 +73,8 @@ async function verifyLayout(root: string, manifest: z.infer<typeof target>, cert
 	await verifyExecutable(join(base, "pi-square.exe"), manifest.application, certificate);
 	const tree = createHash("sha256");
 	let archive = false;
+	// 签名树也可能原本就缺件；另按独立策略核对实际随包路径，不执行候选中的文件。
+	const sandbox = new Map(sandboxBinaries.map((name) => [`resources/sandbox/windows/${name}`, trusted.sandboxSha256[name]]));
 	async function walk(directory: string, prefix: string) {
 		for (const name of (await readdir(directory)).sort()) {
 			const file = join(directory, name);
@@ -83,10 +88,16 @@ async function verifyLayout(root: string, manifest: z.infer<typeof target>, cert
 			if (!entry.isFile() || entry.nlink !== 1 || (await realpath(file)) !== file)
 				throw new Error("Invalid pi-square layout file");
 			if (key === "resources/app.asar") archive = entry.size > 0;
-			tree.update(`${JSON.stringify([key, await hash(file)])}\n`);
+			const sha256 = await hash(file);
+			if (sandbox.has(key)) {
+				if (!entry.size || sandbox.get(key) !== sha256) throw new Error("Unexpected Windows sandbox binary");
+				sandbox.delete(key);
+			}
+			tree.update(`${JSON.stringify([key, sha256])}\n`);
 		}
 	}
 	await walk(base, "");
+	if (sandbox.size) throw new Error("Missing Windows sandbox binary");
 	if (!archive || tree.digest("hex") !== manifest.versionTree) throw new Error("Mismatched pi-square layout digest");
 }
 
@@ -146,9 +157,9 @@ export async function verifyWindowsUpdateTrust(directory: string, trusted: unkno
 	if (changed < 0 || next[changed] < current[changed]) throw new Error("Expected a newer pi-square version");
 	const installer = join(root, `pi-square-${manifest.version}-win-${manifest.arch}.exe`);
 	await verifyExecutable(installer, manifest.installer, expected.certificateSha256);
-	await verifyLayout(root, manifest, expected.certificateSha256);
+	await verifyLayout(root, manifest, expected);
 	// 安装副本不提供自己的清单或信任根，必须匹配本次已通过验签的同一份候选。
-	if (installed) await verifyLayout(installed, manifest, expected.certificateSha256);
+	if (installed) await verifyLayout(installed, manifest, expected);
 	if (Date.parse(manifest.expires) <= Date.now()) throw new Error("Expired pi-square update target");
 	return { version: manifest.version, arch: manifest.arch, channel: manifest.channel };
 }

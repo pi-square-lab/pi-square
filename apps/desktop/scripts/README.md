@@ -171,7 +171,8 @@ node apps/desktop/scripts/verify-windows-update-trust.ts <候选目录> <外部�
 node apps/desktop/scripts/verify-windows-update-trust.ts <候选目录> <外部受信策略文件> --installed <独立受控安装根>
 ```
 
-- 策略 JSON 只含 `publicKey`（独立 Ed25519 公钥，SPKI PEM）、`certificateSha256`（独立代码签名叶证书 DER 的小写 SHA-256）、`currentVersion`、`arch`（`x64` 或 `arm64`）和 `channel`。策略必须由可信渠道另行核准，不能使用旧产品密钥或证书。不要传入私钥、口令或登录凭据。
+- 策略 JSON 只含 `publicKey`（独立 Ed25519 公钥，SPKI PEM）、`certificateSha256`（独立代码签名叶证书 DER 的小写 SHA-256）、`sandboxSha256`、`currentVersion`、`arch`（`x64` 或 `arm64`）和 `channel`。策略必须由可信渠道另行核准，不能使用旧产品密钥或证书。不要传入私钥、口令或登录凭据。
+- `sandboxSha256` 必须是以[三个文件名](windows-sandbox-binaries.json)为键、独立批准的各文件小写 SHA-256 为值的对象，不多不少。核对目标版本 `resources/sandbox/windows/` 的实际字节；不得从待验目录计算后自行批准。旧策略必须补齐，候选清单格式不变。目录暂存检查不代替来源验证或沙盒能力探针。
 - 签名环境对 `pi-square-update.json` 的原始 UTF-8 字节作 Ed25519 分离签名，原始 64 字节存为 `pi-square-update.json.sig`。清单只含 `product: pi-square`、`appId: dev.pi-square.desktop`、`platform: win32`、`arch`、`channel`、`version`、`expires`（UTC ISO 时间）和四个小写 SHA-256：`installer` 对应 `pi-square-<version>-win-<arch>.exe`，`launcher` 对应根下 `pi-square.exe`，`application` 对应 `versions/<version>/pi-square.exe`，`versionTree` 对应该版本的完整文件树。两个版本均为三段十进制数，目标必须更高。三摘要旧候选须重新签发。
 - `current.json` 必须与布局生成器的 `JSON.stringify({ product: "pi-square", version }) + "\n"` UTF-8 字节完全一致。版本树内 `resources/app.asar` 必须非空。逐目录按文件名 UTF-16 码元升序（JS 默认 `sort()`），遇到子目录立即深度优先递归。仅对文件依次追加 `JSON.stringify([相对版本目录的路径, 文件字节的小写SHA256]) + "\n"`，路径分隔符为 `/`；`versionTree` 为整个 UTF-8 序列的 SHA-256。包含空文件，不记录空目录；不允许符号链接、硬链接、联接点或其他非普通文件。见[信任边界](../../../docs/adr/windows-candidate-layout.md)。
 - 两种命令都验证原文签名、目标、有效期、文件摘要、系统 Authenticode 状态、时间戳证书存在及签名者指纹。只使用受控、不可并发改写的本地目录。附加 `--installed` 时，安装根与候选根不得相同、嵌套或通过链接指向彼此；策略文件须在两根之外。复用同一已签清单检查安装根指针、两份已装程序和目标版本树，不要求安装根含安装器或清单。

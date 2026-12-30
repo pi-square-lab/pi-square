@@ -114,6 +114,9 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 		"windows-version-layout.node-test.mjs",
 		"windows-coexist.mjs",
 		"windows-msi-audit.mjs",
+		"windows-sandbox-binaries.json",
+		"windows-sandbox-packaging.mjs",
+		"windows-sandbox-packaging.test.mjs",
 	].map((script) => [`apps/desktop/scripts/${script}`, [DESKTOP_WINDOWS_PACKAGING_TEST]]),
 	["apps/desktop/build/installer.iss", [DESKTOP_WINDOWS_PACKAGING_TEST]],
 	...[

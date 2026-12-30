@@ -14,6 +14,7 @@ function runNodePackagingTests() {
 				"scripts/verify-windows-packages.node-test.mjs",
 				"scripts/windows-executable-branding.node-test.mjs",
 				"scripts/windows-version-layout.node-test.mjs",
+				"scripts/windows-sandbox-packaging.test.mjs",
 			],
 			{
 				cwd: join(import.meta.dirname, "../../apps/desktop"),

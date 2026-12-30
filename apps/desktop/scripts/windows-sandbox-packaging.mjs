@@ -1,30 +1,40 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, constants, copyFileSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import binaries from "./windows-sandbox-binaries.json" with { type: "json" };
 
-export const WINDOWS_SANDBOX_BINARY_NAMES = Object.freeze([
-	"pi-square-windows-sandbox-host.exe",
-	"pi-square-windows-sandbox-setup.exe",
-	"pi-square-command-runner.exe",
-]);
+export const WINDOWS_SANDBOX_BINARY_NAMES = Object.freeze(binaries);
+
+function checkDirectory(directory) {
+	const info = lstatSync(directory, { throwIfNoEntry: false });
+	if (!info) return false;
+	if (!info.isDirectory() || (process.platform === "win32" && realpathSync.native(directory) !== resolve(directory))) {
+		throw new Error(`[prepare-pack] invalid Windows sandbox directory: ${directory}`);
+	}
+	return true;
+}
 
 export function stageWindowsSandboxBinaries({ sourceDir, destinationDir }) {
-	const missing = WINDOWS_SANDBOX_BINARY_NAMES.filter(
-		(binaryName) => !existsSync(join(sourceDir, binaryName)),
-	);
+	const present = checkDirectory(sourceDir);
+	const missing = WINDOWS_SANDBOX_BINARY_NAMES.filter((name) => {
+		const file = present && lstatSync(join(sourceDir, name), { throwIfNoEntry: false });
+		if (!file) return true;
+		if (!file.isFile() || file.nlink !== 1 || !file.size) {
+			throw new Error(`[prepare-pack] invalid Windows sandbox binary: ${name}`);
+		}
+		return false;
+	});
 	if (missing.length > 0) {
 		throw new Error(
 			`[prepare-pack] required Windows sandbox binaries are missing from ${sourceDir}: ${missing.join(", ")}`,
 		);
 	}
 
-	mkdirSync(destinationDir, { recursive: true });
+	// prepare-pack 已创建 sandbox 父目录。只允许本轮新目录，不能混入旧文件。
+	if (!checkDirectory(dirname(destinationDir))) throw new Error("[prepare-pack] missing sandbox staging parent");
+	mkdirSync(destinationDir);
 	for (const binaryName of WINDOWS_SANDBOX_BINARY_NAMES) {
 		const destinationPath = join(destinationDir, binaryName);
-		copyFileSync(join(sourceDir, binaryName), destinationPath);
-		try {
-			chmodSync(destinationPath, 0o755);
-		} catch {
-			// best effort on Windows / FAT
-		}
+		copyFileSync(join(sourceDir, binaryName), destinationPath, constants.COPYFILE_EXCL);
+		if (process.platform !== "win32") chmodSync(destinationPath, 0o755);
 	}
 }

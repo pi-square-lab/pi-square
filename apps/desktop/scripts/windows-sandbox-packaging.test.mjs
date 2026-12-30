@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -31,6 +31,26 @@ test("stages every required Windows sandbox binary", () => {
 		}
 	});
 });
+
+for (const scenario of ["empty", "hardlink", "junction", "existing target"]) {
+	test(`refuses ${scenario} before staging any Windows sandbox file`, () => {
+		withSandboxFixture(({ root, sourceDir, destinationDir }) => {
+			mkdirSync(sourceDir);
+			for (const name of WINDOWS_SANDBOX_BINARY_NAMES) writeFileSync(join(sourceDir, name), name);
+			const last = join(sourceDir, WINDOWS_SANDBOX_BINARY_NAMES.at(-1));
+			if (scenario === "empty") writeFileSync(last, "");
+			if (scenario === "hardlink") linkSync(last, join(root, "alias"));
+			if (scenario === "junction") {
+				const alias = join(root, "linked");
+				symlinkSync(sourceDir, alias, "junction");
+				sourceDir = alias;
+			}
+			if (scenario === "existing target") mkdirSync(destinationDir);
+			assert.throws(() => stageWindowsSandboxBinaries({ sourceDir, destinationDir }), /sandbox|EEXIST/);
+			assert.equal(existsSync(join(destinationDir, WINDOWS_SANDBOX_BINARY_NAMES[0])), false);
+		});
+	});
+}
 
 test("fails packaging when any required Windows sandbox binary is missing", () => {
 	withSandboxFixture(({ sourceDir, destinationDir }) => {

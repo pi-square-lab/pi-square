@@ -9,6 +9,8 @@ import { verifyWindowsUpdateTrust } from "./verify-windows-update-trust";
 const fingerprint = "a".repeat(64);
 const hash = (data: string) => createHash("sha256").update(data).digest("hex");
 
+const binaries = ["pi-square-command-runner.exe", "pi-square-windows-sandbox-host.exe", "pi-square-windows-sandbox-setup.exe"];
+
 async function candidate() {
 	const root = await mkdtemp(join(import.meta.dirname, "verify-windows-update-trust-"));
 	onTestFinished(() => rm(root, { recursive: true, force: true }));
@@ -17,6 +19,7 @@ async function candidate() {
 	const policy = {
 		publicKey: publicKey.export({ type: "spki", format: "pem" }),
 		certificateSha256: fingerprint,
+		sandboxSha256: Object.fromEntries(binaries.map((name) => [name, hash(name)])),
 		currentVersion: "0.1.9",
 		arch: "x64",
 		channel: "internal",
@@ -33,11 +36,19 @@ async function candidate() {
 	await writeFile(installer, "installer");
 	await writeFile(launcher, "launcher");
 	await writeFile(application, "application");
-	const versionTree = hash([
+	const sandbox = join(resources, "sandbox", "windows");
+	await mkdir(sandbox, { recursive: true });
+	for (const name of binaries) await writeFile(join(sandbox, name), name);
+	const records = [
 		["pi-square.exe", hash("application")],
 		["resources/app.asar", hash("archive")],
+		...binaries.map((name) => [`resources/sandbox/windows/${name}`, hash(name)]),
 		["resources/worker.mjs", hash("worker")],
-	].map((record) => JSON.stringify(record) + "\n").join(""));
+	];
+	function treeWithout(exclude?: string) {
+		return hash(records.filter(([path]) => path !== exclude).map((record) => `${JSON.stringify(record)}\n`).join(""));
+	}
+	const versionTree = treeWithout();
 	async function issue(extra: Record<string, unknown> = {}) {
 		const data = Buffer.from(JSON.stringify({
 			product: "pi-square", appId: "dev.pi-square.desktop", platform: "win32", arch: "x64",
@@ -48,7 +59,7 @@ async function candidate() {
 		await writeFile(`${json}.sig`, sign(null, data, privateKey));
 	}
 	await issue();
-	return { root, dir, policy, json, installer, launcher, application, issue };
+	return { root, dir, policy, json, installer, launcher, application, issue, treeWithout, sandbox };
 }
 
 async function installedFixture() {
@@ -93,6 +104,27 @@ it("先验证独立签名，再拒绝非本产品、错误渠道、过期和非�
 	}
 });
 
+it("旧策略与缺少独立沙盒的签名版本树都不能完成预检", async () => {
+	const { dir, policy, sandbox, issue, treeWithout } = await candidate();
+	trustedSigners();
+	const legacy = Object.fromEntries(Object.entries(policy).filter(([name]) => name !== "sandboxSha256"));
+	await expect(verifyWindowsUpdateTrust(dir, legacy)).rejects.toMatchObject({ name: "ZodError" });
+	const partial = { ...policy, sandboxSha256: { [binaries[0]]: hash(binaries[0]) } };
+	await expect(verifyWindowsUpdateTrust(dir, partial)).rejects.toMatchObject({ name: "ZodError" });
+	await rm(join(sandbox, binaries[0]));
+	await issue({ versionTree: treeWithout(`resources/sandbox/windows/${binaries[0]}`) });
+	await expect(verifyWindowsUpdateTrust(dir, policy)).rejects.toThrow("Missing Windows sandbox binary");
+});
+
+it.each(binaries)("候选和安装根的 %s 都须匹配带外摘要", async (name) => {
+	const { dir, policy, installed } = await installedFixture();
+	trustedSigners();
+	const other = { ...policy, sandboxSha256: { ...policy.sandboxSha256, [name]: hash("other") } };
+	await expect(verifyWindowsUpdateTrust(dir, other)).rejects.toThrow("Unexpected Windows sandbox binary");
+	await writeFile(join(installed, "versions", "0.1.10", "resources", "sandbox", "windows", name), "changed");
+	await expect(verifyWindowsUpdateTrust(dir, policy, installed)).rejects.toThrow("Unexpected Windows sandbox binary");
+});
+
 it("安装器、启动器与应用必须分别匹配签名清单和固定证书", async () => {
 	const { dir, policy, installer, launcher, application } = await candidate();
 	const inspect = trustedSigners();
@@ -117,14 +149,14 @@ it.each(["current.json", "app.asar", "worker.mjs", "extra.dll"])("拒绝签发�
 });
 
 it("拒绝版本树硬链接和缺少应用归档的已签发候选", async () => {
-	const { dir, policy, issue } = await candidate();
+	const { dir, policy, issue, treeWithout } = await candidate();
 	trustedSigners();
 	const resources = join(dir, "versions", "0.1.10", "resources");
 	const archive = join(resources, "app.asar");
 	await link(archive, join(dir, "other"));
 	await expect(verifyWindowsUpdateTrust(dir, policy)).rejects.toThrow(/layout file/);
 	await rm(archive);
-	await issue({ versionTree: hash(`${JSON.stringify(["pi-square.exe", hash("application")])}\n${JSON.stringify(["resources/worker.mjs", hash("worker")])}\n`) });
+	await issue({ versionTree: treeWithout("resources/app.asar") });
 	await expect(verifyWindowsUpdateTrust(dir, policy)).rejects.toThrow(/layout digest/);
 });
 
