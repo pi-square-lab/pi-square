@@ -205,6 +205,17 @@ pnpm run check
 
 跨宿主会话验证使用仓库提供的 Agent Host 验证脚本。不要通过新增旧执行入口来修复宿主差异。
 
+### Windows 隔离长稳（仅手动运行）
+
+使用 Node 24、PowerShell 7 和已构建的工作区依赖，至少保留 16 GiB 可用空间。从仓库根执行，每组约八小时，输出文件须不存在。可在两个终端分别启动，注明同时运行的其他负载。不要将临时会话目录提交到 Git。
+
+```bash
+node --import tsx packages/coding-agent/test/durable-backend/endurance.ts fixed fixed.ndjson
+node --import tsx packages/coding-agent/test/durable-backend/endurance.ts growing growing.ndjson
+```
+
+[夹具](test/durable-backend/endurance.ts)只使用合成模型，控制端、Host、Worker 不主动换代或强制 GC。每分钟依次重开 100 个会话，固定组重复原键，增长组每圈提交新键。每圈记录调用数、主库字节、三进程私有内存、工作集、句柄、装配及提交分位数。沿用原门槛：总私有内存不超过 1.5 GiB，预热 30 分钟后句柄净增不超过 16；从第 180 分钟起按整点比较前两个完整小时的私有内存最近秩中位数，增长不超过 32 MiB。每组需 481 个采样点、48100 次操作、固定组 100 或增长组 48100 次请求、末行两子进程退出码均为 0、总时长至少 28800 秒且命令成功退出。短测只验证门槛和进程接线，不替代长稳。跨平台门槛与完整放行条件见 [G0 验收](../../docs/agent/durable-runtime/13-g0-acceptance.md)。
+
 ## License
 
 MIT
