@@ -1,124 +1,170 @@
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createRuntimeCanaryConsumerDefinitions } from "./consumer-definitions.js";
-import { RUNTIME_CANARY_BATCH_PROMPT, RUNTIME_CANARY_SCHEDULER_PROMPT } from "./contracts.js";
+import {
+	RUNTIME_CANARY_BATCH_NAME,
+	RUNTIME_CANARY_BATCH_PROMPT,
+	RUNTIME_CANARY_MODEL_KEY,
+	RUNTIME_CANARY_SCHEDULER_PROMPT,
+} from "./contracts.js";
+import { type RuntimeCanaryDebugInvoker, runRuntimeCanaryConsumers } from "./runner.js";
 
-describe("Runtime Canary consumer definitions", () => {
-	it("starts Scheduler and concurrency-limited Batch consumers through their services", async () => {
-		const createTask = vi.fn(async () => ({
+const workspace = join("fixture", "workspace");
+const options = { workspace, modelKey: RUNTIME_CANARY_MODEL_KEY };
+const projectId = join(workspace, RUNTIME_CANARY_BATCH_NAME);
+const taskIds = ["batch-task-first", "batch-task-second"];
+const plan = { batchProjectId: projectId, taskIds };
+const conversation = { id: "conversation", path: "conversation.pi/session.sqlite" };
+const folders = ["batch-source-one", "batch-source-two"].map((name) => join(dirname(workspace), name));
+
+function fixture() {
+	const project = {
+		id: projectId,
+		name: RUNTIME_CANARY_BATCH_NAME,
+		prompt: RUNTIME_CANARY_BATCH_PROMPT,
+		modelKey: RUNTIME_CANARY_MODEL_KEY,
+		concurrency: 1,
+		executionMode: "sandbox" as const,
+		tasks: taskIds.map((id, i) => ({
+			id,
+			name: id,
+			cwd: join(projectId, id),
+			createdAt: 1,
+			updatedAt: 1,
+			sourcePath: folders[i],
+			status: "pending" as const,
+		})),
+		createdAt: 1,
+		updatedAt: 1,
+	};
+	const scheduler = {
+		createTask: vi.fn(async () => ({
 			id: "scheduler-task",
 			name: "Runtime Canary Scheduler",
 			prompt: RUNTIME_CANARY_SCHEDULER_PROMPT,
 			schedule: { kind: "custom" as const, cron: "0 0 1 1 *" },
-			runTarget: { mode: "new-session" as const, projectCwd: "C:/runtime-canary/.pi-square/conversation" },
+			runTarget: { mode: "new-session" as const, projectCwd: workspace },
 			enabled: false,
 			createdAt: 1,
 			updatedAt: 1,
 			lastRunAt: null,
 			lastRunStatus: null,
-		}));
-		const runNow = vi.fn(async () => ({ status: "accepted" as const, taskId: "scheduler-task" }));
-		const createProject = vi.fn(async () => ({
-			id: "batch-project",
-			name: "Runtime Canary Batch",
-			prompt: RUNTIME_CANARY_BATCH_PROMPT,
-			concurrency: 1,
-			tasks: [],
-			createdAt: 1,
-			updatedAt: 1,
-		}));
-		const startProject = vi.fn(async () => ({
+		})),
+		runNow: vi.fn(async () => ({ status: "accepted" as const, taskId: "scheduler-task" })),
+	};
+	const batch = {
+		createProject: vi.fn(async () => project),
+		getProject: vi.fn(async () => project),
+		startProject: vi.fn(async () => ({
 			status: "accepted" as const,
-			projectId: "batch-project",
-			affectedTaskIds: ["batch-active", "batch-queued"],
-			queuedTaskIds: ["batch-queued"],
-		}));
-		const [definition] = createRuntimeCanaryConsumerDefinitions({
-			scheduler: { createTask, runNow },
-			batch: { createProject, startProject },
-			readSchedulerState: () => ({
-				acceptingExecutions: true,
-				shutdownStarted: false,
-				activeTasks: [
-					{
-						taskId: "scheduler-task",
-						sessionId: "scheduler-session",
-						sessionPath: "C:/sessions/scheduler.pi/session.sqlite",
-					},
-				],
-			}),
-			workspace: "C:/runtime-canary",
-			readBatchState: () => ({
-				acceptingJobs: true,
-				shutdownStarted: false,
-				activeTasks: [
-					{
-						projectId: "batch-project",
-						taskId: "batch-active",
-						sessionId: "batch-session",
-						sessionPath: "C:/sessions/batch.pi/session.sqlite",
-					},
-				],
-				queuedTaskIds: ["batch-queued"],
-			}),
-		});
+			projectId,
+			affectedTaskIds: taskIds,
+			queuedTaskIds: [taskIds[1]],
+		})),
+	};
+	const queuedTaskIds = [taskIds[1]];
+	function host(...scopes: string[]): RuntimeCanaryDebugInvoker {
+		const [definition] = createRuntimeCanaryConsumerDefinitions(
+			{
+				workspace,
+				scheduler,
+				batch,
+				readSchedulerState: () => ({
+					activeTasks: [
+						{ taskId: "scheduler-task", sessionId: "scheduler", sessionPath: "scheduler.pi/session.sqlite" },
+					],
+				}),
+				readBatchState: () => ({
+					activeTasks: [
+						{ projectId, taskId: taskIds[0], sessionId: taskIds[0], sessionPath: "batch.pi/session.sqlite" },
+					],
+					queuedTaskIds,
+				}),
+			},
+			scopes.map((name) => `--pi-square-managed-${name}`),
+		);
+		return async (id, input) => {
+			expect(id).toBe(definition.id);
+			return definition.run(definition.validateInput(input), { source: "local-server" });
+		};
+	}
+	return { scheduler, batch, project, host, queuedTaskIds };
+}
 
-		const result = await definition.run(
-			definition.validateInput({
-				workspace: "C:/runtime-canary",
-				modelKey: "runtime-canary/runtime-canary-model",
-				batchSourceDirectories: [
-					join(dirname("C:/runtime-canary"), "batch-source-one"),
-					join(dirname("C:/runtime-canary"), "batch-source-two"),
-				],
-			}),
-			{ source: "local-server" },
+const debugId = "runtime-canary.consumers.start";
+describe("Runtime Canary consumer definitions", () => {
+	it("prepares only, then starts separately approved consumers, proving each dispatch before handoff", async () => {
+		const { host } = fixture();
+		const first = host("knowledge");
+		const trace: string[] = [];
+		const { consumers, sessions } = await runRuntimeCanaryConsumers(
+			first,
+			{ ...options, conversation },
+			async (phase, active) => {
+				trace.push(`${phase}:${active.map(({ id }) => id).join(",")}`);
+				if (phase === "conversation") return host("automation");
+				if (phase === "scheduler") return host("batch");
+				return host("knowledge");
+			},
+			async (prompt) => {
+				trace.push(prompt);
+			},
 		);
-
-		expect(result).toMatchObject({
-			schedulerTaskId: "scheduler-task",
-			schedulerSessionId: "scheduler-session",
-			batchProjectId: "batch-project",
-			batchActiveTaskId: "batch-active",
-			batchQueuedTaskId: "batch-queued",
-			batchSessionId: "batch-session",
+		expect(trace).toEqual([
+			"conversation:conversation",
+			RUNTIME_CANARY_SCHEDULER_PROMPT,
+			"scheduler:conversation,scheduler",
+			RUNTIME_CANARY_BATCH_PROMPT,
+			"batch:conversation,scheduler,batch-task-first",
+		]);
+		expect(consumers).toMatchObject({
+			schedulerSessionId: "scheduler",
+			batchActiveTaskId: taskIds[0],
+			batchQueuedTaskId: taskIds[1],
 		});
-		expect(createTask).toHaveBeenCalledWith(
-			expect.objectContaining({
-				prompt: RUNTIME_CANARY_SCHEDULER_PROMPT,
-				runTarget: { mode: "new-session", projectCwd: "C:/runtime-canary" },
-			}),
-		);
-		expect(createProject).toHaveBeenCalledWith(
-			expect.objectContaining({ prompt: RUNTIME_CANARY_BATCH_PROMPT, executionMode: "sandbox" }),
-		);
-		expect(runNow).toHaveBeenCalledWith("scheduler-task");
-		expect(startProject).toHaveBeenCalledWith("batch-project");
+		expect(sessions[2].path).toBe("batch.pi/session.sqlite");
+		await expect(first(debugId, { ...options, phase: "prepare" })).rejects.toThrow("already started");
 	});
 
-	it("rejects non-isolated or repeated start input", async () => {
-		const [definition] = createRuntimeCanaryConsumerDefinitions({
-			scheduler: {
-				createTask: vi.fn(),
-				runNow: vi.fn(),
-			},
-			batch: {
-				createProject: vi.fn(),
-				startProject: vi.fn(),
-			},
-			readSchedulerState: () => ({ activeTasks: [] }),
-			workspace: "C:/runtime-canary",
-			readBatchState: () => ({ activeTasks: [], queuedTaskIds: [] }),
-		});
-
-		await expect(
-			definition.run(
-				{ workspace: "foreign", modelKey: "local/model", batchSourceDirectories: ["a", "b"] },
-				{ source: "local-server" },
-			),
-		).rejects.toThrow("Unexpected Canary project");
-		expect(() => definition.validateInput({ workspace: "C:/runtime-canary" })).toThrowError(
-			"runtime-canary.consumers.start input is invalid",
+	it("rejects implicit, combined, mismatched or foreign scopes before any effect", async () => {
+		const { host, scheduler, batch } = fixture();
+		await expect(host("automation")(debugId, { ...options, batchSourceDirectories: folders })).rejects.toThrow(
+			"input is invalid",
 		);
+		for (const flags of [[], ["automation", "batch"], ["batch"]])
+			await expect(host(...flags)(debugId, { ...options, phase: "scheduler" })).rejects.toThrow("Separate managed");
+		await expect(host("knowledge")(debugId, { ...options, phase: "prepare", workspace: "foreign" })).rejects.toThrow(
+			"Unexpected Canary project",
+		);
+		expect(scheduler.createTask).not.toHaveBeenCalled();
+		expect(batch.createProject).not.toHaveBeenCalled();
+	});
+
+	it("refuses a changed plan, foreign queued job and denied service authorization", async () => {
+		const { host, batch, queuedTaskIds } = fixture();
+		const input = { ...options, phase: "batch", plan };
+		await expect(
+			host("batch")(debugId, { ...input, plan: { ...plan, taskIds: [...taskIds].reverse() } }),
+		).rejects.toThrow("plan changed");
+		expect(batch.startProject).not.toHaveBeenCalled();
+		batch.startProject.mockRejectedValueOnce(new Error("authorization denied"));
+		await expect(host("batch")(debugId, input)).rejects.toThrow("authorization denied");
+		queuedTaskIds[0] = "another-project";
+		await expect(host("batch")(debugId, input)).rejects.toThrow("Unexpected Canary batch execution");
+	});
+
+	it("stops before Batch if Scheduler dispatch was not observed", async () => {
+		const { host, batch } = fixture();
+		await expect(
+			runRuntimeCanaryConsumers(
+				host("knowledge"),
+				{ ...options, conversation },
+				async () => host("automation"),
+				async () => {
+					throw new Error("no dispatch");
+				},
+			),
+		).rejects.toThrow("no dispatch");
+		expect(batch.startProject).not.toHaveBeenCalled();
 	});
 });

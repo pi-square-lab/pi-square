@@ -1,16 +1,22 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { PLUGIN_CAPABILITY_CHANNELS } from "../../../shared/plugin-capability-ipc.js";
 import {
 	canaryProviderFailureSchema,
+	RUNTIME_CANARY_BATCH_PROMPT,
 	RUNTIME_CANARY_FIRST_PROMPT,
 	RUNTIME_CANARY_MCP_PROMPT,
 	RUNTIME_CANARY_QUESTION,
 	RUNTIME_CANARY_QUESTION_PROMPT,
 	RUNTIME_CANARY_RESTART_PROMPT,
+	RUNTIME_CANARY_SCHEDULER_PROMPT,
 	RUNTIME_CANARY_SECOND_PROMPT,
-	type RuntimeCanaryConsumers,
-	runtimeCanaryConsumersSchema,
+	type RuntimeCanaryHostState,
+	type RuntimeCanaryRestartReport,
+	runtimeCanaryBatchSchema,
 	runtimeCanaryKnowledgeContractSchema,
+	runtimeCanaryPlanSchema,
+	runtimeCanarySchedulerSchema,
 } from "./contracts.js";
 
 const scanFailureSchema = z
@@ -289,21 +295,62 @@ export async function startRuntimeCanaryQuestion(
 	return { operationId: question.operationId, sessionPath: question.sessionPath };
 }
 
-export async function startRuntimeCanaryConsumers(
-	invokeDebug: RuntimeCanaryDebugInvoker,
-	options: {
-		readonly workspace: string;
-		readonly modelKey: string;
-		readonly batchSourceDirectories: readonly [string, string];
-	},
-): Promise<RuntimeCanaryConsumers> {
-	return runtimeCanaryConsumersSchema.parse(
-		await invokeDebug("runtime-canary.consumers.start", {
-			workspace: options.workspace,
-			modelKey: options.modelKey,
-			batchSourceDirectories: options.batchSourceDirectories,
-		}),
+export function verifyRuntimeCanaryRestart(
+	previous: RuntimeCanaryHostState,
+	candidate: RuntimeCanaryHostState,
+	seenPids: readonly number[],
+	report: RuntimeCanaryRestartReport,
+) {
+	if (
+		report.desktopExitCode !== 0 ||
+		report.desktopPid !== previous.desktopPid ||
+		!report.endpointRemoved ||
+		!report.sessionLocksReleased ||
+		!report.knowledgeRawsUnlocked ||
+		candidate.hostPid !== previous.hostPid ||
+		candidate.workspaceId !== previous.workspaceId ||
+		candidate.desktopGeneration !== previous.desktopGeneration + 1 ||
+		seenPids.includes(candidate.desktopPid) ||
+		!isDeepStrictEqual(candidate.runtimeCanary, previous.runtimeCanary)
+	)
+		throw new Error("Unverified Runtime Canary restart");
+}
+
+type CanaryPhase = "conversation" | "scheduler" | "batch";
+export type CanarySession = { id: string; path: string };
+
+/** 首代只登记计划。每次交锁成功后才能取得下一代的调用入口，最后一代才恢复原会话。 */
+export async function runRuntimeCanaryConsumers(
+	invoke: RuntimeCanaryDebugInvoker,
+	options: { workspace: string; modelKey: string; conversation: CanarySession },
+	restart: (phase: CanaryPhase, sessions: readonly CanarySession[]) => Promise<RuntimeCanaryDebugInvoker>,
+	waitForRequest: (prompt: string) => Promise<void>,
+) {
+	const common = { workspace: options.workspace, modelKey: options.modelKey };
+	const debugId = "runtime-canary.consumers.start";
+	const plan = runtimeCanaryPlanSchema.parse(await invoke(debugId, { ...common, phase: "prepare" }));
+	const schedulerHost = await restart("conversation", [options.conversation]);
+	const scheduler = runtimeCanarySchedulerSchema.parse(
+		await schedulerHost(debugId, { ...common, phase: "scheduler" }),
 	);
+	await waitForRequest(RUNTIME_CANARY_SCHEDULER_PROMPT);
+	const projectSessions = [
+		options.conversation,
+		{ id: scheduler.schedulerSessionId, path: scheduler.schedulerSessionPath },
+	];
+	const batchHost = await restart("scheduler", projectSessions);
+	const batch = runtimeCanaryBatchSchema.parse(await batchHost(debugId, { ...common, phase: "batch", plan }));
+	if (
+		batch.batchProjectId !== plan.batchProjectId ||
+		batch.batchActiveTaskId !== plan.taskIds[0] ||
+		batch.batchSessionId !== plan.taskIds[0] ||
+		batch.batchQueuedTaskId !== plan.taskIds[1]
+	)
+		throw new Error("Unexpected Canary batch receipt");
+	await waitForRequest(RUNTIME_CANARY_BATCH_PROMPT);
+	const sessions = [...projectSessions, { id: batch.batchSessionId, path: batch.batchSessionPath }];
+	const resumed = await restart("batch", sessions);
+	return { resumed, sessions, consumers: { ...scheduler, ...batch } };
 }
 
 export async function scheduleRuntimeCanaryQuit(invokeDebug: RuntimeCanaryDebugInvoker): Promise<number> {

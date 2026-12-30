@@ -150,6 +150,10 @@ node apps/desktop/scripts/durable-package.mjs "<安装目录>/pi-square"
 受控模型和 Host 收据验证一次操作及四条已提交消息，Worker 正常关闭和异常退出后均须从 SQLite 重开并读回。
 退出码必须是 0 且标准输出须为 `{"status":"reopened","messages":4,"operation":"verified"}`，不以文件存在替代运行验证。
 
+### Fresh Runtime Canary
+
+[四代联合验证](../../../docs/dev/README.md#runtime-进程级-canary)只允许 Fresh：知识与对话 → 自动化 → 批量 → 知识与恢复。每代只接收对应的专项参数，不继承开发自动审批。以直接派生的 Electron PID、实际退出码、包装进程退出、端点清理及受管写者交还为证；不能将 `pnpm` 的 PID 或服务测试当成桌面通过。需要独立受管凭据和人工分代授权；不得自动同意或复用日常实例。
+
 ### Windows 更新候选的离线文件预检
 
 这是**只读验收工具**，不提供签发、下载、安装或发布权限。受信操作员从独立签名环境取得只读候选和另一受控位置的公开策略，不得使用候选自带的信任根。使用 Windows、Node 24 和系统 PowerShell，运行：

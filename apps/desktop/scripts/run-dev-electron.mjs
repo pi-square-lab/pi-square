@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { Socket } from "node:net";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { resolveSystemPluginSelection } from "./stage-system-plugins.mjs";
+import { canaryElectronLaunch } from "./ui-verification-canary.ts";
+import { createWorkspaceId } from "./ui-verification-profile.ts";
 
 const projectRoot = join(import.meta.dirname, "..");
 
@@ -74,10 +77,16 @@ export function resolveDevPluginIds(
 }
 
 export function resolveDevProcessEnvironment(environment = process.env) {
-	return {
-		...Object.fromEntries(Object.entries(environment).filter(([key]) => !/^TENGEN2?_/i.test(key))),
-		PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS: environment.PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS ?? "0",
-	};
+	const canary = environment.PI_SQUARE_UI_VERIFICATION === "1" && environment.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1";
+	const result = {};
+	for (const key of Object.keys(environment)) {
+		if (/^TENGEN2?_|^PI_SQUARE_DESKTOP_CANARY_GENERATION$/i.test(key)) continue;
+		if (canary && /^PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS$/i.test(key)) continue;
+		if (!canary && /^PI_SQUARE_DESKTOP_RUNTIME_CANARY$/i.test(key)) continue;
+		result[key] = environment[key];
+	}
+	result.PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS ??= "0";
+	return result;
 }
 
 async function main() {
@@ -88,15 +97,12 @@ async function main() {
 	const { default: electronPath } = await import("electron");
 	const { configDir } = resolveDevLaunchEnvironment();
 	const pluginIds = resolveDevPluginIds();
-	const electronArgs = [];
-	if (process.env.PI_SQUARE_UI_VERIFICATION === "1") {
-		if (process.env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1") {
-			electronArgs.push("--disable-gpu");
-			electronArgs.push("--no-sandbox");
-		}
-	}
-	// Do not create Chromium state before the main entry validates and claims the root.
+	const workspaceId = createWorkspaceId(realpathSync(join(projectRoot, "..", "..")));
+	const canary = canaryElectronLaunch(process.env, join(tmpdir(), "pi-square-ui-verification", workspaceId), workspaceId);
+	// 主入口之前仅传 Chromium 开关；专项参数由宿主代次产生，不转发 argv 或环境中的任意参数。
+	const electronArgs = canary ? ["--disable-gpu"] : [];
 	electronArgs.push(join(projectRoot, "dist", "main", "index.js"));
+	if (canary) electronArgs.push(canary.argument);
 
 	const electronProcess = spawn(electronPath, electronArgs, {
 		cwd: projectRoot,
@@ -111,7 +117,18 @@ async function main() {
 	for (const signal of ["SIGINT", "SIGTERM"]) {
 		process.once(signal, () => electronProcess.kill(signal));
 	}
-	const electronResult = await waitForExit(electronProcess);
+	const exit = waitForExit(electronProcess);
+	if (canary && electronProcess.pid) {
+		try {
+			canary.started(electronProcess.pid);
+		} catch (error) {
+			electronProcess.kill();
+			await exit;
+			throw error;
+		}
+	}
+	const electronResult = await exit;
+	canary?.exited(electronProcess.pid, electronResult.code);
 	if (electronResult.signal) {
 		process.exitCode = 1;
 		return;

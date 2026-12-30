@@ -6,12 +6,20 @@ import { z } from "zod";
 import { managedDirectoryReader } from "../src/main/agent-runtime/managed-directory-reader.ts";
 
 const session = z.strictObject({ id: z.string().min(1), path: z.string().min(1) });
-const request = z.strictObject({ sessions: z.tuple([session, session, session]), rounds: z.array(z.uuid()) });
+const roundsSchema = z.array(z.uuid());
+const request = z.discriminatedUnion("phase", [
+	z.strictObject({ phase: z.literal("conversation"), sessions: z.tuple([session]), rounds: roundsSchema }),
+	z.strictObject({ phase: z.literal("scheduler"), sessions: z.tuple([session, session]), rounds: roundsSchema }),
+	z.strictObject({ phase: z.literal("batch"), sessions: z.tuple([session, session, session]), rounds: roundsSchema }),
+	z.strictObject({ phase: z.literal("final"), sessions: z.tuple([session, session, session]), rounds: roundsSchema }),
+]);
 
-/** 验证进程无权预览消息。只认本轮辖下的三个消费者和宿主签发的单批身份。 */
+/** 只查已参与各代的全部写者。阶段不能用来缩减最终核验的会话集。 */
 export async function verifyCanaryHandoff(home: string, entries: string, input: unknown, count: 2 | 4) {
-	const { sessions, rounds } = request.parse(input);
-	if (rounds.length !== count || new Set(rounds).size !== count || new Set(sessions.map(s => s.path)).size !== 3) throw new Error("Incomplete Canary handoff");
+	const { phase, sessions, rounds } = request.parse(input);
+	if ((phase === "final") !== (count === 4) || rounds.length !== count || new Set(rounds).size !== count ||
+		new Set(sessions.map(s => s.path)).size !== sessions.length || new Set(sessions.map(s => s.id)).size !== sessions.length)
+		throw new Error("Incomplete Canary handoff");
 	const workspace = join(dirname(home), "workspace");
 	const projectDirectory = codingAgentSessionShardPath(workspace, join(home, "agent"));
 	const reader = managedDirectoryReader(entries, AbortSignal.timeout(30000));

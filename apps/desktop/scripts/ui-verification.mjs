@@ -25,6 +25,7 @@ import {
 	seedDebugProfile,
 } from "./ui-verification-profile.ts";
 import { readHttpJson } from "./ui-verification-http.ts";
+import { checkCanaryHandoff, desktopVerificationEnvironment, verifyCanaryElectronExit } from "./ui-verification-canary.ts";
 import {
 	formatPlaywrightAttachFailure,
 	validatePlaywrightArguments,
@@ -195,7 +196,7 @@ async function statusResult(profile) {
 	}
 
 	const state = readState(layout);
-	if (!state || !isProcessAlive(state.hostPid)) {
+	if (!state || !isProcessAlive(state.hostPid) || (state.runtimeCanary && !state.desktopPid)) {
 		return createStatusResult(layout, state, {
 			ok: false,
 			error: { code: "UI_HOST_NOT_RUNNING", message: `${profile} UI host is not running` },
@@ -349,7 +350,7 @@ async function startDetached(layout, runtimeCanaryEnabled) {
 	while (Date.now() - startedAt < childTimeoutMs) {
 		const state = readState(layout);
 		if (state?.hostPid && !isProcessAlive(state.hostPid)) break;
-		if (state?.cdpPort) {
+		if (state?.cdpPort && (!state.runtimeCanary || state.desktopPid)) {
 			const uiInfo = await inspectCdp(`http://127.0.0.1:${state.cdpPort}`);
 			if (uiInfo.ok && uiInfo.result.targetFound) {
 				try {
@@ -477,7 +478,7 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 			activeDesktop?.child.kill(signal);
 		});
 	}
-	activeDesktop = await startDesktopVerificationProcess(layout, runtimeCanary, 1);
+	let previousHandoff;
 
 	let desktopExitCode = 1;
 	const desktopExitCodes = [];
@@ -485,13 +486,24 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 	let restartCount = 0;
 	let providerStopped = runtimeCanary === null;
 	try {
+		activeDesktop = await startDesktopVerificationProcess(layout, runtimeCanary, 1);
 		while (activeDesktop) {
-			desktopExitCode = await waitForChildExit(activeDesktop.child);
-			desktopExitCodes.push(desktopExitCode);
-			desktopProcessIds.push(activeDesktop.child.pid);
-			if (stopping) break;
-			const restartRequest = runtimeCanary ? readRuntimeCanaryRestartRequest(runtimeCanary.state) : null;
-			if (!restartRequest) break;
+			const code = await waitForChildExit(activeDesktop.child);
+			if (!runtimeCanary || stopping) {
+				desktopExitCode = code;
+				break;
+			}
+			const generation = restartCount + 1;
+			const desktopPid = verifyCanaryElectronExit(readState(layout), runtimeCanary.state.piSquareHome, generation, code);
+			if (desktopProcessIds.includes(desktopPid)) throw new Error("Reused Runtime Canary Electron PID");
+			desktopExitCodes.push(code);
+			desktopProcessIds.push(desktopPid);
+			const restartRequest = readRuntimeCanaryRestartRequest(runtimeCanary.state);
+			checkCanaryHandoff(generation, restartRequest, previousHandoff);
+			if (!restartRequest) {
+				desktopExitCode = code;
+				break;
+			}
 
 			const endpointRemoved = !existsSync(join(runtimeCanary.state.piSquareHome, "action-server.json"));
 			const { verifyCanaryHandoff } = await import("./runtime-canary-handoff.ts");
@@ -506,8 +518,8 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 				runtimeCanary.state.restartReportPath,
 				JSON.stringify(
 					{
-						desktopExitCode,
-						desktopPid: activeDesktop.child.pid,
+						desktopExitCode: code,
+						desktopPid,
 						endpointRemoved,
 						sessionLocksReleased,
 						knowledgeRawsUnlocked,
@@ -516,10 +528,11 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 					2,
 				),
 			);
-			if (desktopExitCode !== 0 || !endpointRemoved || !sessionLocksReleased || !knowledgeRawsUnlocked) {
+			if (code !== 0 || !endpointRemoved || !sessionLocksReleased || !knowledgeRawsUnlocked || stopping) {
 				desktopExitCode = 1;
 				break;
 			}
+			previousHandoff = restartRequest;
 			restartCount += 1;
 			activeDesktop = await startDesktopVerificationProcess(layout, runtimeCanary, restartCount + 1, {
 				rendererPort: activeDesktop.rendererPort,
@@ -589,7 +602,9 @@ async function startDesktopVerificationProcess(layout, runtimeCanary, desktopGen
 	const child = spawn("pnpm", ["run", "dev:verify"], {
 		cwd: desktopRoot,
 		env: {
-			...resolveVerificationEnv(layout, state),
+			...desktopVerificationEnvironment(
+				resolveVerificationEnv(layout, state), layout.profile, runtimeCanary ? desktopGeneration : undefined,
+			),
 			PI_SQUARE_DEBUG_CDP_PORT: String(cdpPort),
 			PI_SQUARE_DESKTOP_DEV_PORT: String(rendererPort),
 		},
@@ -597,7 +612,8 @@ async function startDesktopVerificationProcess(layout, runtimeCanary, desktopGen
 		windowsHide: true,
 	});
 	if (!child.pid) throw new Error("Desktop verification process did not publish a pid");
-	writeState(layout, { ...state, desktopPid: child.pid });
+	// Canary 的 desktopPid 由实际派生 Electron 的脚本填写，不能把 pnpm 的 PID 当成 Electron。
+	if (!runtimeCanary) writeState(layout, { ...state, desktopPid: child.pid });
 	return { child, rendererPort, cdpPort };
 }
 
@@ -669,25 +685,35 @@ function parseArguments(argv) {
 	for (let index = 0; index < rawArgs.length; index += 1) {
 		const argument = rawArgs[index];
 		if (argument === "--profile") {
+			if (profileValue !== undefined || !rawArgs[index + 1]) throw new Error("Expected one verification profile");
 			profileValue = rawArgs[index + 1];
 			index += 1;
 			continue;
 		}
 		if (argument === "--run-id") {
+			if (runId !== undefined || !rawArgs[index + 1] || rawArgs[index + 1].startsWith("--"))
+				throw new Error("Expected one verification run ID");
 			runId = rawArgs[index + 1];
 			index += 1;
 			continue;
 		}
 		if (argument === "--runtime-canary") {
+			if (runtimeCanaryEnabled) throw new Error("Duplicate Runtime Canary flag");
 			runtimeCanaryEnabled = true;
 			continue;
 		}
 		if (argument === "--") continue;
 		args.push(argument);
 	}
+	const profile = parseUiVerificationProfile(profileValue);
+	if (runtimeCanaryEnabled && (
+		profile !== "fresh" || !["start", "serve"].includes(command) || args.length ||
+		(runId !== undefined && (command !== "serve" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(runId)))
+	))
+		throw new Error("Runtime Canary requires a fresh host and no extra arguments");
 	return {
 		command,
-		profile: parseUiVerificationProfile(profileValue),
+		profile,
 		runId,
 		runtimeCanaryEnabled,
 		args,

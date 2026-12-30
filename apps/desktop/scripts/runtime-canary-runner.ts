@@ -30,12 +30,14 @@ import {
 	runtimeCanaryRestartReportSchema,
 	type RuntimeCanaryFixture,
 	type RuntimeCanaryHostState,
+	type RuntimeCanaryRestartReport,
 } from "../src/main/app-debug/runtime-canary/contracts.js";
 import {
 	runRuntimeCanaryConversation,
 	runRuntimeCanaryRestartedConversation,
 	scheduleRuntimeCanaryQuit,
-	startRuntimeCanaryConsumers,
+	runRuntimeCanaryConsumers,
+	verifyRuntimeCanaryRestart,
 	startRuntimeCanaryQuestion,
 	knowledgeRounds,
 	verifyKnowledgeProviderFailure,
@@ -127,6 +129,7 @@ const knowledgeMonitorSchema = z.object({ knowledgeBase: runtimeCanaryKnowledgeC
 try {
 	const statePath = readArgument("--state-file");
 	const state = runtimeCanaryHostStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
+	if (state.desktopGeneration !== 1) throw new Error("Expected a fresh Runtime Canary host");
 	const endpointFilePath = join(state.runtimeCanary.piSquareHome, "action-server.json");
 	await waitFor(
 		() => existsSync(state.runtimeCanary.installedCliPath),
@@ -166,7 +169,7 @@ try {
 		"raws",
 		RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH,
 	);
-	await writeFile(pendingRawPath, "Runtime Canary Knowledge Pending Source");
+	await writeFile(pendingRawPath, "Runtime Canary Knowledge Pending Source", { flag: "wx" });
 	const pendingKnowledgeAction = await startApprovedKnowledgeScan(state, endpointFilePath);
 	await waitFor(
 		async () =>
@@ -177,70 +180,57 @@ try {
 		30_000,
 		"Timed out waiting for the pending Knowledge provider request",
 	);
-	const consumers = await startRuntimeCanaryConsumers(invokeDebug, {
-		workspace: state.runtimeCanary.workspace,
-		modelKey: state.runtimeCanary.modelKey,
-		batchSourceDirectories: state.runtimeCanary.batchSourceDirectories,
-	});
 	const { pending } = z.strictObject({ pending: z.uuid() }).parse(await invokeDebug("runtime-canary.evidence", { kind: "pending", success: first[0] }));
-	const sessions = [
-		{ id: conversation.sessionId, path: conversation.sessionPath },
-		{ id: consumers.schedulerSessionId, path: consumers.schedulerSessionPath },
-		{ id: consumers.batchSessionId, path: consumers.batchSessionPath },
-	];
-	await writeFile(state.runtimeCanary.restartRequestPath, JSON.stringify({ sessions, rounds: [...first, pending] }), { flag: "wx" });
-	const firstQuitDelayMs = await scheduleRuntimeCanaryQuit(invokeDebug);
-
-	let restartedState: RuntimeCanaryHostState | undefined;
-	await waitFor(
-		async () => {
-			if (!existsSync(state.runtimeCanary.restartReportPath) || !existsSync(endpointFilePath)) return false;
-			try {
-				const candidate = runtimeCanaryHostStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
-				if (
-					candidate.desktopGeneration !== state.desktopGeneration + 1 ||
-					candidate.desktopPid === state.desktopPid
-				) {
-					return false;
-				}
-				restartedState = candidate;
-				return true;
-			} catch {
-				return false;
-			}
+	const generations = [state];
+	const quitDelays: number[] = [];
+	const reports: RuntimeCanaryRestartReport[] = [];
+	let pendingKnowledgeResult: ReturnType<typeof normalizeKnowledgeScan> | undefined;
+	const { consumers, sessions, resumed: restartedInvokeDebug } = await runRuntimeCanaryConsumers(
+		invokeDebug,
+		{
+			workspace: state.runtimeCanary.workspace,
+			modelKey: state.runtimeCanary.modelKey,
+			conversation: { id: conversation.sessionId, path: conversation.sessionPath },
 		},
-		90_000,
-		"Timed out waiting for the second Desktop Runtime Canary process",
+		async (phase, activeSessions) => {
+			const previous = generations.at(-1)!;
+			await writeFile(state.runtimeCanary.restartRequestPath, JSON.stringify({ phase, sessions: activeSessions, rounds: [...first, pending] }), { flag: "wx" });
+			quitDelays.push(await scheduleRuntimeCanaryQuit(invokeDebug));
+			let next: RuntimeCanaryHostState | undefined;
+			await waitFor(async () => {
+				if (!existsSync(state.runtimeCanary.restartReportPath) || !existsSync(endpointFilePath) || !existsSync(statePath)) return false;
+				let candidate: RuntimeCanaryHostState;
+				try {
+					candidate = runtimeCanaryHostStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
+				} catch (error) {
+					// 启动器先发布空 PID，再写入本代进程；只等待这个短暂窗口。
+					if (error instanceof SyntaxError || error instanceof z.ZodError) return false;
+					throw error;
+				}
+				if (candidate.desktopGeneration === previous.desktopGeneration) return false;
+				const report = await readJsonFile(state.runtimeCanary.restartReportPath, runtimeCanaryRestartReportSchema);
+				verifyRuntimeCanaryRestart(previous, candidate, generations.map((item) => item.desktopPid), report);
+				reports.push(report);
+				next = candidate;
+				return true;
+			}, 90_000, `Timed out waiting for Desktop after ${phase}`);
+			if (!next) throw new Error("Missing Runtime Canary generation");
+			if (phase === "conversation") {
+				pendingKnowledgeResult = normalizeKnowledgeScan(
+					parseSuccessfulKnowledgeScan(await pendingKnowledgeAction.result), "graceful abort",
+				);
+				await rm(pendingRawPath);
+			}
+			generations.push(next);
+			// 已核对所有代的夹具、CLI 和端点路径完全一致；每次调用重新读取新代端点。
+			return invokeDebug;
+		},
+		async (prompt) => waitFor(async () => (await readFile(state.runtimeCanary.requestLogPath, "utf8")).includes(prompt),
+			30_000, "Timed out waiting for authorized Canary provider request"),
 	);
-	if (!restartedState) throw new Error("Desktop Runtime Canary did not publish its restarted host state");
-	const activeRestartedState = restartedState;
-	const restartReport = runtimeCanaryRestartReportSchema.parse(
-		JSON.parse(await readFile(state.runtimeCanary.restartReportPath, "utf8")),
-	);
-	if (
-		restartReport.desktopExitCode !== 0 ||
-		restartReport.desktopPid !== state.desktopPid ||
-		!restartReport.endpointRemoved ||
-		!restartReport.sessionLocksReleased ||
-		!restartReport.knowledgeRawsUnlocked
-	) {
-		throw new Error(`Desktop Runtime Canary restart cleanup failed: ${JSON.stringify(restartReport)}`);
-	}
-	const pendingKnowledgeResult = normalizeKnowledgeScan(
-		parseSuccessfulKnowledgeScan(await pendingKnowledgeAction.result),
-		"graceful abort",
-	);
-	await rm(pendingRawPath, { force: true });
-
-	const restartedInvokeDebug: RuntimeCanaryDebugInvoker = async (debugId, input) =>
-		await runPiSquareDebug(
-			activeRestartedState.runtimeCanary.installedCliPath,
-			activeRestartedState.runtimeCanary.workspace,
-			endpointFilePath,
-			activeRestartedState.runtimeCanary.piSquareHome,
-			debugId,
-			input,
-		);
+	const activeRestartedState = generations.at(-1)!;
+	if (!pendingKnowledgeResult || reports.length !== 3) throw new Error("Incomplete Runtime Canary restart sequence");
+	const knowledgeRawsUnlocked = reports.every((report) => report.knowledgeRawsUnlocked);
 	const afterAbort = await knowledgeRounds(restartedInvokeDebug, first);
 	if (afterAbort[1] !== pending) throw new Error("Canary aborted round identity changed");
 	const restartedConversation = await runRuntimeCanaryRestartedConversation(restartedInvokeDebug, {
@@ -308,12 +298,12 @@ try {
 	);
 	if (
 		exitReport.desktopExitCode !== 0 ||
-		exitReport.desktopExitCodes.length !== 2 ||
+		generations.length !== 4 ||
+		exitReport.desktopExitCodes.length !== generations.length ||
 		exitReport.desktopExitCodes.some((code) => code !== 0) ||
-		exitReport.desktopProcessIds.length !== 2 ||
-		exitReport.restartCount !== 1 ||
-		exitReport.desktopProcessIds[0] !== state.desktopPid ||
-		exitReport.desktopProcessIds[1] !== activeRestartedState.desktopPid ||
+		exitReport.desktopProcessIds.length !== generations.length ||
+		exitReport.restartCount !== generations.length - 1 ||
+		exitReport.desktopProcessIds.some((pid, i) => pid !== generations[i].desktopPid) ||
 		!exitReport.endpointRemoved ||
 		!exitReport.providerStopped
 	) {
@@ -322,7 +312,7 @@ try {
 	const sessionLocksReleased = await verifyCanaryHandoff(
 		state.runtimeCanary.piSquareHome,
 		join(desktopRoot, ".artifacts", "coding-agent", "dist"),
-		{ sessions, rounds },
+		{ phase: "final", sessions, rounds },
 		4,
 	);
 	const providerRequests = await readFile(state.runtimeCanary.requestLogPath, "utf8");
@@ -381,7 +371,7 @@ try {
 		lifecycle: {
 			desktopRestarted: true,
 			sessionLocksReleased,
-			rawsUnlocked: restartReport.knowledgeRawsUnlocked,
+			rawsUnlocked: knowledgeRawsUnlocked,
 			endpointRemoved: true,
 			providerStopped: true,
 			desktopExitCode: exitReport.desktopExitCode,
@@ -397,15 +387,17 @@ try {
 			restartedMessageCount: restartedConversation.messageCount,
 			...consumers,
 			pendingQuestionOperationId: pendingQuestion.operationId,
-			firstQuitDelayMs,
+			firstQuitDelayMs: quitDelays[0],
+			quitDelays,
 			finalQuitDelayMs,
 			installedCliPath: state.runtimeCanary.installedCliPath,
 			firstDesktopPid: state.desktopPid,
-			secondDesktopPid: activeRestartedState.desktopPid,
+			secondDesktopPid: generations[1].desktopPid,
+			desktopProcessIds: exitReport.desktopProcessIds,
 			desktopRestarted: true,
 			sessionPersisted: existsSync(conversation.sessionPath),
 			sessionLocksReleased,
-			knowledgeRawsUnlocked: restartReport.knowledgeRawsUnlocked,
+			knowledgeRawsUnlocked,
 			knowledgeFilesProcessed: monitor.knowledgeBase.filesProcessed,
 			knowledgeFailureRecorded: true,
 			knowledgeMonitorFilesFailed: monitor.knowledgeBase.filesFailed,

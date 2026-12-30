@@ -47,7 +47,7 @@ it("checks physical writer release before restart and after final shutdown witho
 	const ids = ["family", "shared-1"];
 	const first = await open(project, ids);
 	const sessions: {id: string; path: string}[] = [];
-	const input = { sessions, rounds: rounds.slice(0, 2) };
+	const input = { phase: "batch", sessions, rounds: rounds.slice(0, 2) };
 	try {
 		for (const id of ids) {
 			const session = await first.createConversation({...config, sessionId: id});
@@ -60,7 +60,11 @@ it("checks physical writer release before restart and after final shutdown witho
 	} finally {
 		await first.close();
 	}
+	await verifyCanaryHandoff(home, entries, { phase: "conversation", sessions: sessions.slice(0, 1), rounds: input.rounds }, 2);
+	await verifyCanaryHandoff(home, entries, { phase: "scheduler", sessions: sessions.slice(0, 2), rounds: input.rounds }, 2);
 	await verifyCanaryHandoff(home, entries, input, 2);
+	await expect(verifyCanaryHandoff(home, entries, { ...input, sessions: sessions.slice(0, 2) }, 2)).rejects.toThrow();
+	await expect(verifyCanaryHandoff(home, entries, { phase: "conversation", sessions: sessions.slice(0, 1), rounds }, 4)).rejects.toThrow("Incomplete Canary handoff");
 	await expect(verifyCanaryHandoff(home, entries, {...input, rounds: [rounds[0],rounds[0]]}, 2)).rejects.toThrow();
 	await expect(verifyCanaryHandoff(home, entries, {...input, rounds: [rounds[0],randomUUID()]}, 2)).rejects.toThrow();
 	await expect(verifyCanaryHandoff(home, entries, {...input,sessions:[{...sessions[0], id:"other"}, sessions[1], batch]}, 2)).rejects.toThrow();
@@ -76,10 +80,10 @@ it("checks physical writer release before restart and after final shutdown witho
 		await expect(verify()).resolves.toEqual([{kind:"conversation", id: ids[0]}]);
 		access.readHistory = false;
 		await expect(verify()).rejects.toThrow();
-		await expect(verifyCanaryHandoff(home, entries, {sessions, rounds}, 4)).rejects.toThrow();
+		await expect(verifyCanaryHandoff(home, entries, {phase:"final", sessions, rounds}, 4)).rejects.toThrow("directory read failed");
 	} finally {
 		await second.close();
 	}
-	await verifyCanaryHandoff(home, entries, {sessions, rounds}, 4);
+	await verifyCanaryHandoff(home, entries, {phase:"final", sessions, rounds}, 4);
 	expect(calls).toHaveLength(2);
 }, 60000);

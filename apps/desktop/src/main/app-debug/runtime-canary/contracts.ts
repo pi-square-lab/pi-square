@@ -114,30 +114,38 @@ export const runtimeCanaryKnowledgeContractSchema = z
 	})
 	.strict();
 
-export const runtimeCanarySuccessEnvelopeSchema = z
-	.object({
-		ok: z.literal(true),
-		result: z
-			.object({
-				processingRecordFormat: runtimeCanaryProcessingRecordFormatSchema,
-				knowledgeContract: runtimeCanaryKnowledgeContractSchema,
-			})
-			.loose(),
-	})
-	.strict();
+export const RUNTIME_CANARY_BATCH_NAME = "Runtime Canary Batch";
+const taskId = z.string().regex(/^batch-task-[a-zA-Z0-9-]+$/);
+export const runtimeCanaryPlanSchema = z.strictObject({
+	batchProjectId: z.string().min(1),
+	taskIds: z.tuple([taskId, taskId]).refine(([first, second]) => first !== second),
+});
+export const runtimeCanarySchedulerSchema = z.strictObject({
+	schedulerTaskId: z.string().min(1),
+	schedulerSessionId: z.string().min(1),
+	schedulerSessionPath: z.string().min(1),
+});
+export const runtimeCanaryBatchSchema = z.strictObject({
+	batchProjectId: z.string().min(1),
+	batchActiveTaskId: taskId,
+	batchQueuedTaskId: taskId,
+	batchSessionId: taskId,
+	batchSessionPath: z.string().min(1),
+});
 
-export const runtimeCanaryConsumersSchema = z
-	.object({
-		schedulerTaskId: z.string().min(1),
-		schedulerSessionId: z.string().min(1),
-		schedulerSessionPath: z.string().min(1),
-		batchProjectId: z.string().min(1),
-		batchActiveTaskId: z.string().min(1),
-		batchQueuedTaskId: z.string().min(1),
-		batchSessionId: z.string().min(1),
-		batchSessionPath: z.string().min(1),
-	})
-	.strict();
+export const runtimeCanarySuccessEnvelopeSchema = z.strictObject({
+	ok: z.literal(true),
+	result: z.looseObject({
+		processingRecordFormat: runtimeCanaryProcessingRecordFormatSchema,
+		knowledgeContract: runtimeCanaryKnowledgeContractSchema,
+		...runtimeCanarySchedulerSchema.shape,
+		...runtimeCanaryBatchSchema.shape,
+		desktopProcessIds: z
+			.array(z.number().int().positive())
+			.length(4)
+			.refine((ids) => new Set(ids).size === 4),
+	}),
+});
 
 export const runtimeCanaryFixtureSchema = z
 	.object({
@@ -195,6 +203,5 @@ export type RuntimeCanaryFixture = z.infer<typeof runtimeCanaryFixtureSchema>;
 export type RuntimeCanaryHostState = z.infer<typeof runtimeCanaryHostStateSchema>;
 export type RuntimeCanaryRestartReport = z.infer<typeof runtimeCanaryRestartReportSchema>;
 export type RuntimeCanaryExitReport = z.infer<typeof runtimeCanaryExitReportSchema>;
-export type RuntimeCanaryConsumers = z.infer<typeof runtimeCanaryConsumersSchema>;
 export type RuntimeCanaryProcessingRecordFormat = z.infer<typeof runtimeCanaryProcessingRecordFormatSchema>;
 export type RuntimeCanaryKnowledgeContract = z.infer<typeof runtimeCanaryKnowledgeContractSchema>;

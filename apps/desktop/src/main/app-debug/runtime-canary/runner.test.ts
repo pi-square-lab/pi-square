@@ -7,15 +7,16 @@ import {
 	RUNTIME_CANARY_RESTART_PROMPT,
 	RUNTIME_CANARY_SECOND_PROMPT,
 	runtimeCanaryKnowledgeContractSchema,
+	runtimeCanarySuccessEnvelopeSchema,
 } from "./contracts.js";
 import {
 	knowledgeRounds,
 	runRuntimeCanaryConversation,
 	runRuntimeCanaryRestartedConversation,
 	scheduleRuntimeCanaryQuit,
-	startRuntimeCanaryConsumers,
 	startRuntimeCanaryQuestion,
 	verifyKnowledgeProviderFailure,
+	verifyRuntimeCanaryRestart,
 } from "./runner.js";
 
 const sessionId = "00000000-0000-4000-8000-000000000001";
@@ -278,52 +279,68 @@ describe("Runtime Canary runner", () => {
 		).resolves.toMatchObject({ sessionId, sessionPath, questionOperationId });
 	});
 
-	it("starts a pending interaction and background consumers without bypassing Debug CLI contracts", async () => {
-		const invokeDebug = vi.fn(async (debugId: string) => {
-			if (debugId === "conversation.continue") {
-				return {
-					operationId: questionOperationId,
-					sessionId,
-					sessionPath,
-					cwd,
-					status: "input_required",
-					interaction: {
-						id: interactionId,
-						type: "ask_user_question",
-						questions: [{ question: RUNTIME_CANARY_QUESTION }],
-					},
-				};
-			}
-			return {
-				schedulerTaskId: "scheduler-task",
-				schedulerSessionId: "scheduler-session",
-				schedulerSessionPath: "C:/sessions/scheduler.pi/session.sqlite",
-				batchProjectId: "batch-project",
-				batchActiveTaskId: "batch-active",
-				batchQueuedTaskId: "batch-queued",
-				batchSessionId: "batch-session",
-				batchSessionPath: "C:/sessions/batch.pi/session.sqlite",
-			};
-		});
-
+	it("starts a pending interaction through the Debug CLI", async () => {
 		await expect(
-			startRuntimeCanaryQuestion(invokeDebug, {
+			startRuntimeCanaryQuestion(createCompletedAbortInvoker(), {
 				sessionPath,
 				modelKey: "runtime-canary/runtime-canary-model",
 			}),
 		).resolves.toEqual({ operationId: questionOperationId, sessionPath });
-		await expect(
-			startRuntimeCanaryConsumers(invokeDebug, {
+	});
+
+	it("only continues after the original host confirms the previous process exited and released its locks", () => {
+		const before = {
+			workspaceId: "workspace",
+			hostPid: 1,
+			desktopPid: 3,
+			desktopGeneration: 2,
+			cdpPort: 3000,
+			runtimeCanary: {
+				piSquareHome: "home",
+				agentDir: "agent",
 				workspace: cwd,
-				modelKey: "runtime-canary/runtime-canary-model",
-				batchSourceDirectories: ["C:/source-one", "C:/source-two"],
-			}),
-		).resolves.toMatchObject({
-			schedulerSessionId: "scheduler-session",
-			batchSessionId: "batch-session",
-			batchQueuedTaskId: "batch-queued",
-		});
-		expect(invokeDebug).toHaveBeenCalledTimes(2);
+				providerBaseUrl: "http://127.0.0.1:1234",
+				requestLogPath: "requests",
+				installedCliPath: "cli",
+				modelKey: "runtime-canary/runtime-canary-model" as const,
+				batchSourceDirectories: ["a", "b"] as [string, string],
+				knowledgeRoot: "knowledge",
+				knowledgeSourceHash: "source",
+				providerPid: 8,
+				exitReportPath: "exit",
+				restartRequestPath: "request",
+				restartReportPath: "report",
+			},
+		};
+		const next = { ...before, desktopPid: 4, desktopGeneration: 3 };
+		const report = {
+			desktopPid: 3,
+			desktopExitCode: 0,
+			endpointRemoved: true,
+			sessionLocksReleased: true,
+			knowledgeRawsUnlocked: true,
+		};
+		const verify = (candidate = next, audit = report) => verifyRuntimeCanaryRestart(before, candidate, [2, 3], audit);
+		expect(() => verify()).not.toThrow();
+		const pids = runtimeCanarySuccessEnvelopeSchema.shape.result.shape.desktopProcessIds;
+		expect(pids.parse([2, 3, 4, 5])).toEqual([2, 3, 4, 5]);
+		expect(pids.safeParse([2, 3]).success).toBe(false);
+		expect(pids.safeParse([2, 3, 4, 2]).success).toBe(false);
+		for (const patch of [
+			{ desktopPid: 2 },
+			{ hostPid: 5 },
+			{ desktopGeneration: 4 },
+			{ runtimeCanary: { ...before.runtimeCanary, piSquareHome: "other" } },
+		])
+			expect(() => verify({ ...next, ...patch })).toThrow("Unverified");
+		for (const patch of [
+			{ desktopPid: 2 },
+			{ desktopExitCode: 1 },
+			{ endpointRemoved: false },
+			{ sessionLocksReleased: false },
+			{ knowledgeRawsUnlocked: false },
+		])
+			expect(() => verify(next, { ...report, ...patch })).toThrow("Unverified");
 	});
 });
 
