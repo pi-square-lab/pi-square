@@ -2,7 +2,7 @@
 
 [总计划](README.md) · 读路径依赖 [S2](03-durable-backend.md)；切换演练依赖 [S5](06-process-topology.md) · 下游：[灰度](08-verification-rollout.md)
 
-**现行决策：新项目使用全新存储，不做 Tengen 历史兼容。** 仅接受 pi-square 自己创建或从其受信备份恢复的会话族。入口先核实产品、物理根、格式、库内归属和授权，再列出或恢复会话。对于 Tengen 与 tengen2，禁止探测旧目录、读取正文、索引、导入、续接、改写或清理；旧路径直接拒绝，不能回退 Kernel。新项目的备份核验限同产品的隔离副本，不能视为永久还原或任意版本可接管。详见 [S7 恢复边界](12-pi-square.md#s7-复验与恢复边界)。
+**现行决策：新项目使用全新存储，不做 Tengen 历史兼容。** 仅接受 pi-square 自己创建或从其受信备份恢复的会话族。入口先核实产品、物理根、格式、库内归属和授权，再列出或恢复会话。对于 Tengen 与 tengen2，禁止探测旧目录、读取正文、索引、导入、续接、改写或清理；旧路径直接拒绝，不能回退 Kernel。会话、账本和灾备根先拒绝旧历史文件名及其旁挂，再逐段排除祖先链接。除临时备份核验外，受信宿主可[预置单族只读灾备](../../adr/durable-local-archive.md)，用独立保管的 v2 收据和当前授权在失去原根后恢复可见历史。不恢复附件本体或写权，不能将普通副本作为永久整机还原。详见 [S7 复测](14-s7-retest.md#执行与授权边界)。
 
 默认产物清理在进入子目录前跳过[受保护的存储条目](../../../apps/desktop/src/main/conversations/session-directory-protection.ts)。保护范围包括历史文件及旁挂、旧产品目录和不同大小写或分隔符的元数据目录；**保留不表示可读取**。相邻普通产物仍可清理，见[回归用例](../../../apps/desktop/src/main/conversations/default-artifacts.test.ts)。
 
