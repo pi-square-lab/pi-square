@@ -4,9 +4,11 @@ import { basename, dirname, join } from "node:path";
 import { type backup, DatabaseSync } from "node:sqlite";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
+	archiveDurableFamily,
 	listDurableSessions,
 	readBoundDurableHistoryWindow,
 	readDurableHistory,
+	restoreDurableArchive,
 	verifyDurableFamilyBackup,
 } from "../src/index.js";
 import { acquireFamily, familyKey, readFamily } from "../src/storage/lease.js";
@@ -268,6 +270,30 @@ it.each(["interrupt", "corrupt", "mismatch"])("还原 %s 不交付结果，临�
 	expect(reopened.session.readHistory()).toEqual(history);
 	expect(await reopened.session.prompt({ messageId: "new", text: "next" })).toMatchObject({ status: "completed" });
 	expect(reopened.calls).toHaveLength(1);
+});
+
+it("存档已落盘但原租约尚未交还时取消，不发布收据；下一轮只用新收据恢复", async () => {
+	const { root, path, scratch, before, history, calls } = await fixture();
+	const binding = { cwd: root, agentId: "queue", revision: "r1" };
+	const stop = new AbortController();
+	fault.move = async (from) => {
+		if (from === scratch) stop.abort(new Error("cancel archive"));
+	};
+	await expect(archiveDurableFamily(root, sessionId, binding, { signal: stop.signal })).rejects.toThrow(
+		"cancel archive",
+	);
+	const archives = async () => (await fs.readdir(root)).filter((name) => name.includes(".archive-"));
+	expect(await archives()).toHaveLength(1);
+	fault.move = undefined;
+	const receipt = await archiveDurableFamily(root, sessionId, binding);
+	expect(await archives()).toHaveLength(2);
+	const read = () => restoreDurableArchive(root, sessionId, binding, receipt);
+	fault.afterBackup = async (target) => fs.writeFile(target, "interrupted");
+	await expect(read()).rejects.toThrow(/archive receipt mismatch/);
+	fault.afterBackup = undefined;
+	expect(await read()).toEqual([{ id: sessionId, history }]);
+	expect(await files(path)).toEqual(before);
+	expect(calls).toHaveLength(1);
 });
 
 it("退休等待期间原族增添相邻文件，不得交付之前的快照", async () => {

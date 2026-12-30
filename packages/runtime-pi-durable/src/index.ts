@@ -14,4 +14,5 @@ export type { DurableAssembly, DurableBackendOptions, DurableHostBinding } from 
 export type { DurableProduct, DurableProductLease } from "./product.js";
 export { createDurableProductRuntime } from "./product-runtime.js";
 export type { DurableControl, DurableQueueChange } from "./queue-control.js";
+export { archiveDurableFamily, type DurableArchiveReceipt, restoreDurableArchive } from "./storage/archive.js";
 export { verifyDurableFamilyBackup } from "./storage/backup.js";

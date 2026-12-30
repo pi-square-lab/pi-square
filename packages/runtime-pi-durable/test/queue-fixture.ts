@@ -15,6 +15,7 @@ import {
 import {
 	createDurableSessionBackend,
 	type DurableControl,
+	type DurableForkDirectory,
 	type DurableHostBinding,
 	type DurableOperations,
 	type DurableProduct,
@@ -57,6 +58,7 @@ export function reply(tool = false, selected = model) {
 
 export interface Scenario {
 	historyTree?: true;
+	forks?: DurableForkDirectory;
 	internalInput?: DurableHostBinding["internalInput"];
 	contextDelivery?: DurableHostBinding["contextDelivery"];
 	revision?: string;
@@ -83,6 +85,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 	let control!: DurableControl;
 	const config = {
 		sessionBackend: createDurableSessionBackend({
+			forks: scenario.forks,
 			directory,
 			async bind() {
 				const runtime = new RuntimeModel({

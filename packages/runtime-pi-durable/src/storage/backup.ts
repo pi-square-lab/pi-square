@@ -6,13 +6,13 @@ import { isDeepStrictEqual } from "node:util";
 import { type CopyOptions, familyKey, familyPath, readFamily } from "./lease.js";
 import { byLatest, type DurableSessionInfo, inspectSnapshot } from "./offline.js";
 
-async function fingerprint(path: string, signal?: AbortSignal) {
+export async function fingerprint(path: string, signal?: AbortSignal) {
 	const hash = createHash("sha256");
 	for await (const chunk of createReadStream(path, { signal })) hash.update(chunk);
 	return hash.digest("hex");
 }
 
-function checkIntegrity(db: DatabaseSync) {
+export function checkIntegrity(db: DatabaseSync) {
 	if (db.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok")
 		throw new Error("Invalid Durable backup integrity");
 }

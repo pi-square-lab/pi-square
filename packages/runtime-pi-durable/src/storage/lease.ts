@@ -56,7 +56,7 @@ function fileIdentity(info: { dev: bigint; ino: bigint; birthtimeNs: bigint }) {
 	return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
 }
 
-async function fileInfo(path: string) {
+export async function fileInfo(path: string) {
 	return checkedFile(await lstat(path, { bigint: true }));
 }
 
@@ -213,17 +213,19 @@ async function reclaimScratch(scratch: string, expected: string, verifyLease: ()
 }
 
 // 只在静止副本上读取版本。即使 readOnly，SQLite 也可能在相邻目录建立 WAL/SHM。
-async function isolated<T>(
+export async function isolated<T>(
 	scratch: string,
 	path: string,
 	expected: string,
 	options: CopyOptions | undefined,
 	verifyLease: () => Promise<void>,
 	read: (db: DatabaseSync, target: string, restoreTarget: () => Promise<string>) => Promise<T>,
+	verifyArchive?: (copy: string) => Promise<void>,
 ) {
 	const { signal, maxBytes = DEFAULT_LIMIT } = options ?? { maxBytes: Number.MAX_SAFE_INTEGER };
 	signal?.throwIfAborted();
 	const source = await sourceFiles(path);
+	if (verifyArchive && source.files.length !== 1) throw new Error("Unexpected Durable archive sidecar");
 	// 预留一份源文件集、一次在线备份、一次还原及小型 SQLite 辅助文件。
 	const required = source.bytes * (options ? 3n : 1n) + 1024n * 1024n;
 	const space = await statfs(dirname(scratch), { bigint: true });
@@ -282,6 +284,7 @@ async function isolated<T>(
 			if ((await fileInfo(copy + suffix)).size !== size) throw new Error("Durable source changed");
 		}
 		await unchanged();
+		await verifyArchive?.(copy);
 		const db = new DatabaseSync(toNamespacedPath(copy), { readOnly: true });
 		try {
 			// 1.10.0 的官方打开入口会自动迁移旧版，不能用于判定版本。
@@ -519,7 +522,7 @@ function checkRoot(root: string, fresh: boolean, ledger: boolean) {
 	return ready;
 }
 
-async function inspectRoot(root: string, fresh: boolean, ledger: boolean) {
+export async function inspectRoot(root: string, fresh: boolean, ledger: boolean) {
 	validateRoot(root);
 	await ensureDirectory(root, fresh);
 	const tag = join(root, ROOT_MARKER);

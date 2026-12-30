@@ -44,7 +44,7 @@ export interface BoundDurableSessionInfo extends DurableSessionInfo {
 	bound: boolean;
 }
 
-function captureBinding(binding: DurableOfflineBinding) {
+export function captureBinding(binding: DurableOfflineBinding) {
 	const { cwd, agentId, revision } = binding ?? {};
 	if (![cwd, agentId, revision].every((value) => typeof value === "string" && value.trim()))
 		throw new Error("Invalid Durable offline binding");
@@ -215,6 +215,7 @@ export async function inspectSnapshot(
 		signal,
 		contextDelivery,
 		selection,
+		archive,
 		binding,
 		ownershipOnly,
 		previewRoots,
@@ -222,6 +223,7 @@ export async function inspectSnapshot(
 		signal?: AbortSignal;
 		contextDelivery: boolean;
 		selection?: Selection;
+		archive?: { collect?(id: string, page: ConversationDocument): void };
 		binding?: DurableOfflineBinding;
 		ownershipOnly?: boolean;
 		previewRoots?: PreviewFilter;
@@ -239,6 +241,15 @@ export async function inspectSnapshot(
 			(root?.cwd === binding.cwd && root.agentId === binding.agentId && root.revision === binding.revision);
 		// 目录仍要核验被排除的物理族，不能把未授权当成不存在；但不得为其打开 Harness 投影消息。
 		const source = await verifiedDirectory(verified, physicalPath);
+		if (archive) {
+			if (!binding || !bound) throw new Error("Durable archive binding mismatch");
+			for (const member of source.sessions) {
+				if (member.id === ROOT_CONVERSATION_ID) continue;
+				const route = binding.forks?.resolve(member.sessionId, member.path);
+				if (route?.familyId !== source.sessionId || route.familyPath !== physicalPath)
+					throw new Error("Durable archive branch binding mismatch");
+			}
+		}
 		if (ownershipOnly || !bound || (previewRoots && !previewRoots(source.sessionId))) {
 			const rows = directoryRows(source, physicalPath);
 			if (selection && !bound) throw new Error("Durable binding mismatch");
@@ -270,6 +281,7 @@ export async function inspectSnapshot(
 			const receive: ProjectionPage = (page) => {
 				signal?.throwIfAborted();
 				if (selection) return selection.onPage(page);
+				archive?.collect?.(sessionId, page);
 				preview.add(page);
 			};
 			const { document } = await restoreProjection(

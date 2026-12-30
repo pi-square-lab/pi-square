@@ -63,6 +63,12 @@ pi-square 的宿主须先 `await prepareDurableDirectory(directory, create)`。�
 - `verifyDurableFamilyBackup(directory, familyId, familyPath, { signal?, maxBytes? })` 把一致备份还原到另一份不可路由的全新库，比较 SQLite 完整性、两份全库字节摘要及全部可见分支目录。源副本、备份和还原目标写入前均复核原空文件和相邻文件身份，损坏或目标被替换时拒绝。返回还原验证后的列表，随后回收两份副本；不是持久备份、原地回滚或外部收据、插件制品的迁移工具。见[真实 SQLite 与故障注入](test/scratch-recovery.test.ts)。
 - [S6](../../docs/agent/durable-runtime/07-session-migration.md) 的无损转换不开放。Pi 1.10.0 的 `EntryDraft` 不允许指定 `id`、`conversationId`、`byTaskId`，`Conversation.submit` 不提供完整历史树与任务归属导入合同。不得以复制正文、重提模型请求或改写内部表模拟迁移。不接管旧会话。停发时保留本产品族目录、标记、库及全部相邻文件与外部收据；无授权读取器时也不开放只读。
 
+### 持久单族存档（仅受信本机宿主）
+
+另需整族授权。`archiveDurableFamily(directory, familyId, binding, { signal?, maxBytes? })` 在原受管根内排他创建一份不可路由的 SQLite 一致映像，成功交锁后返回 `DurableArchiveReceipt`。宿主须另存收据到可信位置，不能从存档自身取得或重建。存档含完整会话数据，未加密、不上传、不随普通历史回收。每次重新生成独立文件；中断留下的无收据文件只供人工核验。
+
+`restoreDurableArchive(directory, familyId, binding, receipt, { signal?, maxBytes? })` 需要当前工作区、Agent、修订及所有分支的可信解析权。即使原族遗失，仍可在原根中独立还原为 `{ id, history }[]`；不直接打开存档，不发布写者，不触发外部效果。恢复会在内存中收集整族可见历史，`maxBytes` 仅限制磁盘预检。原根或映像物理身份变更、复制、缺少收据、绑定变化均拒绝。附件仅还原引用；不包括外部收据、批注私有族、团队账本、插件产物或凭据。不是跨设备、整机或可写恢复。见[决策与保留边界](../../docs/adr/durable-local-archive.md)及[冷进程还原测试](test/archive.test.ts)。
+
 ## 失败与恢复
 
 关闭时即使取消报错也会尝试关闭存储，只有确认关闭才交锁。Pi 1.10.0 会缓存关闭拒绝；[写者连接](src/storage/close.ts)保留原生句柄，只有写者已终止且适配器关闭失败，才直接重试原句柄。会话与协调账本均须确认 `isOpen` 为假。关闭报错后由宿主重试 `disposeSession` 完成清理，不要重发输入。装配失败且未交付会话时，若关闭重试仍失败，同进程再次取得该族租约前会先重试原清理。底层 SQLite 持续拒绝关闭时不能安全交接，必须保留现场，不能强制接管。
