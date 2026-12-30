@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TurnFileChangesRecord } from "@pi-square/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -279,6 +279,35 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 		await expect(service.applyFiles({ ...request, force: true })).rejects.toThrow(/escapes/);
 		expect(readFileSync(join(workspace, path), "utf8")).toBe("x");
 		await expect(service.getSessionState(join(workspace, ".tengen", "old.jsonl"))).rejects.toThrow();
+		expect(events).toEqual([]);
+	});
+
+	it("拒绝损坏的快照，强制恢复也不能覆盖工作区或更新审阅状态", async () => {
+		const path = "sample.txt";
+		const before = await store.putBlob(sessionPath, Buffer.from("before"));
+		const after = await store.putBlob(sessionPath, Buffer.from("after"));
+		const item = {
+			path,
+			status: "M" as const,
+			additions: 1,
+			deletions: 1,
+			binary: false,
+			reversible: true,
+			beforeBlobId: before,
+			beforeHash: before,
+			afterBlobId: after,
+			afterHash: after,
+		};
+		const turnId = "damaged";
+		publish({ schemaVersion: 1, turnId, cwd: workspace, additions: 1, deletions: 1, files: [item] });
+		const root = join(snapshotRoot, "store");
+		writeFileSync(join(root, readdirSync(root)[0], "blobs", before), "broken");
+		writeFileSync(join(workspace, path), "after");
+		await expect(
+			service.applyFiles({ sessionPath, cwd: workspace, paths: [path], turnId, direction: "revert", force: true }),
+		).rejects.toThrow();
+		expect(readFileSync(join(workspace, path), "utf8")).toBe("after");
+		expect(await service.getFileDiff({ sessionPath, turnId, path })).toEqual({ status: "missing-snapshot" });
 		expect(events).toEqual([]);
 	});
 

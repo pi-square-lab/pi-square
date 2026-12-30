@@ -8,6 +8,7 @@ import type {
 	TurnReviewSessionState,
 	TurnReviewTurnState,
 } from "../../shared/turn-changes.js";
+import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 
 const BLOB_ID_RE = /^[0-9a-f]{64}$/;
 const DEFAULT_MAX_SESSION_BYTES = 100 * 1024 * 1024; // 100 MiB per session
@@ -154,9 +155,14 @@ export class NodeTurnSnapshotStore implements TurnFileSnapshotStore {
 	async getBlob(sessionKey: string, blobId: string): Promise<Uint8Array | null> {
 		if (!BLOB_ID_RE.test(blobId)) return null;
 		try {
-			return await readFile(join(this.#blobsDir(sessionKey), blobId));
-		} catch {
-			return null;
+			const file = join(this.#blobsDir(sessionKey), blobId);
+			if (typeof (await inspectSessionPath(file, "file")) === "string") return null;
+			const bytes = await readFile(file);
+			// 强制覆盖只跳过工作区冲突检查，不得信任已损坏的快照。
+			return sha256Hex(bytes) === blobId ? bytes : null;
+		} catch (error) {
+			if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+			throw error;
 		}
 	}
 
