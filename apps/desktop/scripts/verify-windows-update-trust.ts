@@ -1,7 +1,7 @@
 import childProcess from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 
@@ -19,6 +19,7 @@ const target = z.strictObject({
 	installer: digest,
 	launcher: digest,
 	application: digest,
+	versionTree: digest,
 });
 const policy = z.strictObject({
 	publicKey: z.string().startsWith("-----BEGIN PUBLIC KEY-----"),
@@ -38,6 +39,36 @@ async function hash(path: string) {
 	const sum = createHash("sha256");
 	for await (const chunk of createReadStream(path)) sum.update(chunk);
 	return sum.digest("hex");
+}
+
+// 摘要覆盖整个版本目录，包括解包的原生模块、动态导入和空文件；不采用本机区域排序。
+async function verifyLayout(root: string, manifest: z.infer<typeof target>) {
+	const pointer = join(root, "current.json");
+	await regular(pointer, 16384);
+	const expected = `${JSON.stringify({ product: manifest.product, version: manifest.version })}\n`;
+	if (!(await readFile(pointer)).equals(Buffer.from(expected))) throw new Error("Unexpected pi-square layout pointer");
+	const base = join(root, "versions", manifest.version);
+	const tree = createHash("sha256");
+	let archive = false;
+	async function walk(directory: string, prefix: string) {
+		if (!(await lstat(directory)).isDirectory() || (await realpath(directory)) !== directory)
+			throw new Error("Invalid pi-square layout directory");
+		for (const name of (await readdir(directory)).sort()) {
+			const file = join(directory, name);
+			const entry = await lstat(file);
+			const key = prefix + name;
+			if (entry.isDirectory()) {
+				await walk(file, `${key}/`);
+				continue;
+			}
+			if (!entry.isFile() || entry.nlink !== 1 || (await realpath(file)) !== file)
+				throw new Error("Invalid pi-square layout file");
+			if (key === "resources/app.asar") archive = entry.size > 0;
+			tree.update(`${JSON.stringify([key, await hash(file)])}\n`);
+		}
+	}
+	await walk(base, "");
+	if (!archive || tree.digest("hex") !== manifest.versionTree) throw new Error("Mismatched pi-square layout digest");
 }
 
 // 路径只通过环境传给系统命令，不能作为 PowerShell 代码或通配符解析。
@@ -93,6 +124,8 @@ export async function verifyWindowsUpdateTrust(directory: string, trusted: unkno
 		if (signer.trim() !== expected.certificateSha256 || (await hash(path)) !== sha256)
 			throw new Error("Unexpected pi-square signer or changed artifact");
 	}
+	await verifyLayout(root, manifest);
+	if (Date.parse(manifest.expires) <= Date.now()) throw new Error("Expired pi-square update target");
 	return { version: manifest.version, arch: manifest.arch, channel: manifest.channel };
 }
 
