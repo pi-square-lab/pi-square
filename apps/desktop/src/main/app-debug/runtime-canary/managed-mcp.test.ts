@@ -258,13 +258,13 @@ it("联合验收等待窗口签发首轮，在独立项目代核验 Skill 和提
 	const interactive = await runRuntimeCanaryProject(projectDebug, { cwd, modelKey }, log);
 	expect(interactive.sessionId).toBe(project.sessionId);
 	expect(interactive.sessionId).not.toBe(first.sessionId);
-	expect(interactive.questionOperationId).not.toBe(interactive.pendingQuestionOperationId);
+	expect(interactive.questionOperationId).not.toBe(interactive.pending.operationId);
 	const broker = getDesktopUserQuestionBroker();
 	const pending = broker.listPendingQuestions();
 	expect(pending).toMatchObject([
 		{ sessionId: project.sessionId, questions: [{ question: RUNTIME_CANARY_QUESTION }] },
 	]);
-	const operation = { operationId: interactive.pendingQuestionOperationId };
+	const operation = { operationId: interactive.pending.operationId };
 	await expect(projectDebug("conversation.wait", operation)).resolves.toMatchObject({
 		...operation,
 		status: "input_required",

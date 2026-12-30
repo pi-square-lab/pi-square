@@ -104,10 +104,7 @@ export interface RuntimeCanaryConversationResult {
 	readonly sessionPath: string;
 }
 
-export interface RuntimeCanaryPendingQuestion {
-	readonly operationId: string;
-	readonly sessionPath: string;
-}
+export type RuntimeCanaryPendingQuestion = z.infer<typeof inputRequiredOperationSchema>;
 
 export interface RuntimeCanaryRestartResult {
 	readonly sessionId: string;
@@ -179,7 +176,7 @@ export async function runRuntimeCanaryProject(
 		sessionId,
 		sessionPath,
 		questionOperationId: question.operationId,
-		pendingQuestionOperationId: pending.operationId,
+		pending,
 	};
 }
 
@@ -283,12 +280,15 @@ export async function startRuntimeCanaryQuestion(
 	) {
 		throw new Error("Runtime Canary did not receive the expected ask_user_question interaction");
 	}
-	// 只读复核原操作和原交互，不能把首次回执当成中止或交接前仍在待答的证据。
+	await verifyPendingQuestion(invokeDebug, question);
+	return question;
+}
+
+async function verifyPendingQuestion(invokeDebug: RuntimeCanaryDebugInvoker, question: RuntimeCanaryPendingQuestion) {
 	const observed = inputRequiredOperationSchema.parse(
 		await invokeDebug("conversation.wait", { operationId: question.operationId }),
 	);
 	if (!isDeepStrictEqual(observed, question)) throw new Error("Changed Runtime Canary pending interaction");
-	return { operationId: question.operationId, sessionPath: question.sessionPath };
 }
 
 export function verifyRuntimeCanaryRestart(
@@ -349,7 +349,12 @@ export async function runRuntimeCanaryConsumers(
 	return { project, sessions, consumers: { ...scheduler, ...batch } };
 }
 
-export async function scheduleRuntimeCanaryQuit(invokeDebug: RuntimeCanaryDebugInvoker): Promise<number> {
+export async function scheduleRuntimeCanaryQuit(
+	invokeDebug: RuntimeCanaryDebugInvoker,
+	pending?: RuntimeCanaryPendingQuestion,
+): Promise<number> {
+	// 第四代交接文件落盘后再读一次；仅证明请求退出前的状态，不代表延迟退出瞬间。
+	if (pending) await verifyPendingQuestion(invokeDebug, pending);
 	const result = quitResultSchema.parse(await invokeDebug("lifecycle.quit", {}));
 	return result.delayMs;
 }

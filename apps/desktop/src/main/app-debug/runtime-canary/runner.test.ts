@@ -237,10 +237,7 @@ describe("Runtime Canary runner", () => {
 	});
 
 	it("第四代只有原操作和原项目会话的 aborted 才能证明中止", async () => {
-		await expect(abortRuntimeCanaryQuestion(questionInvoker(), options)).resolves.toEqual({
-			operationId: questionOperationId,
-			sessionPath,
-		});
+		await expect(abortRuntimeCanaryQuestion(questionInvoker(), options)).resolves.toEqual(pending);
 		for (const terminal of [
 			completed(questionOperationId, "", 6),
 			{ ...aborted, operationId: createOperationId },
@@ -253,10 +250,7 @@ describe("Runtime Canary runner", () => {
 	});
 
 	it("第四代交接前须只读复核原待答，不能采信已完成、换题或错会话的旧凭据", async () => {
-		await expect(startRuntimeCanaryQuestion(questionInvoker(), options)).resolves.toEqual({
-			operationId: questionOperationId,
-			sessionPath,
-		});
+		await expect(startRuntimeCanaryQuestion(questionInvoker(), options)).resolves.toEqual(pending);
 		for (const observed of [
 			completed(questionOperationId, "", 6),
 			aborted,
@@ -268,6 +262,28 @@ describe("Runtime Canary runner", () => {
 		]) {
 			await expect(startRuntimeCanaryQuestion(questionInvoker({ observed }), options)).rejects.toThrow();
 		}
+	});
+
+	it("交接准备后待答变化时不发送退出请求，仍是原题才允许退出", async () => {
+		const actions: string[] = [];
+		let current: unknown = pending;
+		const invoke = async (id: string, input: unknown) => {
+			actions.push(id);
+			if (id === "lifecycle.quit") return { status: "scheduled", delayMs: 75 };
+			return questionInvoker({ observed: current })(id, input);
+		};
+		const question = await startRuntimeCanaryQuestion(invoke, options);
+		for (const changed of [
+			aborted,
+			{ ...pending, interaction: { ...pending.interaction, id: continueOperationId } },
+		]) {
+			current = changed;
+			await expect(scheduleRuntimeCanaryQuit(invoke, question)).rejects.toThrow();
+		}
+		expect(actions).not.toContain("lifecycle.quit");
+		current = pending;
+		await expect(scheduleRuntimeCanaryQuit(invoke, question)).resolves.toBe(75);
+		expect(actions.slice(-2)).toEqual(["conversation.wait", "lifecycle.quit"]);
 	});
 
 	it("拒绝其他会话的相同问题及夹带的额外问题", async () => {

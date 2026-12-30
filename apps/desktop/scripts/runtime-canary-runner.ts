@@ -44,6 +44,7 @@ import {
 	knowledgeRounds,
 	verifyKnowledgeProviderFailure,
 	type RuntimeCanaryDebugInvoker,
+	type RuntimeCanaryPendingQuestion,
 } from "../src/main/app-debug/runtime-canary/runner.js";
 
 import { canarySkillPrompt, verifyCanarySkillTurn } from "../src/main/app-debug/runtime-canary/skill-turn.js";
@@ -211,10 +212,11 @@ async function runCanary() {
 	const quitDelays: number[] = [];
 	const reports: RuntimeCanaryRestartReport[] = [];
 	let pendingKnowledgeResult: ReturnType<typeof normalizeKnowledgeScan> | undefined;
-	const restart = async (phase: CanaryPhase, activeSessions: readonly CanarySession[]) => {
+	const restart = async (phase: CanaryPhase, activeSessions: readonly CanarySession[], question?: RuntimeCanaryPendingQuestion) => {
+		if ((phase === "project") !== !!question) throw new Error("Missing or unexpected Canary handoff question");
 		const previous = generations.at(-1)!;
 		await writeFile(state.runtimeCanary.restartRequestPath, JSON.stringify({ phase, sessions: activeSessions, rounds: [...first, pending] }), { flag: "wx" });
-		quitDelays.push(await scheduleRuntimeCanaryQuit(invokeDebug));
+		quitDelays.push(await scheduleRuntimeCanaryQuit(invokeDebug, question));
 		let next: RuntimeCanaryHostState | undefined;
 		await waitFor(async () => {
 			if (!isProcessAlive(state.hostPid)) throw new Error(`Canary host exited after ${phase}`);
@@ -262,7 +264,7 @@ async function runCanary() {
 		modelKey: state.runtimeCanary.modelKey,
 	}, await readFile(state.runtimeCanary.requestLogPath, "utf8"));
 	sessions.push({ id: interactive.sessionId, path: interactive.sessionPath });
-	const restartedInvokeDebug = await restart("project", sessions);
+	const restartedInvokeDebug = await restart("project", sessions, interactive.pending);
 	const activeRestartedState = generations.at(-1)!;
 	if (!pendingKnowledgeResult || reports.length !== RUNTIME_CANARY_GENERATIONS - 1) throw new Error("Incomplete Runtime Canary restart sequence");
 	const knowledgeRawsUnlocked = reports.every((report) => report.knowledgeRawsUnlocked);
@@ -417,7 +419,7 @@ async function runCanary() {
 			...consumers,
 			projectSessionId: interactive.sessionId,
 			questionOperationId: interactive.questionOperationId,
-			pendingQuestionOperationId: interactive.pendingQuestionOperationId,
+			pendingQuestionOperationId: interactive.pending.operationId,
 			firstQuitDelayMs: quitDelays[0],
 			quitDelays,
 			finalQuitDelayMs,
