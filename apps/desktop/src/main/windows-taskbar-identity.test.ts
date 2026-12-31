@@ -1,11 +1,24 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, win32 } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-vi.mock("electron", () => ({ app: {}, shell: {} }));
+const { app, shell, readDirectory } = vi.hoisted(() => ({
+	app: { isPackaged: true, getPath: vi.fn(), on: vi.fn(), setAppUserModelId: vi.fn() },
+	shell: { readShortcutLink: vi.fn(), writeShortcutLink: vi.fn() },
+	readDirectory: vi.fn(),
+}));
+vi.mock("electron", () => ({ app, shell }));
+vi.mock("node:fs/promises", async (original) => ({ ...(await original<object>()), readdir: readDirectory }));
 vi.mock("./logger.js", () => ({ getAppLogger: () => ({ info: vi.fn(), warn: vi.fn() }) }));
 
-import { planShortcutRepair, resolveWindowsLauncher, WINDOWS_APP_USER_MODEL_ID } from "./windows-taskbar-identity";
+import {
+	initWindowsTaskbarIdentity,
+	planShortcutRepair,
+	resolveWindowsLauncher,
+	WINDOWS_APP_USER_MODEL_ID,
+} from "./windows-taskbar-identity";
 
 const localAppData = "C:\\Users\\me\\AppData\\Local";
 const defaultLauncher = `${localAppData}\\Programs\\pi-square\\pi-square.exe`;
@@ -14,6 +27,98 @@ const existing =
 	(...paths: string[]) =>
 	(path: string) =>
 		paths.includes(path);
+
+function innoFixture(parent = "自选 Apps") {
+	const local = mkdtempSync(join(tmpdir(), "pi-square-taskbar-"));
+	onTestFinished(() => {
+		vi.unstubAllGlobals();
+		vi.clearAllMocks();
+		rmSync(local, { recursive: true, force: true });
+	});
+	const root = join(local, parent, "pi-square");
+	mkdirSync(join(root, "uninstall-inno"), { recursive: true });
+	const inner = join(root, "versions", "0.1.14", "pi-square.exe");
+	const launcher = join(root, "pi-square.exe");
+	const roaming = join(local, "Roaming");
+	const pinned = win32.join(roaming, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
+	vi.stubGlobal(
+		"process",
+		Object.create(process, {
+			platform: { value: "win32" },
+			execPath: { value: inner },
+			env: { value: { ...process.env, LOCALAPPDATA: local } },
+		}),
+	);
+	app.getPath.mockImplementation((name: string) => (name === "appData" ? roaming : join(local, name)));
+	const scanned = new Set<string>();
+	const reads = new Set<string>();
+	const links = new Map<string, { target: string; appUserModelId?: string }>();
+	readDirectory.mockImplementation(async (directory: string) => {
+		scanned.add(directory);
+		return ["pi-square.lnk", "pi-square (2).lnk", "unrelated.lnk"];
+	});
+	shell.readShortcutLink.mockImplementation((path: string) => {
+		reads.add(path);
+		return links.get(path);
+	});
+	shell.writeShortcutLink.mockImplementation((path: string, mode: string, details: { target: string }) => {
+		if (mode === "update" && !links.has(path)) return false;
+		links.set(path, details);
+		return true;
+	});
+	function start() {
+		const events = new EventEmitter();
+		const window = {};
+		let appId: string | undefined;
+		app.on.mockImplementation(events.on.bind(events));
+		app.setAppUserModelId.mockImplementation((id: string) => {
+			appId = id;
+		});
+		const identity = initWindowsTaskbarIdentity();
+		events.emit("browser-window-created", {}, { setAppDetails: (details: object) => Object.assign(window, details) });
+		return { appId, identity, window };
+	}
+	return { launcher, inner, local, pinned, scanned, reads, links, start };
+}
+
+it("Inno 自选目录初启和冷重开只修复本安装的任务栏固定项，不读写桌面或开始菜单", async () => {
+	const { launcher, inner, pinned, local, scanned, reads, links, start } = innoFixture();
+	writeFileSync(launcher, "launcher");
+	const own = win32.join(pinned, "pi-square.lnk");
+	const other = win32.join(pinned, "pi-square (2).lnk");
+	const foreign = { target: win32.join(local, "pi-square", "versions", "0.1.14", "pi-square.exe") };
+	links.set(own, { target: inner });
+	links.set(other, foreign);
+	const open = async () => {
+		const { appId, window, identity } = start();
+		expect(appId).toBe(WINDOWS_APP_USER_MODEL_ID);
+		expect(window).toMatchObject({ appId, relaunchCommand: `"${launcher}"`, appIconPath: launcher });
+		await identity?.repairShortcuts();
+		expect(links.get(other)).toBe(foreign);
+		expect(links.size).toBe(2);
+		expect(scanned).toEqual(new Set([pinned]));
+		expect(reads).toEqual(new Set([own, other]));
+	};
+	await open();
+	const repaired = links.get(own);
+	expect(repaired).toMatchObject({ target: launcher, appUserModelId: WINDOWS_APP_USER_MODEL_ID });
+	await open();
+	expect(links.get(own)).toBe(repaired);
+});
+
+it.each(["缺失", "被目录替换"])("Inno 启动器%s时仍设置任务栏身份，不回退默认目录或开始菜单", (state) => {
+	// 即使根目录碰巧符合原更新仓的路径规则，也不能改用另一个安装的启动器。
+	const { launcher, local, start, reads } = innoFixture("");
+	const other = join(local, "Programs", "pi-square");
+	mkdirSync(other, { recursive: true });
+	writeFileSync(join(other, "pi-square.exe"), "other");
+	if (state === "被目录替换") mkdirSync(launcher);
+	const { identity, appId, window } = start();
+	expect(identity).toBeUndefined();
+	expect(appId).toBe(WINDOWS_APP_USER_MODEL_ID);
+	expect(window).toEqual({});
+	expect(reads.size).toBe(0);
+});
 
 describe("resolveWindowsLauncher", () => {
 	it("首次安装后运行：用安装目录里的启动器", () => {

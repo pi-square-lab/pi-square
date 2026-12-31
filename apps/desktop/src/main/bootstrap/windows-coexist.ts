@@ -13,6 +13,14 @@ export function isWindowsCoexistBuild(packaged: boolean, platform: string, name:
 	return true;
 }
 
+// 仅用卸载标记判断哪些登记应留给 Inno 管理，不依赖可选的开始菜单或桌面快捷方式。
+export function resolveInnoInstallRoot(executable: string): string | undefined {
+	const versions = dirname(dirname(executable));
+	if (basename(versions).toLowerCase() !== "versions") return undefined;
+	const root = dirname(versions);
+	return lstatSync(join(root, "uninstall-inno"), { throwIfNoEntry: false }) ? root : undefined;
+}
+
 // 系统协议关联独立于 Electron userData，隔离验证不得覆盖日常安装的处理程序。
 export function registerDesktopDeepLink(
 	app: Pick<App, "isPackaged" | "setAsDefaultProtocolClient">,
@@ -23,14 +31,7 @@ export function registerDesktopDeepLink(
 ) {
 	if (env.PI_SQUARE_UI_VERIFICATION === "1" || env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1") return;
 	// Inno 将协议绑定到根启动器。内层 Electron 重注册会改写处理程序，破坏卸载归属检查。
-	if (app.isPackaged && platform === "win32") {
-		const versions = dirname(dirname(executable));
-		if (
-			basename(versions) === "versions" &&
-			lstatSync(join(dirname(versions), "uninstall-inno"), { throwIfNoEntry: false })
-		)
-			return;
-	}
+	if (app.isPackaged && platform === "win32" && resolveInnoInstallRoot(executable)) return;
 	if (!app.isPackaged && platform === "win32") {
 		app.setAsDefaultProtocolClient(APP_RUNTIME_NAME, process.execPath, [devMainEntryPath]);
 	} else {

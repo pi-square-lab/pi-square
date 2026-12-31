@@ -2,10 +2,11 @@
 // 会固定到这个带版本号的 exe，更新后它会打开旧版或失效。这里声明统一的 AppUserModelID，
 // 让窗口告诉系统「固定时请用稳定启动器」，并修正已经固定到版本目录的快捷方式。
 
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { win32 } from "node:path";
+import { join, win32 } from "node:path";
 import { app, type ShortcutDetails, shell } from "electron";
+import { resolveInnoInstallRoot } from "./bootstrap/windows-coexist.js";
 import { getAppLogger } from "./logger.js";
 
 /** 与 scripts/prepare-pack.js 的 appId、build/installer.iss 的 AppUserModelId 保持一致。 */
@@ -116,22 +117,24 @@ async function repairShortcutsIn(directory: string, namePattern: RegExp, launche
 export function initWindowsTaskbarIdentity(): { repairShortcuts(): Promise<void> } | undefined {
 	const localAppData = process.env.LOCALAPPDATA;
 	if (process.platform !== "win32" || !app.isPackaged || !localAppData) return undefined;
-
-	const startMenuDir = win32.join(
-		app.getPath("appData"),
-		"Microsoft",
-		"Windows",
-		"Start Menu",
-		"Programs",
-		"pi-square",
-	);
-	const launcher = resolveWindowsLauncher({
-		execPath: process.execPath,
-		localAppData,
-		startMenuTarget: readShortcutTarget(win32.join(startMenuDir, "pi-square.lnk")),
-	});
+	const innoRoot = resolveInnoInstallRoot(process.execPath);
+	let startMenuDir: string | undefined;
+	let launcher: WindowsLauncher | undefined;
 	app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
-	if (!launcher) return undefined;
+	if (innoRoot) {
+		// 直接绑定运行中版本的安装根。缺件时也不能从其他安装或更新仓借用启动器。
+		const path = join(innoRoot, EXECUTABLE_NAME);
+		if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
+		launcher = { path, versionRoots: [join(innoRoot, "versions")] };
+	} else {
+		startMenuDir = win32.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "pi-square");
+		launcher = resolveWindowsLauncher({
+			execPath: process.execPath,
+			localAppData,
+			startMenuTarget: readShortcutTarget(win32.join(startMenuDir, "pi-square.lnk")),
+		});
+		if (!launcher) return undefined;
+	}
 
 	app.on("browser-window-created", (_event, window) => {
 		window.setAppDetails({
@@ -155,6 +158,8 @@ export function initWindowsTaskbarIdentity(): { repairShortcuts(): Promise<void>
 			);
 			// 仅打开本产品的快捷方式，不读取其他产品的固定项。
 			await repairShortcutsIn(pinnedDir, /^pi-square.*\.lnk$/i, launcher);
+			// Inno 的两个可选快捷方式归安装器管理；启动和冷重开不读取、不补建、不修复。
+			if (!startMenuDir) return;
 			await repairShortcutsIn(startMenuDir, /\.lnk$/i, launcher);
 			await repairShortcutsIn(app.getPath("desktop"), /^pi-square.*\.lnk$/i, launcher);
 		},
