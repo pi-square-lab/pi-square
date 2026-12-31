@@ -24,19 +24,15 @@ export function resolveInnoInstallRoot(executable: string): string | undefined {
 // 系统协议关联独立于 Electron userData，隔离验证不得覆盖日常安装的处理程序。
 export function registerDesktopDeepLink(
 	app: Pick<App, "isPackaged" | "setAsDefaultProtocolClient">,
-	devMainEntryPath: string,
 	env: NodeJS.ProcessEnv,
 	platform: NodeJS.Platform = process.platform,
 	executable = process.execPath,
 ) {
 	if (env.PI_SQUARE_UI_VERIFICATION === "1" || env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1") return;
-	// Inno 将协议绑定到根启动器。内层 Electron 重注册会改写处理程序，破坏卸载归属检查。
-	if (app.isPackaged && platform === "win32" && resolveInnoInstallRoot(executable)) return;
-	if (!app.isPackaged && platform === "win32") {
-		app.setAsDefaultProtocolClient(APP_RUNTIME_NAME, process.execPath, [devMainEntryPath]);
-	} else {
-		app.setAsDefaultProtocolClient(APP_RUNTIME_NAME);
-	}
+	// 开发入口可能来自临时副本，不能占用或覆盖当前用户的安装版协议。
+	// Inno 安装由安装器将协议绑定到根启动器，内层 Electron 也不能重写。
+	if (platform === "win32" && (!app.isPackaged || resolveInnoInstallRoot(executable))) return;
+	app.setAsDefaultProtocolClient(APP_RUNTIME_NAME);
 }
 
 export function configureWindowsCoexist(

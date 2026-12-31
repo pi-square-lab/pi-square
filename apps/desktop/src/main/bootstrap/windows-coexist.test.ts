@@ -37,7 +37,7 @@ function fixture() {
 	return { app, paths, home, old, env, boot };
 }
 
-it("隔离验收不改系统协议关联，普通 Windows 开发版仍传入主入口", () => {
+it("Windows 开发版和隔离验收不写系统协议，其他平台与普通打包版保留注册", () => {
 	const registrations: unknown[][] = [];
 	const app = {
 		isPackaged: false,
@@ -46,12 +46,15 @@ it("隔离验收不改系统协议关联，普通 Windows 开发版仍传入主�
 			return true;
 		},
 	};
-	registerDesktopDeepLink(app, "entry.js", { PI_SQUARE_UI_VERIFICATION: "1" }, "win32");
-	registerDesktopDeepLink(app, "entry.js", { PI_SQUARE_DESKTOP_RUNTIME_CANARY: "1" }, "win32");
+	const packaged = { ...app, isPackaged: true };
+	registerDesktopDeepLink(packaged, { PI_SQUARE_UI_VERIFICATION: "1" }, "win32");
+	registerDesktopDeepLink(packaged, { PI_SQUARE_DESKTOP_RUNTIME_CANARY: "1" }, "win32");
+	registerDesktopDeepLink(app, {}, "win32");
 	expect(registrations).toEqual([]);
-	registerDesktopDeepLink(app, "entry.js", {}, "win32");
-	registerDesktopDeepLink({ ...app, isPackaged: true }, "entry.js", {}, "win32");
-	expect(registrations).toEqual([["pi-square", process.execPath, ["entry.js"]], ["pi-square"]]);
+	registerDesktopDeepLink(packaged, {}, "win32");
+	registerDesktopDeepLink(app, {}, "darwin");
+	registerDesktopDeepLink(app, {}, "linux");
+	expect(registrations).toEqual([["pi-square"], ["pi-square"], ["pi-square"]]);
 });
 
 it("Inno 安装后的首次启动和冷重开均保留安装器维护的协议登记", () => {
@@ -67,10 +70,11 @@ it("Inno 安装后的首次启动和冷重开均保留安装器维护的协议�
 			return true;
 		},
 	};
-	registerDesktopDeepLink(app, "entry.js", {}, "win32", inner);
-	registerDesktopDeepLink(app, "entry.js", {}, "win32", inner);
+	registerDesktopDeepLink(app, {}, "win32", inner);
+	registerDesktopDeepLink({ ...app, isPackaged: false }, {}, "win32", join(root, "dev", "electron.exe"));
+	registerDesktopDeepLink(app, {}, "win32", inner);
 	expect(registrations).toEqual([]);
-	registerDesktopDeepLink(app, "entry.js", {}, "win32", join(root, "other", "versions", "0.1.14", "pi-square.exe"));
+	registerDesktopDeepLink(app, {}, "win32", join(root, "other", "versions", "0.1.14", "pi-square.exe"));
 	expect(registrations).toEqual(["pi-square"]);
 });
 

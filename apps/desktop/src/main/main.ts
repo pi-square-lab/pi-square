@@ -241,7 +241,7 @@ function attachMainWindowLifecycle(mainWindow: BrowserWindow): void {
 	});
 }
 
-if (!isCliMode && !coexist) registerDesktopDeepLink(app, devMainEntryPath, process.env);
+if (!isCliMode && !coexist) registerDesktopDeepLink(app, process.env);
 
 const windowsTaskbarIdentity = isCliMode || coexist ? undefined : initWindowsTaskbarIdentity();
 
