@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -152,7 +152,7 @@ test("先检查全部路径分量，再检查物理父目录、安装登记及�
 	])
 		assert.ok(script.includes(guard), guard);
 	assert.match(script, /function PrepareToInstall[\s\S]*TargetError\(ExpandConstant\('\{app\}'\)/);
-	assert.match(script, /ssInstall then[\s\S]*ReserveTarget/);
+	assert.match(script, /ssInstall then[\s\S]*ReserveTarget;[\s\S]*except[\s\S]*Abort;/);
 	assert.match(script, /procedure ReserveTarget[\s\S]*TargetError\([\s\S]*CreateDir\(Target\)/);
 });
 
@@ -232,8 +232,8 @@ test("protocol: uninstall checks the owner and exact handler, icon and URL value
 		"ProtocolValue(Key, '', Launcher + ',0', Removing)",
 		`ProtocolValue(Key, '', '"' + Launcher + '" "%1"', Removing)`,
 	]) assert.ok(script.includes(value), value);
-	assert.match(script, /Launcher := ExpandConstant\('\{app\}\\pi-square\.exe'\)/);
-	assert.match(script, /if not CheckProtocol\(Transaction, True\) then Exit;[\s\S]*RegDeleteKeyTransactedW/);
+	assert.ok(script.includes("Launcher := AddBackslash(Root) + 'pi-square.exe'"));
+	assert.ok(script.includes("if not CheckProtocol(Transaction, True, ExpandConstant('{app}'), '{#AppVersion}') then Exit;"));
 });
 
 test("protocol: foreign values or children at any level prevent committing even a partial removal", async () => {
@@ -260,15 +260,197 @@ test("protocol: foreign values or children at any level prevent committing even 
 	assert.match(removal, /CommitTransaction\(Transaction\)[\s\S]*finally[\s\S]*CloseHandle\(Transaction\)/);
 });
 
-test("protocol: only a fresh installation stages the registration and installation failure closes it", async () => {
+test("协议：只在初装创建，升级须先验证旧归属再事务更新，失败关闭事务", async () => {
 	const script = await protocolScript();
 	assert.match(script, /ProtocolPath = 'Software\\Classes\\pi-square';/);
-	assert.match(script, /Owner := '[^']*\{#AppVersion\}[^']*'[^;]*Info\.CreatedHigh[^;]*Info\.CreatedLow/);
-	assert.match(script, /^Source: .*app\.asar";[^\r\n]*AfterInstall: StageProtocol$/m);
-	assert.match(script, /procedure StageProtocol[\s\S]*not ProtocolAvailable[\s\S]*not CheckProtocol\(PendingProtocol, False\)/);
-	assert.match(script, /ssPostInstall[\s\S]*not CommitTransaction\(PendingProtocol\) then begin[^]*?Exit;\s*end;\s*ProtocolCommitted := True;/);
+	assert.match(script, /Owner := .*Version.*Info\.CreatedHigh.*Info\.CreatedLow/);
+	assert.match(
+		script,
+		/function OwnedProtocol[\s\S]*CheckProtocol\(Transaction, True, InstalledRoot, InstalledVersion\)/,
+	);
+	assert.match(script, /function RefreshOwner[\s\S]*not OwnedProtocol[\s\S]*ProtocolValue\(Key, 'pi-square Owner'/);
+	assert.match(script, /^Source: .*current\.json";[^\r\n]*AfterInstall: StageProtocol$/m);
+	assert.match(
+		script,
+		/procedure StageProtocol[\s\S]*not ProtocolAvailable[\s\S]*not RefreshOwner\(PendingProtocol\)[\s\S]*not CheckProtocol\(PendingProtocol, False,/,
+	);
+	assert.match(
+		script,
+		/ssPostInstall[\s\S]*not CommitTransaction\(PendingProtocol\) then begin[^]*?CloseHandle\(PendingProtocol\)[^]*?if InstalledRoot = '' then Exit;\s*StageProtocol;[^]*?not CommitTransaction\(PendingProtocol\) then Exit;\s*end;\s*ProtocolCommitted := True;/,
+	);
 	assert.match(script, /procedure DeinitializeSetup[\s\S]*CloseHandle\(PendingProtocol\)/);
 });
+
+test("交互覆盖锁定原目录，复核程序、版本指针和卸载登记，再备份并最后发布指针", () => {
+	assert.match(script, /procedure DetectInstallation[\s\S]*if WizardSilent or [^\n]*'x64'[^\n]*then Exit/);
+	assert.match(script, /DetectInstallation;[\s\S]*DirEdit.Text := InstalledRoot;[\s\S]*DirEdit.ReadOnly := True/);
+	assert.match(script, /InstalledVersion = '\{#AppVersion\}'[\s\S]*'RepairNow'[\s\S]*'UpgradeNow'/);
+	assert.match(
+		script,
+		/function UpgradeProblem[^]*WizardSilent or \(Target <> InstalledRoot\) or not MatchesRegistration\(HKCU64\)/,
+	);
+	for (const guard of [
+		"not MatchesPointer",
+		"not MatchesProgram",
+		"not MsiFamilyAbsent",
+		"not OwnedProtocol",
+		"not MatchesRegistration(HKCU32)",
+		"Info.Links = 1",
+	])
+		assert.ok(script.includes(guard), guard);
+	assert.match(script, /procedure ReserveTarget[^]*TargetError\([^]*BusyProblem;[^]*MovePrevious;[^]*Exit;/);
+	assert.match(script, /procedure DeinitializeSetup[^]*not FilesCommitted and not RestorePrevious/);
+	assert.match(entry, /UninstallLogMode=append/);
+	assert.match(entry, /\[Files\][^]*app\.asar"; DestDir[^]*pi-square\.exe"; DestDir[^]*current\.json"; DestDir/);
+	assert.doesNotMatch(script, /DelTree|\[InstallDelete\]|KillTask|TerminateProcess/i);
+});
+
+// 仅用签名来源的固定编译器运行合成文件事务。无卸载登记、协议、快捷方式、真实安装或用户目录写入。
+const compiler = process.env.PI_SQUARE_INNO_SETUP_COMPILER;
+test(
+	"Inno：同版覆盖、跨版本升级、拒绝降级、写入中断恢复",
+	{ skip: process.platform !== "win32" || !compiler },
+	async () => {
+		assert.equal(
+			createHash("sha256")
+				.update(await readFile(compiler))
+				.digest("hex"),
+			"f02fa0e5f237b47d7ed1edae9b991866ec94fe02af61eb6a73e94f92fe8e0604",
+		);
+		const dir = await mkdtemp(join(tmpdir(), "inno-flow-"));
+		try {
+			const fixture = join(dir, "fixture.iss");
+			const modules = [...includes.keys()].filter((key) => !key.endsWith("wizard.iss"));
+			await writeFile(
+				fixture,
+				String.raw`#define AppUserModelId "dev.pi-square.desktop"
+#define AppVersion "0.1.10"
+#define Arch "x64"
+#define RequiredMiB 1
+#define MaxRelativePath 80
+[Setup]
+AppName=Fixture
+AppVersion=0.1.10
+DefaultDirName={src}\pi-square
+UsePreviousAppDir=no
+PrivilegesRequired=lowest
+Uninstallable=no
+CreateUninstallRegKey=no
+OutputDir=.
+OutputBaseFilename=fixture
+CloseApplications=no
+[CustomMessages]
+${entry
+	.split(/\r?\n/)
+	.filter((line) => line.startsWith("english."))
+	.map((line) => line.slice(8))
+	.join("\n")}
+[Files]
+Source: "new"; DestDir: "{app}\versions\0.1.10"; DestName: "pi-square.exe"
+Source: "new"; DestDir: "{app}"; DestName: "pi-square.exe"
+Source: "pointer"; DestDir: "{app}"; DestName: "current.json"
+Source: "{src}\missing"; DestDir: "{app}"; Flags: external; Check: InjectFailure
+[Code]
+${modules.map((name) => `#include "${join(build, name)}"`).join("\n")}
+function InjectFailure: Boolean;
+begin
+  Result := GetEnv('FIXTURE_FAIL') = '1';
+end;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Held: THandle;
+begin
+  InstalledRoot := ExpandConstant('{src}\pi-square');
+  InstalledVersion := GetEnv('FIXTURE_OLD');
+  Result := 'invalid fixture';
+  if ExpandConstant('{app}') <> InstalledRoot then Exit;
+  if MatchesPointer(InstalledRoot + '\current.json', '0.0.1') then Exit;
+  if not MatchesPointer(InstalledRoot + '\current.json', InstalledVersion) then Exit;
+  if VersionProblem('0.1.10.0', '{#AppVersion}') = '' then Exit;
+  Held := OpenPath(OldProgram + '\pi-square.exe', $80000000, 0, 0, OpenExisting, OpenReparsePoint, 0);
+  if Held = INVALID_HANDLE_VALUE then Exit;
+  try
+    if BusyProblem = '' then Exit;
+  finally
+    CloseHandle(Held);
+  end;
+  if BusyProblem <> '' then Exit;
+  Result := VersionProblem(InstalledVersion, '{#AppVersion}');
+  if Result = CustomMessage('Downgrade') then SaveStringToFile(ExpandConstant('{src}\blocked'), 'downgrade', False);
+end;
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssInstall then begin
+    MovePrevious;
+    if GetEnv('FIXTURE_FAIL') = '2' then Abort;
+  end;
+  if Step = ssPostInstall then FilesCommitted := True;
+end;
+procedure DeinitializeSetup;
+begin
+  if (BackupRoot <> '') and not FilesCommitted then
+    if RestorePrevious then SaveStringToFile(ExpandConstant('{src}\restored'), 'ok', False);
+end;
+`,
+			);
+			const pointer = (version) => `${JSON.stringify({ product: "pi-square", version })}\n`;
+			await writeFile(join(dir, "new"), "new");
+			await writeFile(join(dir, "pointer"), pointer("0.1.10"));
+			execFileSync(compiler, ["/Q", fixture], { cwd: dir, timeout: 30000 });
+			for (const [old, fail] of [
+				["0.1.10", 0],
+				["0.1.9", 0],
+				["0.1.11", 0],
+				["0.1.10", 1],
+				["0.1.9", 1],
+				["0.1.10", 2],
+			]) {
+				const base = await mkdtemp(join(dir, "case-"));
+				const target = join(base, "pi-square");
+				const source = join(target, "versions", old);
+				await mkdir(source, { recursive: true });
+				await writeFile(join(source, "pi-square.exe"), "old");
+				await writeFile(join(target, "pi-square.exe"), "old launcher");
+				await writeFile(join(target, "current.json"), pointer(old));
+				await writeFile(join(target, "unrelated"), "sentinel");
+				await writeFile(join(base, "pi-square.backup-1"), "prior");
+				const exe = join(base, "fixture.exe");
+				await writeFile(exe, await readFile(join(dir, "fixture.exe")));
+				const log = join(base, "flow.log");
+				const result = spawnSync(exe, ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", `/LOG=${log}`], {
+					cwd: base,
+					env: { ...process.env, FIXTURE_OLD: old, FIXTURE_FAIL: String(fail) },
+					timeout: 30000,
+				});
+				assert.ifError(result.error);
+				const blocked = old === "0.1.11";
+				assert.equal(
+					result.status === 0,
+					!fail && !blocked,
+					`${old}: ${result.status}\n${(await readFile(log, "utf8")).slice(-1500)}`,
+				);
+				if (blocked) assert.equal(await readFile(join(base, "blocked"), "utf8"), "downgrade");
+				if (fail) assert.equal(await readFile(join(base, "restored"), "utf8"), "ok");
+				const unchanged = blocked || fail !== 0;
+				assert.equal(await readFile(join(base, "pi-square.backup-1"), "utf8"), "prior");
+				assert.equal(await readFile(join(target, "unrelated"), "utf8"), "sentinel");
+				assert.equal(await readFile(join(target, "current.json"), "utf8"), pointer(unchanged ? old : "0.1.10"));
+				assert.equal(await readFile(join(target, "pi-square.exe"), "utf8"), unchanged ? "old launcher" : "new");
+				assert.equal(
+					await readFile(
+						join(unchanged ? source : join(base, "pi-square.backup-2", "app"), "pi-square.exe"),
+						"utf8",
+					),
+					"old",
+				);
+				if (!unchanged)
+					assert.equal(await readFile(join(target, "versions", "0.1.10", "pi-square.exe"), "utf8"), "new");
+			}
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	},
+);
 
 test("protocol: Inno keeps its uninstall files in the dedicated installer-managed directory", async () => {
 	const script = await protocolScript();

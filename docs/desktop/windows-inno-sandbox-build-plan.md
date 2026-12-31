@@ -32,7 +32,7 @@
 | 客户端 CI | [沙盒准备 Action](../../.github/actions/prepare-windows-sandbox/action.yml)仍按 Release URL 下载，固定提交 `95b23440…` 和归档摘要 `2de403b9…` 来自分离前基线；沙盒独立仓尚无对应工作流和 Release | 仅修改仓库地址或提交号不能打通下载。当前 QA 路线不依赖该 Release，也不删除其验证要求 |
 | 客户端暂存 | [prepare-pack.js](../../apps/desktop/scripts/prepare-pack.js)读取固定输入目录；[暂存模块](../../apps/desktop/scripts/windows-sandbox-packaging.mjs)检查非空、普通文件、链接和空目标，不核实归档来源 | 本地和 CI 需在复制前执行同一组来源、架构和摘要校验，不能把目录存在视为准入 |
 | 构建环境 | 当前 Desktop 版本 `0.1.14`。干净的 `test` / `win32-x64` 配置校验通过；独立工作树中未发现已展开的 Electron 运行时和已暂存的沙盒。现有定位函数未找到 Inno Setup 6 编译器 | 构建前先准备工具和输入，避免强制重建依赖后才发现缺件。没有本地 Electron 展开目录不等于无法下载或构建 |
-| 安装与更新 | [Inno 脚本](../../apps/desktop/build/installer.iss)只允许默认空缺目标；[Go 外壳](../../apps/desktop/native/windows-installer/main.go)不接受指定目录和升级参数；[更新模式](../../apps/desktop/src/main/updater-build-config.ts)未开启应用内更新 | 首版目标为全新安装。已有目录拒绝是预期行为，不能为实现升级而直接移除保护 |
+| 安装与更新 | [Inno 脚本](../../apps/desktop/build/installer.iss)支持初装及经核验的同用户原址交互覆盖；[Go 外壳](../../apps/desktop/native/windows-installer/main.go)不接受指定目录和升级参数；[更新模式](../../apps/desktop/src/main/updater-build-config.ts)未开启应用内更新 | 仅限[本地交互安装](../adr/windows-inno-upgrade.md)，正式升级另行验收 |
 | 校验与发行 | [旧 Inno 更新验证器](../../apps/desktop/scripts/verify-inno-update.mjs)先拒绝更新发布，后续参数也与当前外壳不兼容。[现有打包 CI](../../.github/workflows/desktop-packaged.yml)主要检查解包应用，[发行 CI](../../.github/workflows/desktop-release.yml)包含发布权限 | 新增不执行安装的 QA 制品检查；真实安装单独取证。两类检查均不借用发行权限 |
 
 [Windows 自动更新文档](./windows-auto-update.md)已标明为历史设计。[发布 CI 说明](./release-ci.md)中关于沙盒分支、Tag 和 Release 的描述与上述基线不符，不能作为当前操作步骤。实施时同步修订相关段落。
@@ -176,12 +176,13 @@ if ($LASTEXITCODE) { throw 'Windows x64 Inno 构建失败' }
 AppId 为 `{7DDA081C-0165-4D93-939C-67C8CD7BD17B}`。普通用户全新安装，默认 `%LOCALAPPDATA%\Programs\pi-square`，不提权、不主动关闭应用、不初始化完整沙盒。沿用 Go 外壳与原生 Inno，不需要 WebView2。
 
 - **选择位置**：[向导](../../apps/desktop/build/installer/wizard.iss)支持直接编辑、浏览上级文件夹和恢复默认。浏览时自动补一个 `pi-square`，手动输入须包含该末级名称。选择位置不搬迁数据。静默只用默认位置，不开放 `/DIR`、`/LOADINF` 或升级参数。
-- **安装前**：[路径检查](../../apps/desktop/build/installer/install-path.iss)要求本地固定盘、可创建目录、末级尚不存在，拒绝重定向、受保护的数据目录、已有 Inno 登记、同产品 MSI 安装及协议冲突。先按真实版本树、启动器和指针计算空间并另留 64 MiB，安装根加分隔符及最长相对路径须少于 260 个 UTF-16 码元。写入前重检并独占创建新根。即使已有目标为空也不覆盖。
+- **安装前**：[路径检查](../../apps/desktop/build/installer/install-path.iss)要求本地固定盘、可创建目录，拒绝重定向、受保护的数据目录、同产品 MSI 安装及协议冲突。按版本树、启动器和指针计算空间并另留 64 MiB，完整路径须少于 260 个 UTF-16 码元。初装须独占创建新根，即使已有空目录也不覆盖。
+- **手动覆盖与升级**：完全退出应用后运行新版 x64 EXE。向导核验本用户 Inno 登记、旧版本目录、程序版本和协议，锁定原位置；同版本选“覆盖安装”，更高版本选“升级安装”，保留快捷方式与独立用户数据。拒绝降级、静默覆盖、搬迁及不完整登记。旧启动器、指针和程序目录分别保留在同级 `pi-square.backup-N` 的 `pi-square.exe`、`current.json` 和 `app` 中，每次另占一份空间。备份不是可直接启动的副本。安装阶段取消或写入失败后尝试恢复；断电、强杀及提交后异常不承诺自动回退。不要运行备份中的程序或手改指针。
 - **协议归属**：Windows [开发版启动](../../apps/desktop/src/main/bootstrap/windows-coexist.ts)不再自动注册 `pi-square://`，Inno 安装版由安装器登记到根启动器。旧开发副本可能已为当前用户登记 Electron，切换安装目录不会解除冲突。先取消安装并核实登记来源；只有确认是自己的开发关联、备份并获得授权后，才能清理该项再重试。不要直接删除整棵协议键，也不要在安装后重新启动仍会抢占协议的旧开发副本。
 - **快捷方式**：[桌面和开始菜单](../../apps/desktop/build/installer/shortcuts.iss)分别选择，默认均关闭，静默或 `/NOICONS` 不创建。只有安装成功后才从私有副本独占写入所选用户位置，目标是安装根启动器。同名冲突可取消相应勾选；发布失败单独提示，不覆盖外部项。初启和冷重开不补建；卸载只移除安装登记、路径、文件标识和内容均匹配的链接。
 - **完成与异常**：使用 Inno 的真实进度；安装成功可从完成页启动，静默不启动。关键文件缺失或[协议](../../apps/desktop/build/installer/protocol.iss)未提交时不开放启动；若 Inno 已到收尾阶段，显示未完成并请求退出码 `10`，可能仍有已落盘的文件和卸载项，不能宣称已回滚。协议已从基线的整键删除改为验证归属、子键与值后事务式逐级移除；不可确认时保留。安装、启动与卸载仍需在[可还原客体中验收](../agent/durable-runtime/15-windows-lifecycle.md#原生向导客体验收)。
 
-### 7.2 后续升级设计要求（待 ADR）
+### 7.2 后续正式签名升级设计要求（待评审）
 
 优先评估“稳定启动器 + 并排版本目录 + 可恢复指针切换”。现有启动器拒绝 `pending` 指针，不能直接写入新字段后假设已支持事务。ADR 须明确状态所有权、恢复入口、指针兼容、数据格式兼容、卸载记录及各阶段崩溃后的处理方式。
 
@@ -214,7 +215,7 @@ AppId 为 `{7DDA081C-0165-4D93-939C-67C8CD7BD17B}`。普通用户全新安装，
 
 | 编号 | 真实操作 | 通过条件 |
 | --- | --- | --- |
-| W1 | 普通用户运行 Inno EXE，全新安装并冷启动 | 产品登记、路径、版本、窗口绘制、协议和进程均符合预期；再次安装按当前策略拒绝覆盖 |
+| W1 | 普通用户运行 Inno EXE，全新安装并冷启动 | 产品登记、路径、版本、窗口绘制、协议和进程均符合预期；再次交互安装识别原目录，静默覆盖仍拒绝 |
 | W2 | 从已安装客户端运行随包沙盒 | 观测实际 Host、Setup、Runner 路径。验证完整后端、显式根、拒读、拒写、临时根、网络隔离、环境清理和进程树回收；不能只读取八项声明 |
 | W3 | 在有受控 Tengen 的独立快照重跑 W1/W2 | 旧产品目录没有读写、插件未激活、原系统登记和进程身份不变；缺少读取观测时不得通过 |
 | W4 | 新建会话、修改设置、关闭、卸载、重装 | 卸载只移除自有资源，保留用户数据；重装后原历史、附件和收据可用。分别列出应用、沙盒与系统管理的残留 |

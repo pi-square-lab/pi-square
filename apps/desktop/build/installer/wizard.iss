@@ -68,6 +68,7 @@ procedure InitializeWizard;
 var
   W, Row, Gap, Y: Integer;
 begin
+  DetectInstallation;
   W := WizardForm.SelectDirPage.Width;
   Row := WizardForm.DirBrowseButton.Height;
   Gap := ScaleY(5);
@@ -111,6 +112,20 @@ begin
   DataHint := SettingsLabel;
   DataHint.SetBounds(0, Y + 3 * Row + Gap, W, 2 * Row);
   DataHint.Caption := CustomMessage('DataNote');
+  if InstalledRoot <> '' then begin
+    WizardForm.DirEdit.Text := InstalledRoot;
+    WizardForm.DirEdit.ReadOnly := True;
+    WizardForm.DirBrowseButton.Enabled := False;
+    ResetButton.Enabled := False;
+    OptionsTitle.Caption := CustomMessage('KeepShortcuts');
+    DesktopOption.Visible := False;
+    StartMenuOption.Visible := False;
+    DataHint.Top := Y + Row + Gap;
+    DataHint.Height := 4 * Row;
+    DataHint.Caption := CustomMessage('UpgradeNote');
+    if VersionProblem(InstalledVersion, '{#AppVersion}') = '' then
+      LocationTitle.Caption := FmtMessage(CustomMessage('ExistingLocation'), [InstalledVersion]);
+  end;
   WizardForm.DirEdit.OnChange := @RefreshSettings;
 
   ProgressPath := SettingsLabel;
@@ -130,7 +145,9 @@ var
   Y: Integer;
 begin
   if CurPageID = wpSelectDir then begin
-    WizardForm.NextButton.Caption := CustomMessage('InstallNow');
+    if InstalledRoot = '' then WizardForm.NextButton.Caption := CustomMessage('InstallNow')
+    else if InstalledVersion = '{#AppVersion}' then WizardForm.NextButton.Caption := CustomMessage('RepairNow')
+    else WizardForm.NextButton.Caption := CustomMessage('UpgradeNow');
     RefreshSettings(nil);
   end else if CurPageID = wpInstalling then begin
     ProgressPath.Caption := FmtMessage(CustomMessage('InstallingPath'), [WizardDirValue]);
@@ -141,6 +158,8 @@ begin
     WizardForm.RunList.Visible := False;
   end else if (CurPageID = wpFinished) and WizardForm.RunList.Visible then begin
     WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('CompletePath'), [WizardDirValue]);
+    if BackupRoot <> '' then WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10 +
+      FmtMessage(CustomMessage('BackupLocation'), [BackupRoot]);
     WizardForm.FinishedLabel.AdjustHeight;
     Y := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(16);
     WizardForm.RunList.Top := Y;

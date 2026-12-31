@@ -132,6 +132,7 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 		"installer/install-path.iss",
 		"installer/protocol.iss",
 		"installer/shortcuts.iss",
+		"installer/upgrade.iss",
 		"installer/wizard.iss",
 	].map((file) => [`apps/desktop/build/${file}`, [DESKTOP_WINDOWS_PACKAGING_TEST]]),
 	...[

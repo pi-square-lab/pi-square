@@ -16,6 +16,7 @@ type
   end;
 
 var
+  InstalledRoot, InstalledVersion: String;
   PendingProtocol: THandle;
   ProtocolCommitted: Boolean;
 
@@ -112,19 +113,18 @@ begin
     (ValueType = REG_SZ) and (Size = ExpectedSize) and (Actual = Expected);
 end;
 
-function CheckProtocol(Transaction: THandle; Removing: Boolean): Boolean;
+function CheckProtocol(Transaction: THandle; Removing: Boolean; Root, Version: String): Boolean;
 var
   Key: THandle;
   Owner, Launcher: String;
   Info: TFileAttributes;
 begin
   Result := False;
-  { Bind the registration to the fresh installation directory, not just a version or a path. }
-  if not GetFileAttributesExW(ExpandConstant('{app}'), 0, Info) then Exit;
+  if not GetFileAttributesExW(Root, 0, Info) then Exit;
   if ((Info.Attributes and (FILE_ATTRIBUTE_REPARSE_POINT or $10)) <> $10) or
     ((Info.CreatedHigh = 0) and (Info.CreatedLow = 0)) then Exit;
-  Owner := '{#AppUserModelId}:{#AppVersion}:' + IntToStr(Info.CreatedHigh) + ':' + IntToStr(Info.CreatedLow);
-  Launcher := ExpandConstant('{app}\pi-square.exe');
+  Owner := '{#AppUserModelId}:' + Version + ':' + IntToStr(Info.CreatedHigh) + ':' + IntToStr(Info.CreatedLow);
+  Launcher := AddBackslash(Root) + 'pi-square.exe';
   if not ProtocolKey(Transaction, '', 2, 3, Removing, Key) then Exit;
   try
     if not ProtocolValue(Key, 'pi-square Owner', Owner, Removing) or
@@ -146,6 +146,31 @@ begin
   if not ProtocolKey(Transaction, '\shell\open\command', 0, 1, Removing, Key) then Exit;
   try
     Result := ProtocolValue(Key, '', '"' + Launcher + '" "%1"', Removing);
+  finally
+    RegCloseKey(Key);
+  end;
+end;
+
+{ A user-level handler is shared by the two WOW64 views. Never claim a machine handler. }
+function OwnedProtocol(Transaction: THandle): Boolean;
+begin
+  Result := ProtocolAbsent(HKLM, KEY_WOW64_64KEY) and ProtocolAbsent(HKLM, KEY_WOW64_32KEY) and
+    CheckProtocol(Transaction, True, InstalledRoot, InstalledVersion);
+end;
+
+function RefreshOwner(Transaction: THandle): Boolean;
+var
+  Key: THandle;
+  Info: TFileAttributes;
+begin
+  Result := False;
+  if not OwnedProtocol(Transaction) then Exit;
+  if not GetFileAttributesExW(InstalledRoot, 0, Info) then Exit;
+  if RegOpenKeyTransactedW(HKCU, ProtocolPath, REG_OPTION_OPEN_LINK, KEY_SET_VALUE or KEY_WOW64_64KEY,
+    Key, Transaction, 0) <> 0 then Exit;
+  try
+    Result := ProtocolValue(Key, 'pi-square Owner', '{#AppUserModelId}:{#AppVersion}:' +
+      IntToStr(Info.CreatedHigh) + ':' + IntToStr(Info.CreatedLow), False);
   finally
     RegCloseKey(Key);
   end;
@@ -183,15 +208,16 @@ end;
 procedure StageProtocol;
 begin
   if not RequiredFilesPresent then begin
-    Log('Incomplete installation: a required file was not installed');
-    Exit;
+    RaiseException(CustomMessage('IncompleteHint'));
   end;
-  if (PendingProtocol <> 0) or not ProtocolAvailable then begin
+  if (PendingProtocol <> 0) or ((InstalledRoot = '') and not ProtocolAvailable) then begin
     Log('pi-square protocol conflict: registration changed after preflight');
     RaiseException(CustomMessage('ProtocolConflict'));
   end;
   PendingProtocol := CreateTransaction(0, 0, 0, 0, 0, 0, 0);
-  if (PendingProtocol = INVALID_HANDLE_VALUE) or not CheckProtocol(PendingProtocol, False) then begin
+  if (PendingProtocol = INVALID_HANDLE_VALUE) or
+    ((InstalledRoot <> '') and not RefreshOwner(PendingProtocol)) or
+    ((InstalledRoot = '') and not CheckProtocol(PendingProtocol, False, ExpandConstant('{app}'), '{#AppVersion}')) then begin
     if PendingProtocol <> INVALID_HANDLE_VALUE then CloseHandle(PendingProtocol);
     PendingProtocol := 0;
     Log('pi-square protocol conflict: exclusive registration failed');
@@ -207,7 +233,7 @@ begin
   Transaction := CreateTransaction(0, 0, 0, 0, 0, 0, 0);
   if Transaction = INVALID_HANDLE_VALUE then Exit;
   try
-    if not CheckProtocol(Transaction, True) then Exit;
+    if not CheckProtocol(Transaction, True, ExpandConstant('{app}'), '{#AppVersion}') then Exit;
     { Non-recursive leaf deletion only. The first failure rolls back the entire operation. }
     if RegDeleteKeyTransactedW(HKCU, ProtocolPath + '\shell\open\command', KEY_WOW64_64KEY, 0, Transaction, 0) <> 0 then Exit;
     if RegDeleteKeyTransactedW(HKCU, ProtocolPath + '\shell\open', KEY_WOW64_64KEY, 0, Transaction, 0) <> 0 then Exit;

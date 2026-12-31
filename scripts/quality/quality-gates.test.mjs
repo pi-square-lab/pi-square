@@ -1709,6 +1709,7 @@ describe("affected package selection", () => {
 		"installer/install-path.iss",
 		"installer/protocol.iss",
 		"installer/shortcuts.iss",
+		"installer/upgrade.iss",
 		"installer/wizard.iss",
 	])("单改安装器 %s 选中 Windows 合同", (name) => {
 		expect(createImpactTestPlan([`apps/desktop/build/${name}`])).toMatchObject({

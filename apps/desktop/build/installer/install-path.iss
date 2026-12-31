@@ -155,6 +155,10 @@ begin
     RegistrationAbsent(HKLM, KEY_WOW64_32KEY, UninstallKey);
 end;
 
+function UpgradeProblem(Target: String): String; forward;
+function BusyProblem: String; forward;
+procedure MovePrevious; forward;
+
 function TargetError(Target: String; var Available: Int64): String;
 var
   Total: Int64;
@@ -177,9 +181,11 @@ begin
       Overlaps(Target, AddBackslash(GetEnv('USERPROFILE')) + GetEnv('PI_SQUARE_CONFIG_DIR'))) then Exit;
   Result := CheckParents(Target, False);
   if Result <> '' then Exit;
-  if not InstallationAbsent then Result := CustomMessage('AlreadyInstalled')
-  else if not IsMissing(Target) then Result := CustomMessage('ExistingTarget')
-  else if not GetSpaceOnDisk64(Copy(Target, 1, 3), Available, Total) then Result := CustomMessage('UnsafeTarget')
+  if InstalledRoot <> '' then Result := UpgradeProblem(Target)
+  else if not InstallationAbsent then Result := CustomMessage('AlreadyInstalled')
+  else if not IsMissing(Target) then Result := CustomMessage('ExistingTarget');
+  if Result <> '' then Exit;
+  if not GetSpaceOnDisk64(Copy(Target, 1, 3), Available, Total) then Result := CustomMessage('UnsafeTarget')
   else if Available div MiB < {#RequiredMiB} then Result := CustomMessage('NoSpace');
 end;
 
@@ -190,6 +196,14 @@ var
 begin
   Target := ExpandConstant('{app}');
   Problem := TargetError(Target, Available);
+  if (Problem = '') and not MsiFamilyAbsent then Problem := CustomMessage('AlreadyInstalled');
+  if (Problem = '') and (InstalledRoot <> '') then begin
+    Problem := BusyProblem;
+    if Problem = '' then begin
+      MovePrevious;
+      Exit;
+    end;
+  end;
   if Problem = '' then Problem := CheckParents(Target, True);
   if Problem <> '' then RaiseException(Problem);
   if not CreateDir(Target) then RaiseException(CustomMessage('NotWritable'));

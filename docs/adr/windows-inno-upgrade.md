@@ -1,10 +1,16 @@
-# Windows Inno 安装族的升级与失败恢复（提案）
+# Windows Inno 安装族的升级与失败恢复
 
-状态：**待评审，尚未实施，不构成安装、签发或发布许可**。2026-12-30，限 Windows x64。前置：[独立候选与版本树](windows-candidate-layout.md)、[真实验收判据](../agent/durable-runtime/15-windows-lifecycle.md)。
+## 本地交互安装（2026-12-31，采用，限 Windows x64）
 
-## 问题
+允许用户手动运行新 EXE，对当前用户相同 AppId 的本地 Inno 安装原址修复或前进升级。不是后台更新、签名信任或发布许可。旧安装包本身不会获得此能力。静默模式仍只允许初装；不迁移 MSI、机器级安装或其他目录。注册位置、版本、卸载入口、普通文件、版本指针和既有协议身份必须一致，校验冲突、降级或程序占用时停止。快捷方式保持原状。
 
-[Inno 脚本](../../apps/desktop/build/installer.iss)只接收全新目标（交互可选位置，静默限默认目录）；[安装外壳](../../apps/desktop/native/windows-installer/main.go)不透传升级参数。[启动器](../../apps/desktop/native/windows-launcher/main.go)拒绝 `pending: true`，[候选预检](../../apps/desktop/scripts/verify-windows-update-trust.ts)按字节核对指针。应用内更新未开启。直接移除已有目录保护既不能证明目录归属，也不能在 B 失败后保证 A 仍可读数据。**当前 G0 EXE 不可用来启动升级。**
+放弃原地逐文件覆盖（会混合新旧资源）和先卸载（失败丢失恢复依据）。在安装互斥下先移出指针，再将旧程序移入同卷独占备份，载荷写入空版本目录，最后写指针。沿用 Inno 追加卸载日志；协议沿用原路径，只有验证旧归属后才在事务内更新版本。取消或安装写入失败在 Inno 撤销后尝试复原旧文件，不删除冲突文件；成功保留备份供人工恢复，不自动清理。断电、外部并发改写、Inno 提交后失败或新应用启动失败不承诺自动恢复。用户数据目录不参与替换。
+
+## 正式签名升级（2026-12-30，仍为提案）
+
+前置：[独立候选与版本树](windows-candidate-layout.md)、[真实验收判据](../agent/durable-runtime/15-windows-lifecycle.md)。以下门禁针对后续正式升级协调器，不适用于上述手动本地重装。
+
+原始 [Inno 脚本](../../apps/desktop/build/installer.iss) 只接收全新目标；[安装外壳](../../apps/desktop/native/windows-installer/main.go)不透传升级参数。[启动器](../../apps/desktop/native/windows-launcher/main.go)拒绝 `pending: true`，[候选预检](../../apps/desktop/scripts/verify-windows-update-trust.ts)按字节核对指针。应用内更新未开启。本地交互覆盖不提供正式版本的签发与健康回滚保证。
 
 ## 建议与备选
 

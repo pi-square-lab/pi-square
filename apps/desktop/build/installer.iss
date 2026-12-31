@@ -38,6 +38,7 @@ OutputBaseFilename=pi-square-{#AppVersion}-win-{#Arch}
 SetupIconFile={#SourceDir}\versions\{#AppVersion}\resources\build\icon.ico
 ; The runtime uses this Inno-only directory to leave protocol ownership with Setup.
 UninstallFilesDir={app}\uninstall-inno
+UninstallLogMode=append
 UninstallDisplayIcon={app}\pi-square.exe
 Compression=lzma2/max
 SolidCompression=no
@@ -98,7 +99,16 @@ english.LongTarget=Choose a shorter folder. The installation path can have at mo
 english.NoSpace=Not enough free space. Choose another drive or free up space.
 english.ExistingTarget=This folder already exists. Select a new folder. No existing files will be replaced.
 english.NotWritable=Choose a folder where your account can create files and folders.
-english.AlreadyInstalled=An installation or incomplete registration was found. Upgrades are not supported by this installer.
+english.AlreadyInstalled=The installation records or files do not match, or another installer type is present. Check pi-square in Windows Settings.
+english.RepairNow=&Reinstall
+english.UpgradeNow=&Upgrade
+english.ExistingLocation=Installation folder (current version: %1)
+english.KeepShortcuts=Keep existing shortcuts
+english.UpgradeNote=Exit pi-square, including tray and background processes. Setup keeps your data and saves a backup of the previous program next to the installation folder.
+english.Downgrade=A newer version is installed. Use the same or a newer version of the installer.
+english.AppBusy=Files are in use. Exit pi-square, including tray and background processes, and try again.
+english.BackupLocation=Previous program backup: %1
+english.RestoreFailed=The previous program could not be fully restored. Do not launch pi-square. Backup: %1
 english.LinkConflict=Cannot create the selected shortcut safely. Clear its checkbox or resolve the conflict.
 english.LinkFailed=pi-square was installed, but a requested shortcut could not be created. No existing shortcut was replaced.
 english.LinkRetained=A shortcut has changed or cannot be verified. It was left in place.
@@ -110,17 +120,17 @@ chinesesimplified.ProtocolRetained=无法确认 pi-square 协议仍归本次安�
 english.ProtocolRetained=Ownership of the pi-square protocol could not be verified or it could not be removed safely. The uninstaller left it unchanged.
 
 [Dirs]
-; ReserveTarget created this directory exclusively. Inno removes it only if empty.
+; Remove only empty directories on uninstall.
 Name: "{app}"; Flags: uninsalwaysuninstall
 Name: "{app}\versions"
 
 [Files]
-Source: "{#SourceDir}\pi-square.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\current.json"; DestDir: "{app}"; Flags: ignoreversion
 ; app.asar is already an archive. Keeping it uncompressed lets the outer blockmap
 ; reuse unchanged chunks instead of invalidating one large LZMA2 stream.
 Source: "{#SourceDir}\versions\{#AppVersion}\*"; DestDir: "{app}\versions\{#AppVersion}"; Excludes: "resources\app.asar"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#SourceDir}\versions\{#AppVersion}\resources\app.asar"; DestDir: "{app}\versions\{#AppVersion}\resources"; Flags: ignoreversion nocompression; AfterInstall: StageProtocol
+Source: "{#SourceDir}\versions\{#AppVersion}\resources\app.asar"; DestDir: "{app}\versions\{#AppVersion}\resources"; Flags: ignoreversion nocompression
+Source: "{#SourceDir}\pi-square.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\current.json"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: StageProtocol
 
 [Icons]
 ; Never let Inno overwrite or unconditionally uninstall a link in a shared shell folder.
@@ -134,6 +144,7 @@ Filename: "{app}\pi-square.exe"; Description: "{cm:LaunchProgram,pi-square}"; Fl
 #include "installer/protocol.iss"
 #include "installer/install-path.iss"
 #include "installer/shortcuts.iss"
+#include "installer/upgrade.iss"
 #include "installer/wizard.iss"
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -144,6 +155,7 @@ begin
   if Result <> '' then Exit;
   if not MsiFamilyAbsent then Result := CustomMessage('AlreadyInstalled')
   else if not ShortcutsAvailable then Result := CustomMessage('LinkConflict')
+  else if InstalledRoot <> '' then Result := BusyProblem
   else if not ProtocolAvailable then begin
     Log('pi-square protocol conflict: existing or inaccessible registration');
     Result := CustomMessage('ProtocolConflict');
@@ -152,14 +164,28 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssInstall then ReserveTarget;
+  if CurStep = ssInstall then begin
+    try
+      ReserveTarget;
+    except
+      SuppressibleMsgBox(GetExceptionMessage, mbError, MB_OK, IDOK);
+      Abort;
+    end;
+  end;
   if CurStep = ssPostInstall then begin
+    FilesCommitted := True;
     { Inno catches ssPostInstall exceptions after its own rollback boundary. Keep the
       launch action disabled and return a nonzero result even if no exception escapes. }
     if PendingProtocol = 0 then Exit;
     if not CommitTransaction(PendingProtocol) then begin
+      CloseHandle(PendingProtocol);
+      PendingProtocol := 0;
       Log('pi-square protocol conflict: registration could not be committed');
-      Exit;
+      { Inno has committed the files. Never replay a fresh registration or take over a changed handler. }
+      if InstalledRoot = '' then Exit;
+      StageProtocol;
+      if PendingProtocol = 0 then Exit;
+      if not CommitTransaction(PendingProtocol) then Exit;
     end;
     ProtocolCommitted := True;
     CloseHandle(PendingProtocol);
@@ -177,6 +203,8 @@ end;
 procedure DeinitializeSetup;
 begin
   if (PendingProtocol <> 0) and (PendingProtocol <> INVALID_HANDLE_VALUE) then CloseHandle(PendingProtocol);
+  if (BackupRoot <> '') and not FilesCommitted and not RestorePrevious then
+    SuppressibleMsgBox(FmtMessage(CustomMessage('RestoreFailed'), [BackupRoot]), mbError, MB_OK, IDOK);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
