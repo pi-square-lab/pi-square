@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { changedFiles } from "./lib.mjs";
 
 const PACKAGED_SMOKE_PATTERNS = [
+	/^apps\/desktop\/build\/installer(?:\.iss|\.zh-cn\.isl|\/[\w-]+\.iss)$/,
 	/^apps\/desktop\/(src\/main|src\/preload|scripts\/(prepare-pack\.js|windows-sandbox-(?:packaging|artifact|binaries|qa)\.|(?:verify|build|run)-inno-|desktop-build-environment\.mjs|mac-signing-config\.mjs|run-open-source-build\.mjs)|scripts\/desktop-packaging-layout\.mjs|scripts\/packaged-native-dependencies\.|vite\..*config\.|package\.json|wdio\.conf\.ts|e2e\/)/,
 	/^apps\/desktop\/scripts\/(after-pack|build-git-ssh|durable-package|packaged-resource-contract|verify-packaging-contract)(?:\.|$)/,
 	/^apps\/desktop\/native\/git-ssh\//,

@@ -105,6 +105,7 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 	...[
 		"build-inno-installer.mjs",
 		"build-inno-installer.node-test.mjs",
+		"inno-budget.node-test.mjs",
 		"verify-windows-packages.mjs",
 		"verify-windows-packages.node-test.mjs",
 		"windows-executable-branding.mjs",
@@ -125,7 +126,14 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 		"verify-inno-qa.mjs",
 		"verify-inno-qa.node-test.mjs",
 	].map((script) => [`apps/desktop/scripts/${script}`, [DESKTOP_WINDOWS_PACKAGING_TEST]]),
-	["apps/desktop/build/installer.iss", [DESKTOP_WINDOWS_PACKAGING_TEST]],
+	...[
+		"installer.iss",
+		"installer.zh-cn.isl",
+		"installer/install-path.iss",
+		"installer/protocol.iss",
+		"installer/shortcuts.iss",
+		"installer/wizard.iss",
+	].map((file) => [`apps/desktop/build/${file}`, [DESKTOP_WINDOWS_PACKAGING_TEST]]),
 	...[
 		"cli.go",
 		"go.sum",

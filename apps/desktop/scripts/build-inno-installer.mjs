@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -104,7 +104,34 @@ export function buildWindowsUpdateMetadata({
 export async function writeInnoVerificationManifest(sourceVersionDir, manifestPath, version) {
 	const files = await collectVerificationFiles(sourceVersionDir);
 	files.sort((left, right) => left.path.localeCompare(right.path));
-	await writeFile(manifestPath, `${JSON.stringify({ version, files }, null, 2)}\n`, "utf8");
+	const manifest = { version, files };
+	await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+	return manifest;
+}
+
+const MiB = 1024 * 1024;
+// 安装前不依赖选项状态。64 MiB 余量包括卸载程序、日志、两份快捷方式私有副本和文件系统开销。
+const installReserve = 64 * MiB;
+const uninstallFiles = ["unins000.exe", "unins000.dat", "unins000.msg", "desktop.lnk", "start-menu.lnk"];
+
+export async function innoInstallBudget(sourceDir, { version, files }) {
+	let bytes = installReserve;
+	let maxRelativePath = Math.max(...uninstallFiles.map((name) => `uninstall-inno/${name}`.length));
+	for (const name of ["pi-square.exe", "current.json"]) {
+		const file = await lstat(join(sourceDir, name));
+		if (!file.isFile() || file.nlink !== 1 || !file.size) throw new Error(`[build-inno] invalid root file: ${name}`);
+		bytes += file.size;
+		maxRelativePath = Math.max(maxRelativePath, name.length);
+	}
+	// Inno 的 Length 和 JS 的 length 均按 UTF-16 码元计；根目录后的分隔符由向导另计。
+	for (const { path, size } of files) {
+		if (!Number.isSafeInteger(size) || size < 0) throw new Error("[build-inno] invalid install budget size");
+		bytes += size;
+		maxRelativePath = Math.max(maxRelativePath, `versions/${version}/${path}`.length);
+	}
+	const requiredMiB = Math.ceil(bytes / MiB);
+	if (!Number.isSafeInteger(bytes) || requiredMiB > 0x7fffffff) throw new Error("[build-inno] install budget overflow");
+	return { maxRelativePath, requiredMiB };
 }
 
 export function compilerWorkPrefix(temp = tmpdir(), workspace = join(projectRoot, "../..")) {
@@ -133,7 +160,12 @@ async function main() {
 	assertAppUpdateConfig(sourceDir, version, publishConfig);
 	const fileName = `pi-square-${version}-win-${arch}.exe`;
 	const verificationManifestPath = join(releaseDir, `${fileName}.files.json`);
-	await writeInnoVerificationManifest(join(sourceDir, "versions", version), verificationManifestPath, version);
+	const manifest = await writeInnoVerificationManifest(
+		join(sourceDir, "versions", version),
+		verificationManifestPath,
+		version,
+	);
+	const { maxRelativePath, requiredMiB } = await innoInstallBudget(sourceDir, manifest);
 
 	const compiler = resolveInnoCompiler();
 	const compilerWorkDir = await mkdtemp(compilerWorkPrefix());
@@ -152,6 +184,8 @@ async function main() {
 				`/DSourceDir=${shortSourceDir}`,
 				`/DOutputDir=${innoOutputDir}`,
 				`/DArch=${arch}`,
+				`/DMaxRelativePath=${maxRelativePath}`,
+				`/DRequiredMiB=${requiredMiB}`,
 				installerScript,
 			],
 			{ stdio: "inherit" },

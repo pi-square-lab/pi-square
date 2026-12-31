@@ -1688,6 +1688,7 @@ describe("affected package selection", () => {
 		"verify-windows-packages.node-test.mjs",
 		"windows-version-layout.mjs",
 		"windows-version-layout.node-test.mjs",
+		"inno-budget.node-test.mjs",
 		"windows-sandbox-qa.mjs",
 		"windows-sandbox-qa.lock.json",
 		"windows-sandbox-artifact.mjs",
@@ -1700,6 +1701,20 @@ describe("affected package selection", () => {
 			runQuality: true,
 			selectionErrors: [],
 			targets: [],
+		});
+	});
+
+	it.each([
+		"installer.zh-cn.isl",
+		"installer/install-path.iss",
+		"installer/protocol.iss",
+		"installer/shortcuts.iss",
+		"installer/wizard.iss",
+	])("单改安装器 %s 选中 Windows 合同", (name) => {
+		expect(createImpactTestPlan([`apps/desktop/build/${name}`])).toMatchObject({
+			qualityTests: ["scripts/quality/desktop-windows-packaging.test.mjs"],
+			selectionErrors: [],
+			runQuality: true,
 		});
 	});
 

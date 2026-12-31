@@ -25,6 +25,7 @@ import {
 	packInstallerWithOverlay,
 } from "./windows-installer-shell.mjs";
 import { windowsSupplementalArtifactNames } from "./windows-packaging-contract.mjs";
+import { WINDOWS_SANDBOX_BINARY_NAMES } from "./windows-sandbox-packaging.mjs";
 
 test("ISCC keeps the 190-character versioned plugin path below MAX_PATH even with nested QA temp roots", () => {
 	const workspace = "D:/checkout/desktop-windows-acceptance";
@@ -102,19 +103,109 @@ test("records the built Windows platform tag in latest.yml metadata", () => {
 	assert.deepEqual(metadata.files, [{ url: "pi-square-1.2.3-win-x64.exe", sha512: "abc", size: 123 }]);
 });
 
-test("requires a fresh per-user QA target and rejects reparse points before writing", async () => {
-	const installerScript = await readFile(join(import.meta.dirname, "..", "build", "installer.iss"), "utf8");
-	assert.match(installerScript, /^PrivilegesRequired=lowest\r?$/m);
-	assert.match(installerScript, /^RedirectionGuard=yes\r?$/m);
-	assert.match(installerScript, /^CloseApplications=no\r?$/m);
-	assert.match(installerScript, /function PrepareToInstall[\s\S]*IsFreshTarget\(ExpandConstant\('\{app\}'\)\)/);
-	assert.match(installerScript, /FILE_ATTRIBUTE_REPARSE_POINT/);
-	assert.match(installerScript, /CompareText\(Target, ExpandConstant\('\{localappdata\}\\Programs\\pi-square'\)\)/);
-	assert.match(installerScript, /^DisableDirPage=yes\r?$/m);
+const build = join(import.meta.dirname, "..", "build");
+const entry = await readFile(join(build, "installer.iss"), "utf8");
+// Follow the actual includes, so an omitted module cannot pass by existing on disk.
+const includes = new Map();
+for (const [, file] of entry.matchAll(/^#include "([^"]+)"/gm)) {
+	includes.set(file, await readFile(join(build, file.replaceAll("\\", "/")), "utf8"));
+}
+const script = entry.replace(/^#include "([^"]+)"/gm, (_, file) => includes.get(file));
+const protocolScript = async () => script;
+
+test("交互安装集中展示位置和选项，静默模式不改变默认位置", () => {
+	for (const rule of [
+		"PrivilegesRequired=lowest",
+		"RedirectionGuard=yes",
+		"CloseApplications=no",
+		"RestartApplications=no",
+		"DisableDirPage=no",
+		"UsePreviousAppDir=no",
+		"DisableReadyPage=yes",
+		"UsePreviousTasks=no",
+		"AllowNetworkDrive=no",
+		"AllowUNCPath=no",
+	])
+		assert.ok(entry.split(/\r?\n/).includes(rule), rule);
+	assert.match(script, /DirEdit\.OnChange := @RefreshSettings/);
+	assert.match(script, /BrowseForFolder[\s\S]*AddBackslash\(Selected\) \+ 'pi-square'/);
+	assert.match(script, /DirEdit\.Text := DefaultTarget/);
+	assert.match(script, /WizardSilent and \(CompareText\(Target, DefaultTarget\) <> 0\)/);
+	assert.match(script, /Filename: "\{app\}\\pi-square.exe";.*postinstall skipifsilent/);
+	for (const key of ["DIR", "LOADINF", "PI_SQUARE_UPDATE", "TENGENUPDATE"])
+		assert.ok(script.includes(`{param:${key}|}`));
 });
 
-// 只检查 Inno 源码合同；此处不运行安装器或访问系统登记。真实行为留给 W1/W4 隔离客体。
-const protocolScript = async () => readFile(join(import.meta.dirname, "..", "build", "installer.iss"), "utf8");
+test("先检查全部路径分量，再检查物理父目录、安装登记及空间，写入前独占新根", () => {
+	assert.match(script, /function TargetError[\s\S]*ValidTargetName\(Target\)[\s\S]*CheckParents\(Target/);
+	for (const guard of [
+		"FILE_ATTRIBUTE_REPARSE_POINT",
+		"GetDriveTypeW",
+		"GetFinalPathNameByHandleW",
+		"GetSpaceOnDisk64",
+		"{#MaxRelativePath}",
+		"{#RequiredMiB}",
+		"UninstallKey",
+		"sandbox-state",
+		".pi-square-owner.json",
+		"tengen",
+	])
+		assert.ok(script.includes(guard), guard);
+	assert.match(script, /function PrepareToInstall[\s\S]*TargetError\(ExpandConstant\('\{app\}'\)/);
+	assert.match(script, /ssInstall then[\s\S]*ReserveTarget/);
+	assert.match(script, /procedure ReserveTarget[\s\S]*TargetError\([\s\S]*CreateDir\(Target\)/);
+});
+
+test("桌面和开始菜单独立主动勾选，不由任务记忆、静默安装或无图标模式开启", () => {
+	assert.doesNotMatch(entry, /^\[Tasks\]|^Name: "\{(?:group|autodesktop|userdesktop|userprograms)\}/im);
+	const links = entry.split(/\r?\n/).filter((line) => line.includes("AppUserModelID:"));
+	assert.equal(links.length, 2);
+	for (const [id, option] of [
+		["desktop", "Desktop"],
+		["start-menu", "StartMenu"],
+	]) {
+		const link = links.find((line) => line.includes(`{app}\\uninstall-inno\\${id}"`));
+		assert.ok(link?.includes(`Check: Want${option}`));
+		assert.ok(link.includes('Filename: "{app}\\pi-square.exe"'));
+		assert.ok(script.includes(`${option}Option := ShortcutOption(`));
+		assert.ok(script.includes(`Result := ShortcutsAllowed and ${option}Option.Checked`));
+	}
+	assert.match(script, /function ShortcutOption[\s\S]*Result.Checked := False/);
+	assert.match(script, /not WizardSilent[\s\S]*not WizardForm.NoIconsCheck.Checked/);
+	assert.match(script, /ssPostInstall[\s\S]*CommitTransaction\(PendingProtocol\)[\s\S]*PublishShortcuts/);
+	assert.match(script, /usUninstall[\s\S]*RemoveOwnedShortcuts/);
+	assert.match(script, /CREATE_NEW/);
+	assert.match(script, /ShortcutIdentity[\s\S]*GetSHA256OfStream\(Stream\)/);
+	assert.match(script, /ShortcutIdentity\(Handle, Path\) = Identity\) then\s*Result := DeleteOpenLink\(Handle\)/);
+});
+
+test("安装缺件或协议提交失败不能进入可启动的成功状态", () => {
+	assert.match(entry, /^ChangesAssociations=yes$/m);
+	assert.match(entry, /^Filename: .*postinstall skipifsilent; Check: InstallationReady$/m);
+	assert.match(script, /function GetCustomSetupExitCode[\s\S]*not InstallationReady then Result := 10/);
+	assert.match(script, /wpFinished[\s\S]*not InstallationReady[\s\S]*Incomplete/);
+	assert.match(script, /procedure StageProtocol[\s\S]*not RequiredFilesPresent[\s\S]*CreateTransaction/);
+	for (const name of WINDOWS_SANDBOX_BINARY_NAMES) assert.ok(script.includes(`HasPayloadFile(Sandbox + '${name}')`));
+	assert.match(script, /ssPostInstall[\s\S]*CommitTransaction\(PendingProtocol\)[\s\S]*ProtocolCommitted := True/);
+});
+
+test("等价的环境路径也受保护，并拒绝同一产品现有 MSI 安装", () => {
+	assert.ok(script.includes("StringChangeEx(Right, '/', '\\', True)"));
+	assert.match(script, /AddBackslash\(ExpandFileName\(Right\)\)/);
+	assert.match(script, /MsiEnumRelatedProductsW\('\{7F2AB559-086C-4C5B-9C41-2456ED39BCC8\}'/);
+});
+
+test("可见安装文案均有中英文且无悬空自定义消息", async () => {
+	const messages = await readFile(join(build, "installer.zh-cn.isl"), "utf8");
+	const keys = new Set(Array.from(script.matchAll(/CustomMessage\('([A-Za-z0-9]+)'\)/g), (m) => m[1]));
+	assert.ok(keys.has("InstallNow") && keys.has("SpaceAvailable"));
+	for (const key of keys) {
+		assert.match(script, new RegExp(`^english\\.${key}=.+`, "m"));
+		assert.ok(script.includes(`chinesesimplified.${key}=`) || messages.includes(`\n${key}=`), key);
+	}
+});
+
+// 只检查 Inno 源码合同；真实行为留给 W1/W4 隔离客体。
 
 test("protocol: pre-existing or unreadable user and machine registrations stop setup before writing", async () => {
 	const script = await protocolScript();
@@ -175,7 +266,7 @@ test("protocol: only a fresh installation stages the registration and installati
 	assert.match(script, /Owner := '[^']*\{#AppVersion\}[^']*'[^;]*Info\.CreatedHigh[^;]*Info\.CreatedLow/);
 	assert.match(script, /^Source: .*app\.asar";[^\r\n]*AfterInstall: StageProtocol$/m);
 	assert.match(script, /procedure StageProtocol[\s\S]*not ProtocolAvailable[\s\S]*not CheckProtocol\(PendingProtocol, False\)/);
-	assert.match(script, /ssPostInstall[\s\S]*not CommitTransaction\(PendingProtocol\)[\s\S]*RaiseException/);
+	assert.match(script, /ssPostInstall[\s\S]*not CommitTransaction\(PendingProtocol\) then begin[^]*?Exit;\s*end;\s*ProtocolCommitted := True;/);
 	assert.match(script, /procedure DeinitializeSetup[\s\S]*CloseHandle\(PendingProtocol\)/);
 });
 
@@ -208,7 +299,7 @@ test("uses a pi-square-exclusive Inno AppId synced across installer.iss, Go shel
 });
 
 test("QA installer never writes bootstrap pointers, migrates or seeds an update store", async () => {
-	const installerScript = await readFile(join(import.meta.dirname, "..", "build", "installer.iss"), "utf8");
+	const installerScript = await protocolScript();
 	assert.doesNotMatch(installerScript, /home-pointer|SeedUpdaterDifferentialCache|GetUpdateVersionDirectory|UninstallDelete/i);
 	assert.match(installerScript, /UsePreviousAppDir=no/);
 	assert.doesNotMatch(installerScript, /3C18E870-2D54-4C2B-A7A6-3E4BD15F37EB/i);
