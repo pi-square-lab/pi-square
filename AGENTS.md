@@ -41,7 +41,7 @@ apps/*  (desktop / cli-host / docs-site / mobile / im-gateway / ssh-helper)
 
 开始非平凡任务前：
 
-1. 用 `git status --short` 确认工作区状态，保留用户和其他 Agent 的现有改动。
+1. 用 `git status --short --branch` 确认当前分支与工作区状态，遵守下文「Git 与并行工作区」的开发规则，保留用户和其他 Agent 的现有改动。
 2. 确认涉及的包和职责边界，完整阅读目标目录适用的最近一级 `AGENTS.md`。
 3. 阅读目标包的 `README.md`、相关 ADR，以及与任务直接相关的源码和测试，明确当前行为、设计意图和必须保持的不变量。
 4. 在编码前比较“直接修改”与“先重构再修改”两种方案，按照下文重构条件判断现有结构是否适合承载本次变化，并按照测试规则确定哪些风险必须由自动化测试覆盖。
@@ -260,6 +260,8 @@ Desktop 主进程部分目录还有更细规则；修改对应目录时必须继
 
 ## Git 与并行工作区
 
+- 默认在主工作区的 `dev` 分支开发。只有用户明确要求新建分支开发时，才新建开发分支。
+- 默认不使用 Git Worktree 隔离开发。只有用户明确要求使用 Git Worktree 时，才创建或使用额外工作树。新建分支和使用 Git Worktree 的授权互不替代。
 - 工作区可能同时包含用户或其他 Agent 的改动。不要覆盖、回退、移动或删除不是本次任务产生的变更。
 - 禁止使用 `git reset --hard`、`git checkout .`、`git clean -fd`、`git stash`、`git add .`、`git add -A` 和 `git commit --no-verify`。
 - 只有用户明确要求提交时才提交。暂存时逐个列出本次修改的具体路径，并在提交前用 `git status` 核对 staged 内容。
