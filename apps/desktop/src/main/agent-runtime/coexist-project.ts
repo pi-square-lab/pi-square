@@ -19,6 +19,7 @@ import {
 	DEFAULT_CONVERSATION_SESSION_DIR,
 	readConfigSync,
 } from "../config/desktop-config-store.js";
+import type { AdmissionAsk } from "../conversations/admission-window.js";
 import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { isConversationCwd, resolveSessionDirForCwd } from "../conversations/session-paths.js";
 import { mainT } from "../i18n/index.js";
@@ -39,6 +40,7 @@ import { coexistSkills } from "./coexist-skills.js";
 import { desktopDurableEntries } from "./durable-entries.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
+import { cancelOption, chooseProjectScope, projectChoice } from "./project-authorization.js";
 import { resolveLocalModel, sessionCatalogModel, sessionModelKey } from "./session-model.js";
 
 // 仅在独立确认后读取项目根的一份指令，不沿父目录或用户目录搜索。
@@ -115,6 +117,7 @@ function localModel(providers: ReturnType<typeof readModelsConfigSync>["provider
 
 // 单独选择跨服务范围，不能把同一服务的备选授权解释为允许向另一个账号发送历史。
 async function chooseService(
+	ask: AdmissionAsk | undefined,
 	window: BrowserWindow,
 	cwd: string,
 	primary: ReturnType<typeof selection>,
@@ -158,9 +161,9 @@ async function chooseService(
 		if (window.isDestroyed()) return;
 		const { name, id, baseUrl } = choice.selected;
 		const next = index + 1 < choices.length;
-		const { response } = await dialog.showMessageBox(window, {
-			type: "warning",
-			message: mainT("runtime.projectServiceConfirm"),
+		const decision = await projectChoice(window, ask, {
+			warning: true,
+			title: mainT("runtime.projectServiceConfirm"),
 			detail: mainT("runtime.projectServiceScope", {
 				cwd,
 				models,
@@ -168,16 +171,15 @@ async function chooseService(
 				model: `${name}/${id}`,
 				service: baseUrl,
 			}),
-			buttons: [
-				mainT("runtime.projectServiceKeep"),
-				mainT("runtime.projectServiceAllow"),
-				...(next ? [mainT("runtime.projectServiceNext")] : []),
+			options: [
+				{ id: "keep", label: mainT("runtime.projectServiceKeep"), next: true },
+				{ id: "allow", label: mainT("runtime.projectServiceAllow"), next: true },
+				...(next ? [{ id: "next", label: mainT("runtime.projectServiceNext"), next: true }] : []),
 			],
-			defaultId: 0,
-			cancelId: 0,
+			initial: "keep",
 		});
-		if (response === 1) return choice;
-		if (!next || response !== 2) return;
+		if (decision?.choice === "allow") return choice;
+		if (!next || decision?.choice !== "next") return;
 	}
 }
 
@@ -187,7 +189,12 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 }
 
 /** 目录来自窗口，只是申请目标；专项、未登记路径和对话子目录不能据此签发租约。 */
-export async function chooseInteractiveProject(window: BrowserWindow, cwd: string, modelKey?: string) {
+export async function chooseInteractiveProject(
+	window: BrowserWindow,
+	cwd: string,
+	ask: AdmissionAsk,
+	modelKey?: string,
+) {
 	try {
 		if (window.isDestroyed()) return;
 		if (
@@ -197,7 +204,7 @@ export async function chooseInteractiveProject(window: BrowserWindow, cwd: strin
 			(cwd !== DEFAULT_CONVERSATION_CWD && !readConfigSync().projects.some((p) => p.path === cwd))
 		)
 			throw new SessionAdmissionError("invalid-project");
-		return await chooseProject(window, cwd, modelKey);
+		return await chooseProject(window, { cwd, modelKey, ask });
 	} catch (cause) {
 		if (window.isDestroyed()) return;
 		if (cause instanceof SessionAdmissionError) throw cause;
@@ -205,8 +212,9 @@ export async function chooseInteractiveProject(window: BrowserWindow, cwd: strin
 	}
 }
 
-async function chooseProject(window: BrowserWindow, requestedCwd?: string, requestedModel?: string) {
-	const interactive = requestedCwd !== undefined;
+async function chooseProject(window: BrowserWindow, request?: { cwd: string; modelKey?: string; ask: AdmissionAsk }) {
+	const { cwd: requestedCwd, modelKey: requestedModel, ask } = request ?? {};
+	const interactive = !!request;
 	const conversation = interactive && requestedCwd === DEFAULT_CONVERSATION_CWD;
 	if (app.name !== APP_RUNTIME_NAME) throw new Error("Unexpected desktop identity");
 	isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath);
@@ -261,113 +269,31 @@ async function chooseProject(window: BrowserWindow, requestedCwd?: string, reque
 		throw new Error("Unsupported dedicated workflow protocol");
 	const canChooseTeam =
 		localProject && !selected.headers && selected.api === "openai-responses" && !selected.definition.reasoning;
-	const confirmation = await dialog.showMessageBox(window, {
-		type: "question",
-		message: mainT(conversation ? "runtime.conversationConfirm" : "runtime.confirmManagedProject"),
-		detail: conversation
-			? mainT("runtime.conversationScope", { model: `${name}/${id}`, endpoint: baseUrl })
+	const target = { cwd, model: `${name}/${id}`, endpoint: baseUrl };
+	const scope = await chooseProjectScope(window, ask, target, {
+		conversation,
+		localProject,
+		canChooseTeam,
+		canPreselect:
+			!conversation && !scheduling && !batching && !installed && !remote && (!interactive || canChooseTeam),
+		resumeOnly,
+		provision: !!installed || !!remote,
+		nativeDetail: interactive
+			? ""
 			: remote
-				? mainT("runtime.remoteScope", { cwd, host: remote.endpoint, model: `${name}/${id}`, endpoint: baseUrl })
+				? mainT("runtime.remoteScope", { ...target, host: remote.endpoint })
 				: installed
-					? mainT("runtime.contentScope", {
-							cwd,
-							model: `${name}/${id}`,
-							endpoint: baseUrl,
-							version: installed.version,
-							root: installed.root,
-						})
-					: [
-							resumeOnly && mainT("runtime.managedCreationPaused"),
-							mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
-						]
+					? mainT("runtime.contentScope", { ...target, version: installed.version, root: installed.root })
+					: [resumeOnly && mainT("runtime.managedCreationPaused"), mainT("runtime.managedProjectScope", target)]
 							.filter(Boolean)
 							.join("\n\n"),
-		buttons: [
-			mainT("runtime.useManagedProject"),
-			mainT("runtime.cancelManagedProject"),
-			...(localProject ? [mainT("runtime.workspaceTools"), mainT("runtime.connectedProjectTools")] : []),
-			...(canChooseTeam ? [mainT("runtime.teamTextChoice")] : []),
-		],
-		...(installed || remote
-			? { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }
-			: !conversation &&
-				!scheduling &&
-				!batching && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
-		defaultId: 1,
-		cancelId: 1,
 	});
-	const useFiles = localProject && confirmation.response === 2;
-	const useConnected = localProject && confirmation.response === 3;
-	const teamRequested = canChooseTeam && confirmation.response === 4;
-	if ((!useFiles && !useConnected && !teamRequested && confirmation.response !== 0) || window.isDestroyed()) return;
-	// Team 仅获得所选模型的文本权限，不能因普通项目启用工具而继承它们。
-	const teamAllowed =
-		teamRequested &&
-		(
-			await dialog.showMessageBox(window, {
-				type: "question",
-				message: mainT("runtime.teamTextConfirm"),
-				detail: mainT("runtime.teamTextScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
-				buttons: [mainT("runtime.teamTextDecline"), mainT("runtime.teamTextAllow")],
-				defaultId: 0,
-				cancelId: 0,
-			})
-		).response === 1;
-	if (window.isDestroyed()) return;
+	if (!scope || window.isDestroyed()) return;
+	const { teamAllowed, files, dynamic, command: answer } = scope;
 	const team = teamAllowed ? await import("../agent-teams/managed-team-project.js") : undefined;
-	const provisionOption = !resumeOnly && { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false };
-	const connected = useConnected
-		? await dialog.showMessageBox(window, {
-				type: "question",
-				message: mainT("runtime.connectedProjectTools"),
-				detail: mainT("runtime.connectedToolsScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
-				buttons: [
-					mainT("runtime.connectedPlugins"),
-					mainT("runtime.cancelManagedProject"),
-					mainT("runtime.connectedMcp"),
-				],
-				...provisionOption,
-				defaultId: 1,
-				cancelId: 1,
-			})
-		: undefined;
-	if (connected && (window.isDestroyed() || (connected.response !== 0 && connected.response !== 2))) return;
-	const dynamic = connected && {
-		source: connected.response === 0 ? ("plugin" as const) : ("mcp" as const),
-		provision: !resumeOnly && !!connected.checkboxChecked,
-	};
-	const files = useFiles
-		? await dialog.showMessageBox(window, {
-				type: "question",
-				message: mainT("runtime.workspaceTools"),
-				detail: mainT("runtime.workspaceScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
-				...provisionOption,
-				buttons: [
-					mainT("runtime.workspaceReadCreate"),
-					mainT("runtime.cancelManagedProject"),
-					mainT("runtime.workspaceEditable"),
-					mainT("runtime.workspaceCommands"),
-				],
-				defaultId: 1,
-				cancelId: 1,
-			})
-		: undefined;
-	if (files && (![0, 2, 3].includes(files.response) || window.isDestroyed())) return;
-	const commands = files?.response === 3;
-	const edit = commands || files?.response === 2 ? true : undefined;
+	const edit = scope.edit ? true : undefined;
 	let command: { windowsSandboxHostPath: string; shellPath: string; background?: true } | undefined;
-	if (commands) {
-		const answer = await dialog.showMessageBox(window, {
-			type: "warning",
-			message: mainT("runtime.workspaceCommands"),
-			detail: mainT("runtime.workspaceCommandScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
-			checkboxLabel: mainT("runtime.workspaceBackgroundOptIn"),
-			checkboxChecked: false,
-			buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
-			defaultId: 1,
-			cancelId: 1,
-		});
-		if (answer.response !== 0 || window.isDestroyed()) return;
+	if (answer) {
 		// 项目选择早于后台预热，不能把尚未探测当作平台不可用。
 		await assertSandboxAvailableForMode("sandbox", async () => "sandbox");
 		if (window.isDestroyed()) return;
@@ -375,31 +301,31 @@ async function chooseProject(window: BrowserWindow, requestedCwd?: string, reque
 		if (
 			platform.status !== "available" ||
 			platform.backend !== "windows-host" ||
-			(answer.checkboxChecked && !platform.features?.processTreeKill) ||
+			(answer.checked && !platform.features?.processTreeKill) ||
 			!platform.binaryPath ||
 			!process.env.SystemRoot
 		)
 			throw new Error(mainT("runtime.commandUnavailable"));
 		command = {
 			windowsSandboxHostPath: await realpath(platform.binaryPath),
-			...(answer.checkboxChecked && { background: true as const }),
+			...(answer.checked && { background: true as const }),
 			shellPath: await realpath(
 				join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
 			),
 		};
 	}
-	if ((scheduling || batching) && confirmation.checkboxChecked) throw new Error("Unsupported managed tools");
+	if ((scheduling || batching) && scope.checked) throw new Error("Unsupported managed tools");
 	const content = installed && {
 		version: installed.version,
-		provision: !!confirmation.checkboxChecked,
+		provision: scope.checked,
 		connect: contentOperations,
 	};
-	const wantsMcp = !conversation && !useFiles && !dynamic && !remote && !content && confirmation.checkboxChecked;
+	const wantsMcp = !conversation && !files && !dynamic && !remote && !content && scope.checked;
 	if (wantsMcp && selected.headers) throw rejection(interactive, "invalid-headers", "Unsupported MCP headers");
 	if (wantsMcp && (selected.api !== "openai-responses" || selected.definition.reasoning))
 		throw new Error("Unsupported preselected MCP protocol");
 	if (wantsMcp && boundFileDigest(cwd, "desktop-text") !== root) throw new Error("Desktop binding changed");
-	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd, resumeOnly) : undefined;
+	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd, resumeOnly, ask) : undefined;
 	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
 	const registered = registry.find(name, id);
@@ -435,96 +361,84 @@ async function chooseProject(window: BrowserWindow, requestedCwd?: string, reque
 	const plain = choices.filter((m) => !m.reasoning);
 	const hasReasoningOptions = plain.length < choices.length;
 	const offerPlain = hasReasoningOptions && plain.length > 0;
-	const defaultId = Number(choices.length > 0) + Number(offerPlain);
+	const customize = localProject && !mcp && scope.customize;
 	const names = (items: typeof choices) => [model, ...items].map((m) => `${m.provider}/${m.id}`).join("\n");
-	const grant =
-		localProject && !mcp
-			? await dialog.showMessageBox(window, {
-					type: "question",
-					message: mainT(choices.length ? "runtime.projectModels" : "runtime.projectCompressionConfirm"),
-					detail: [
-						mainT(choices.length ? "runtime.projectModelsScope" : "runtime.projectDefaultScope", {
-							cwd,
-							models: names(choices),
-							endpoint: baseUrl,
-						}),
-						...(hasReasoningOptions
-							? [
-									mainT("runtime.projectReasoningOptions", {
-										models: choices
-											.filter((m) => m.reasoning)
-											.map((m) => `${m.provider}/${m.id}`)
-											.join("\n"),
-									}),
-								]
-							: []),
-						mainT("runtime.projectCompressionScope"),
-					].join("\n\n"),
-					checkboxLabel: mainT("runtime.projectCompression"),
-					checkboxChecked: true,
-					buttons: [
-						...(choices.length ? [mainT("runtime.projectModelsAllow")] : []),
-						...(offerPlain ? [mainT("runtime.projectPlainAlternates")] : []),
-						mainT("runtime.projectDefaultOnly"),
-						mainT("runtime.cancelManagedProject"),
-					],
-					defaultId,
-					cancelId: defaultId + 1,
-				})
-			: undefined;
-	if (window.isDestroyed() || (grant && (grant.response < 0 || grant.response > defaultId))) return;
-	const additionalModels =
-		choices.length && grant?.response === 0 ? choices : offerPlain && grant?.response === 1 ? plain : undefined;
+	const grant = customize
+		? await projectChoice(window, ask, {
+				title: mainT(choices.length ? "runtime.projectModels" : "runtime.projectCompressionConfirm"),
+				detail: [
+					mainT(choices.length ? "runtime.projectModelsScope" : "runtime.projectDefaultScope", {
+						cwd,
+						models: names(choices),
+						endpoint: baseUrl,
+					}),
+					...(hasReasoningOptions
+						? [
+								mainT("runtime.projectReasoningOptions", {
+									models: choices
+										.filter((m) => m.reasoning)
+										.map((m) => `${m.provider}/${m.id}`)
+										.join("\n"),
+								}),
+							]
+						: []),
+					mainT("runtime.projectCompressionScope"),
+				].join("\n\n"),
+				checkbox: { label: mainT("runtime.projectCompression"), checked: true },
+				options: [
+					...(choices.length ? [{ id: "all", label: mainT("runtime.projectModelsAllow"), next: true }] : []),
+					...(offerPlain ? [{ id: "plain", label: mainT("runtime.projectPlainAlternates"), next: true }] : []),
+					{ id: "current", label: mainT("runtime.projectDefaultOnly"), next: true },
+					cancelOption(),
+				],
+				initial: "current",
+			})
+		: undefined;
+	if (window.isDestroyed() || (customize && !grant)) return;
+	const additionalModels = grant?.choice === "all" ? choices : grant?.choice === "plain" ? plain : undefined;
 	const plainScope = !model.reasoning && !additionalModels?.some((m) => m.reasoning);
 	const extra =
-		localProject && !mcp && plainScope
-			? await chooseService(window, cwd, selected, names(additionalModels ?? []))
+		customize && plainScope
+			? await chooseService(ask, window, cwd, selected, names(additionalModels ?? []))
 			: undefined;
 	if (window.isDestroyed()) return;
 	const models = names([...(additionalModels ?? []), ...(extra ? [extra.model] : [])]);
 	const endpoints = extra ? `${baseUrl}\n${extra.selected.baseUrl}` : baseUrl;
 	const allowReview = plainScope && !extra;
-	const contextGrant =
-		localProject && !mcp
-			? await dialog.showMessageBox(window, {
-					type: "question",
-					message: mainT("runtime.projectContextConfirm"),
-					...(allowReview && { checkboxLabel: mainT("runtime.projectChildOptIn"), checkboxChecked: false }),
-					detail: mainT("runtime.projectContextScope", {
-						cwd,
-						models,
-						endpoint: endpoints,
-					}),
-					buttons: [
-						mainT("runtime.projectContextAllow"),
-						mainT("runtime.projectContextLimited"),
-						mainT("runtime.cancelManagedProject"),
-					],
-					defaultId: 1,
-					cancelId: 2,
-				})
-			: undefined;
-	if (window.isDestroyed() || (contextGrant && ![0, 1].includes(contextGrant.response))) return;
-	const effects =
-		contextGrant?.response === 0 && dynamic?.source === "plugin"
-			? await dialog.showMessageBox(window, {
-					type: "question",
-					message: mainT("runtime.projectEffectsConfirm"),
-					detail: mainT("runtime.projectEffectsScope", { cwd }),
-					checkboxLabel: mainT("runtime.projectEffectsOptIn"),
-					checkboxChecked: false,
-					buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
-					defaultId: 0,
-					cancelId: 1,
-				})
-			: undefined;
-	if (window.isDestroyed() || (effects && effects.response !== 0)) return;
+	const contextGrant = customize
+		? await projectChoice(window, ask, {
+				title: mainT("runtime.projectContextConfirm"),
+				checkbox: allowReview
+					? { label: mainT("runtime.projectChildOptIn"), checked: false, choices: ["context"] }
+					: undefined,
+				detail: mainT("runtime.projectContextScope", { cwd, models, endpoint: endpoints }),
+				options: [
+					{ id: "context", label: mainT("runtime.projectContextAllow"), next: dynamic?.source === "plugin" },
+					{ id: "limited", label: mainT("runtime.projectContextLimited") },
+					cancelOption(),
+				],
+				initial: "limited",
+			})
+		: undefined;
+	if (window.isDestroyed() || (customize && !contextGrant)) return;
+	const offerEffects = contextGrant?.choice === "context" && dynamic?.source === "plugin";
+	const effects = offerEffects
+		? await projectChoice(window, ask, {
+				title: mainT("runtime.projectEffectsConfirm"),
+				detail: mainT("runtime.projectEffectsScope", { cwd }),
+				checkbox: { label: mainT("runtime.projectEffectsOptIn"), checked: false },
+				options: [{ id: "continue", label: mainT("runtime.useManagedProject") }, cancelOption()],
+				initial: "continue",
+			})
+		: undefined;
+	if (window.isDestroyed() || (offerEffects && !effects)) return;
+	ask?.finish();
 	const productContext =
-		contextGrant?.response === 0
+		contextGrant?.choice === "context"
 			? {
 					...(await captureProjectContext(cwd, root)),
-					...(effects?.checkboxChecked && { pluginEffects: true as const }),
-					...(allowReview && contextGrant.checkboxChecked && { manualChildren: true as const }),
+					...(effects?.checked && { pluginEffects: true as const }),
+					...(allowReview && contextGrant.checked && { manualChildren: true as const }),
 				}
 			: undefined;
 	if (window.isDestroyed()) return;
@@ -644,7 +558,7 @@ async function chooseProject(window: BrowserWindow, requestedCwd?: string, reque
 			desktopText: {
 				verify,
 				projectFamilies: localProject && !mcp ? true : undefined,
-				autoCompaction: grant?.checkboxChecked ? true : undefined,
+				autoCompaction: localProject && !mcp && (grant?.checked ?? true) ? true : undefined,
 				productContext,
 				dynamic,
 				async confirmOperation(detail, signal) {
@@ -667,9 +581,9 @@ async function chooseProject(window: BrowserWindow, requestedCwd?: string, reque
 					resolveCredential: async (signal) => readCredential(extra.selected.credentialRef, signal),
 				},
 				mcp,
-				workspace: files && { provision: !resumeOnly && !!files.checkboxChecked, edit, command, commandTempRoot },
+				workspace: files && { provision: !resumeOnly && files.checked, edit, command, commandTempRoot },
 				content,
-				remote: remote && { connect: remote.connect, provision: !!confirmation.checkboxChecked },
+				remote: remote && { connect: remote.connect, provision: scope.checked },
 				async showPendingOperations(count, references) {
 					if (window.isDestroyed()) return;
 					await dialog.showMessageBox(window, {

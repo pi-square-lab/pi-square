@@ -242,7 +242,7 @@
   "reset": "Reset",
   "sandbox": {
     "title": "Default sandbox mode",
-    "description": "Tool access scope used when a new session has no specific setting; does not affect open sessions"
+    "description": "Applies only to new sessions that allow a choice of execution mode. Managed local sessions always use the sandbox. Open sessions aren’t affected."
   },
   "fullAccess": "Full access",
   "useSandbox": "Use sandbox",
@@ -1267,7 +1267,7 @@
   "webTerminal": "Web Terminal",
   "themeTitle": "Theme",
   "settings": "Settings",
-  "sandboxDescription": "New session tool access scope; does not affect open sessions",
+  "sandboxDescription": "Applies only to new sessions that allow a choice of execution mode. Managed local sessions always use the sandbox. Open sessions aren’t affected.",
   "linkOpenTarget": "Open links in",
   "linkOpenTargetDescription": "Where links in conversations open. Right-click a link or ⌘/Ctrl-click it to use the other option",
   "linkOpenTargetBuiltin": "pi-square browser",

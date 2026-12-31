@@ -14,6 +14,7 @@ export function NewSessionHistoryButton({ request }: { readonly request: Session
 	const { t } = useTranslation(["chat", "project"]);
 	const { reloadAuthorizedSessions } = useProjectActions();
 	const [loading, setLoading] = useState(false);
+	const [awaitingAdmission, setAwaitingAdmission] = useState(false);
 	const pending = useRef<AbortController | null>(null);
 	useEffect(() => () => pending.current?.abort(), []);
 
@@ -34,6 +35,8 @@ export function NewSessionHistoryButton({ request }: { readonly request: Session
 				scenario,
 				...(sessionPath !== undefined && { sessionPath }),
 				...(modelKey && { modelKey }),
+			}, (visible) => {
+				if (!signal.aborted) setAwaitingAdmission(visible);
 			});
 			if (signal.aborted || result.status === "cancelled") return;
 			if (result.status === "blocked") {
@@ -53,7 +56,10 @@ export function NewSessionHistoryButton({ request }: { readonly request: Session
 			if (!signal.aborted) showToast({ variant: "error", message: sessionOpenErrorMessage(error) });
 		} finally {
 			pending.current = null;
-			if (!signal.aborted) setLoading(false);
+			if (!signal.aborted) {
+				setAwaitingAdmission(false);
+				setLoading(false);
+			}
 		}
 	}
 
@@ -73,7 +79,7 @@ export function NewSessionHistoryButton({ request }: { readonly request: Session
 					? "icon-[solar--refresh-linear] h-3.5 w-3.5 animate-spin"
 					: "icon-[solar--history-linear] h-3.5 w-3.5"}
 			/>
-			{t("chat:sessionOpenFailed.loadHistory")}
+			{awaitingAdmission ? t("chat:executionModeSelector.waitingForHistory") : t("chat:sessionOpenFailed.loadHistory")}
 		</Button>
 	);
 }

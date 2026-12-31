@@ -152,6 +152,25 @@
 		"running": "Clearing stopped because sessions are running. Stop them before trying again.",
 		"incomplete": "Some sessions are protected or could not be deleted. Refresh the list to see which sessions remain."
 	},
+	"admission": {
+		"title": "Allow this project to use the selected model?",
+		"confirm": "Confirm access",
+		"next": "Next",
+		"back": "Back",
+		"project": "Project",
+		"model": "Model",
+		"service": "Service",
+		"scope": "Access",
+		"duration": "Until you quit · Sandbox only",
+		"waiting": "Verifying access…",
+		"text": "Chat only",
+		"chatDetail": "Sending a message shares mode instructions, chat text and history with this service. Charges may vary by reasoning level. Ordinary chats cannot access project files, tools or teams.",
+		"detail": "Sending shares mode instructions, messages and history with this service. Charges may vary by reasoning level. Tool reasoning goes only to the original model. Pasted images share file names only.\nCoding and work modes grant no tools. Files, plugins and background tasks are off by default. No legacy chats are read. To reopen history, choose the original scope.",
+		"preselect": "Also preselect one local MCP tool (work mode only)",
+		"commands": "Allow sandbox command requests with approval before each run",
+		"custom": "Customize models, compaction and project context",
+		"defaults": "Defaults: current model and mode instructions only. Auto-compaction follows desktop settings. Summaries and retries may cost extra."
+	},
 	"runtime": {
 		"selectManagedProject": "Choose a local project already added to pi-square",
 		"canaryCredential": "Create a test credential for this local Canary run?",

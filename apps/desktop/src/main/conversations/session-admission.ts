@@ -4,6 +4,7 @@ import type { BrowserWindow } from "electron";
 import type { SessionAdmissionRequest, SessionAdmissionResult } from "../../shared/session-admission.js";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { DEFAULT_CONVERSATION_CWD } from "../config/desktop-config-store.js";
+import { withAdmissionWindow } from "./admission-window.js";
 
 function isTarget(value: unknown): value is SessionAdmissionRequest {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -53,7 +54,9 @@ export async function prepareSessionAdmission(
 			const { chooseInteractiveProject } = await import("../agent-runtime/coexist-project.js");
 			const window = owner();
 			if (!window || window.isDestroyed()) return;
-			return chooseInteractiveProject(window, target.cwd, target.modelKey);
+			return withAdmissionWindow(window, target.cwd, (ask) =>
+				chooseInteractiveProject(window, target.cwd, ask, target.modelKey),
+			);
 		},
 		release,
 		target.modelKey,

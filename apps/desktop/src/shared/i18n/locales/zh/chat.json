@@ -624,6 +624,11 @@
 		}
 	},
 	"executionModeSelector": {
+		"managedProject": "本机项目仅支持沙盒受限，不能切换到完全访问。首次授权时可选择项目文件、命令或插件。若要更改同一项目和模型的授权范围，请退出应用后重新打开。",
+		"managedConversation": "普通对话仅支持沙盒受限，不能切换到完全访问，也不开放项目文件和命令。",
+		"managedSandboxUnavailable": "需要本机沙盒的工具暂不可用，仍可发送纯文本消息。",
+		"waitingForAccess": "等待授权后发送",
+		"waitingForHistory": "等待授权后加载历史",
 		"remoteRead": {
 			"label": "目录只读",
 			"title": "每次批准后才能查询顶层清单。远端没有本机沙盒。"

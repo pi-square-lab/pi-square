@@ -112,6 +112,7 @@ export interface ActiveSession {
  */
 export interface PendingSessionCreation {
 	cwd: string;
+	awaitingAdmission?: boolean;
 	interactionId: string;
 }
 

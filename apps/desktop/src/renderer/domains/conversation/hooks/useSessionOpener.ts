@@ -458,12 +458,22 @@ export function useSessionOpener(): SessionOpenerController {
 				let effectiveMode = executionMode;
 				if (localScenario) {
 					if (executionMode === "full-access") throw new Error(i18n.t("chat:sessionOpenFailed.sandboxRequired"));
-					const admission = await window.piSquare.session.prepare({
-						cwd,
-						scenario: localScenario,
-						...(sessionPath !== undefined && { sessionPath }),
-						...(selectedModelKey && { modelKey: selectedModelKey }),
-					});
+					const admission = await window.piSquare.session.prepare(
+						{
+							cwd,
+							scenario: localScenario,
+							...(sessionPath !== undefined && { sessionPath }),
+							...(selectedModelKey && { modelKey: selectedModelKey }),
+						},
+						(visible) => {
+							if (!navigateBeforeCreate || myOpenToken !== getOpenSessionToken()) return;
+							setPendingSessionCreation((current) =>
+								current?.cwd === cwd && current.interactionId === (interactionId ?? "")
+									? { ...current, awaitingAdmission: visible }
+									: current,
+							);
+						},
+					);
 					if (myOpenToken !== getOpenSessionToken() || admission.status === "cancelled") {
 						historyWindow?.dispose();
 						finishCancelledOpen();

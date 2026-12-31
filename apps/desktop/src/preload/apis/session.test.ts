@@ -11,6 +11,24 @@ describe("createSessionApi trace propagation", () => {
 		await expect(session.prepare(input)).resolves.toEqual({ status: "cancelled" });
 		expect(invoke.mock.calls).toEqual([["pi-square:session:prepare", input]]);
 	});
+	it("授权窗只提示对应目录，提前失败也会清除等待状态并取消订阅", async () => {
+		const channel = "pi-square:session:admission-visibility";
+		const ipc = Object.assign(new EventEmitter(), {
+			invoke: async () => {
+				ipc.emit(channel, {}, { cwd: "other", visible: true });
+				ipc.emit(channel, {}, { cwd: "other", visible: false });
+				ipc.emit(channel, {}, { cwd: "target", visible: true });
+				throw new Error("closed");
+			},
+		});
+		const { session } = createSessionApi(ipc as unknown as IpcRenderer);
+		const seen: boolean[] = [];
+		await expect(
+			session.prepare({ cwd: "target", scenario: "project" }, (visible) => seen.push(visible)),
+		).rejects.toThrow("closed");
+		expect(seen).toEqual([true, false]);
+		expect(ipc.listenerCount(channel)).toBe(0);
+	});
 	it("审批先于界面挂载到达时只回放本页仍未结算的请求", () => {
 		const ipc = new EventEmitter();
 		const { session } = createSessionApi(ipc as unknown as IpcRenderer);

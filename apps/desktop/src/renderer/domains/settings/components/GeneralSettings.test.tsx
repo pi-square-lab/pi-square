@@ -67,6 +67,13 @@ describe("GeneralSettings", () => {
 		vi.unstubAllGlobals();
 	});
 
+	it("默认沙盒状态说明本机受管会话的限制，不覆盖保存的执行偏好", async () => {
+		const { savedPatches } = await renderGeneralSettings({ availableShells: [] });
+		expect(screen.getByRole("button", { name: /本机受管会话.*沙盒/ })).toBeTruthy();
+		expect(await screen.findByRole("button", { name: settingsZh.fullAccess })).toBeTruthy();
+		expect(savedPatches).toEqual([]);
+	});
+
 	it("代理关闭时仍可独立切换 HTTP/3，切回启动状态后不再提示重启", async () => {
 		const { user, savedHttp3, events, savedPatches } = await renderGeneralSettings({ availableShells: [] });
 		const proxy = await screen.findByRole("switch", { name: settingsZh.proxy.enableTitle });

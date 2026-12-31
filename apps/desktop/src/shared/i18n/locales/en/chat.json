@@ -624,6 +624,11 @@
 		}
 	},
 	"executionModeSelector": {
+		"managedProject": "Local projects run in the sandbox only. Full access isn’t available. Choose files, commands or plugins at first approval. To change access for the same project and model, quit and reopen the app.",
+		"managedConversation": "Ordinary chats run in the sandbox only. Full access, project files, and commands aren’t available.",
+		"managedSandboxUnavailable": "Tools that require the local sandbox are unavailable. You can still send text messages.",
+		"waitingForAccess": "Waiting for approval to send",
+		"waitingForHistory": "Waiting for approval to load history",
 		"remoteRead": {
 			"label": "List only",
 			"title": "Each top-level listing requires approval. The local sandbox does not apply to the remote host."

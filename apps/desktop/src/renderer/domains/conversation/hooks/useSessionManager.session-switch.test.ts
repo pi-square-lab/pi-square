@@ -390,8 +390,13 @@ it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留�
 	};
 	const sessionApi = {
 		autoTitle: vi.fn(),
-		async prepare(request: Parameters<typeof window.piSquare.session.prepare>[0]) {
+		async prepare(request: Parameters<typeof window.piSquare.session.prepare>[0], show: (visible: boolean) => void) {
 			prepared.push(request);
+			show(true);
+			expect(store.get(pendingSessionCreationAtom)?.awaitingAdmission).toBe(true);
+			expect(store.get(chatMessagesAtom)).toEqual([stagedUser]);
+			show(false);
+			expect(store.get(pendingSessionCreationAtom)?.awaitingAdmission).toBe(false);
 			return { status: "ready", executionMode: "sandbox" };
 		},
 		create: vi.fn(async () => ({

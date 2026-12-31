@@ -66,6 +66,8 @@ describe("useChatViewModel 引用稳定性", () => {
 		store.set(atoms.pendingSessionSendAtom, { messageId: "message-1", interactionId: "send-1" });
 		const { result } = renderHook(() => useChatViewModel());
 		expect(result.current.model.pendingLabel).toBe("messageList.assistantMessage.creatingSession");
+		act(() => store.set(atoms.pendingSessionCreationAtom, { cwd: "/repo/a", interactionId: "send-1", awaitingAdmission: true }));
+		expect(result.current.model.pendingLabel).toBe("executionModeSelector.waitingForAccess");
 		expect(result.current.model.isStreaming).toBe(true);
 		await act(async () => store.set(atoms.pendingSessionCreationAtom, null));
 		expect(result.current.model.pendingLabel).toBeUndefined();

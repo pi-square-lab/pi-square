@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { discoverMcp, type McpGrant, mcpEndpoint } from "@pi-square/cli-host/durable/text-binding";
 import { CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
-import { type BrowserWindow, dialog } from "electron";
+import type { BrowserWindow } from "electron";
+import type { AdmissionAsk } from "../conversations/admission-window.js";
 import { mainT } from "../i18n/index.js";
 import { validateMcpConfig } from "../mcp-config-validation.js";
+import { cancelOption, projectChoice } from "./project-authorization.js";
 
 // 使用项目设置的原始值，不解析环境变量、兼容配置或全局同名服务。
 function endpoints(cwd: string) {
@@ -34,32 +36,32 @@ export async function chooseCoexistMcp(
 	window: BrowserWindow,
 	cwd: string,
 	resumeOnly: boolean,
+	ask?: AdmissionAsk,
 ): Promise<McpGrant | undefined> {
 	const servers = endpoints(cwd);
 	if (!servers.length) throw new Error("No local MCP endpoint");
-	const cancel = mainT("runtime.cancelManagedProject");
-	const choice = await dialog.showMessageBox(window, {
-		type: "question",
-		message: mainT("runtime.mcpServer"),
+	const choice = await projectChoice(window, ask, {
+		title: mainT("runtime.mcpServer"),
 		detail: mainT("runtime.mcpDiscovery"),
-		buttons: [...servers.map(({ server, url }) => `${server} · ${url}`), cancel],
-		defaultId: servers.length,
-		cancelId: servers.length,
+		options: [
+			...servers.map(({ server, url }, i) => ({ id: String(i), label: `${server} · ${url}`, next: true })),
+			cancelOption(),
+		],
+		initial: "cancel",
 	});
-	const endpoint = servers[choice.response];
+	const endpoint = choice && servers[Number(choice.choice)];
 	if (!endpoint || window.isDestroyed()) return;
 	const tools = await discoverMcp(endpoint);
 	if (!tools.length) throw new Error("No compatible MCP tools");
-	const selected = await dialog.showMessageBox(window, {
-		type: "question",
-		message: mainT("runtime.mcpTool"),
+	const selected = await projectChoice(window, ask, {
+		title: mainT("runtime.mcpTool"),
 		detail: mainT("runtime.mcpToolScope", { endpoint: endpoint.url }),
-		buttons: [...tools.map((tool) => tool.name), cancel],
-		defaultId: tools.length,
-		cancelId: tools.length,
-		...(!resumeOnly && { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }),
+		options: [...tools.map((tool, i) => ({ id: String(i), label: tool.name })), cancelOption()],
+		initial: "cancel",
+		checkbox: resumeOnly ? undefined : { label: mainT("runtime.mcpProvision"), checked: false },
 	});
-	const tool = tools[selected.response];
-	if (!tool || window.isDestroyed()) return;
-	return { ...endpoint, tool, provision: !resumeOnly && selected.checkboxChecked };
+	if (!selected || window.isDestroyed()) return;
+	const tool = tools[Number(selected.choice)];
+	if (!tool) return;
+	return { ...endpoint, tool, provision: !resumeOnly && selected.checked };
 }

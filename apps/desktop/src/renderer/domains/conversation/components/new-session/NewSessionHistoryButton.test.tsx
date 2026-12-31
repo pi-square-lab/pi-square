@@ -29,7 +29,7 @@ function deferred<T>() {
 	return { promise, resolve };
 }
 
-function installBridge(prepare: (input: SessionAdmissionRequest) => Promise<SessionAdmissionResult>, listSessions: (cwd: string) => Promise<unknown>) {
+function installBridge(prepare: (input: SessionAdmissionRequest, show: (visible: boolean) => void) => Promise<SessionAdmissionResult>, listSessions: (cwd: string) => Promise<unknown>) {
 	vi.stubGlobal("piSquare", {
 		im: { onSessionChanged: () => () => {} },
 		config: { onProjectsChanged: () => () => {} },
@@ -50,6 +50,24 @@ describe("授权并加载历史", () => {
 		cleanup();
 		vi.unstubAllGlobals();
 		for (const toast of store.get(toastsAtom)) dismissToast(toast.id);
+	});
+
+	it("等待授权时明确说明用途，取消后保留输入且不加载历史", async () => {
+		const pending = deferred<SessionAdmissionResult>();
+		installBridge(async (_input, show) => {
+			show(true);
+			const result = await pending.promise;
+			show(false);
+			return result;
+		}, async () => history);
+		render(<NewSessionHistoryButton request={request} />);
+		await userEvent.setup().click(button());
+		const waiting = await screen.findByRole("button", { name: "chat:executionModeSelector.waitingForHistory" });
+		expect(waiting.getAttribute("aria-busy")).toBe("true");
+		await act(async () => pending.resolve({ status: "cancelled" }));
+		expect(button().hasAttribute("disabled")).toBe(false);
+		expect(store.get(sessionsMapAtom).size).toBe(0);
+		expect(store.get(inputValueAtom)).toBe("unsent draft");
 	});
 
 	it("冷启动显式点击后才用原模型申请授权，不能复用未授权空结果", async () => {

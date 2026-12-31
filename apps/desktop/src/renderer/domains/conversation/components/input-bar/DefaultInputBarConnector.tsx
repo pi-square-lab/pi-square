@@ -165,10 +165,11 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 	}, [t]);
 	const placeholderModel = useMemo(() => {
 		if (!session.hasSession) return { placeholderTexts: [t("inputBar.placeholder.noSession")], placeholderRotating: false };
+		if (session.awaitingAdmission) return { placeholderTexts: [t("executionModeSelector.waitingForAccess")], placeholderRotating: false };
 		if (session.isStreaming) return { placeholderTexts: [t("inputBar.placeholder.thinking")], placeholderRotating: false };
 		if (firstSuggestion) return { placeholderTexts: [t("inputBar.placeholder.suggestion", { suggestion: firstSuggestion })], placeholderRotating: false };
 		return { placeholderTexts: defaultPlaceholders, placeholderRotating: defaultPlaceholders.length > 1 };
-	}, [defaultPlaceholders, firstSuggestion, session.hasSession, session.isStreaming, t]);
+	}, [defaultPlaceholders, firstSuggestion, session.hasSession, session.awaitingAdmission, session.isStreaming, t]);
 	const labels = useMemo<InputBarModel["labels"]>(() => ({
 		capsule: { removeDefault: t("inputBar.capsule.removeDefault"), removeImage: t("inputBar.capsule.removeImage"), removeTooltip: (path) => t("inputBar.capsule.removeTooltip", { path }), activeGroup: (count) => t("inputBar.capsule.activeGroup", { count }) },
 		drawer: { expand: t("inputBar.drawer.expand"), collapse: t("inputBar.drawer.collapse") },

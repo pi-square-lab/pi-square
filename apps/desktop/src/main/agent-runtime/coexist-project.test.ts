@@ -25,8 +25,9 @@ import * as knowledge from "@pi-square/runtime-knowledge";
 import type { DurableSupervisor } from "@pi-square/runtime-node/durable";
 import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@pi-square/ssh-transport";
 import type { Cron } from "croner";
-import type { BrowserWindow, MessageBoxOptions } from "electron";
+import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
+import type { AdmissionStep } from "../../shared/admission-dialog.js";
 import type { DesktopSessionSearchResult } from "../../shared/session-search.js";
 import { getModePrompt } from "../agent-modes/index.js";
 import { updateAgentSettingsDocument } from "../agent-settings/settings-document-store.js";
@@ -123,7 +124,7 @@ vi.mock("croner", async (load) => {
 	};
 });
 const external = vi.hoisted(() => ({
-	interactivePrompts: undefined as MessageBoxOptions[] | undefined,
+	interactivePrompts: undefined as AdmissionStep[] | undefined,
 	durableSummaries: [] as unknown[],
 	secondInstance: new Set<(event: unknown, argv: string[]) => Promise<void>>(),
 	pauseRequests: [] as { detail: string; defaultId?: number; cancelId?: number }[],
@@ -195,7 +196,7 @@ vi.mock("electron", () => ({
 				checkboxChecked?: boolean;
 			},
 		) => {
-			external.interactivePrompts?.push(options);
+			if (external.interactivePrompts) throw new Error(`Unexpected native prompt: ${options.message}`);
 			if (options.message === "runtime.confirmManagedProject" && external.teamChoice !== undefined)
 				return { response: 4 };
 			if (options.message === "runtime.teamTextConfirm") {
@@ -1596,7 +1597,7 @@ async function interactiveWindow(label: string, reasoning = true) {
 		execPath: { value: "C:\\test\\pi-square.exe" },
 		resourcesPath: { value: resourcesPath },
 	});
-	const prompts: MessageBoxOptions[] = [];
+	const prompts: AdmissionStep[] = [];
 	external.interactivePrompts = prompts;
 	external.mcp = false;
 	const projects = state.settings.projects;
@@ -1609,7 +1610,34 @@ async function interactiveWindow(label: string, reasoning = true) {
 	async function choose(path: string, modelKey?: string) {
 		vi.stubGlobal("process", isolated);
 		try {
-			return await chooseInteractiveProject({ isDestroyed: () => false } as BrowserWindow, path, modelKey);
+			let closed = false;
+			const ask = Object.assign(
+				async (step: AdmissionStep) => {
+					prompts.push(step);
+					closed = external.confirm === 1;
+					const choice = external.workspace
+						? step.kind === "project"
+							? "files"
+							: "create"
+						: step.title === "runtime.projectServiceConfirm" && external.service?.allow
+							? "allow"
+							: step.initial;
+					expect(step.options.map((item) => item.id)).toContain(choice);
+					return {
+						requestId: label,
+						stepId: String(prompts.length),
+						choice,
+						checked: choice === "create" || !!step.checkbox?.checked,
+						advanced: !!external.service && !!step.advanced,
+					};
+				},
+				{
+					finish: () => {
+						if (closed) throw new Error("Authorization closed");
+					},
+				},
+			);
+			return await chooseInteractiveProject({ isDestroyed: () => closed } as BrowserWindow, path, ask, modelKey);
 		} finally {
 			vi.unstubAllGlobals();
 		}
@@ -1709,7 +1737,7 @@ it("普通对话选择覆盖默认值，换模型不合并授权，取消保留�
 	expect(calls.map((call) => JSON.parse(call).model)).toEqual(["offline", "alternate"]);
 	expect(calls[1]).not.toContain("kept");
 	expect(clients).toEqual(["fixture-selected", "fixture-selected"]);
-	expect(prompts.at(-1)?.detail).toContain("local/alternate");
+	expect(prompts.at(-1)?.target?.model).toBe("local/alternate");
 	expect(readModelsConfigSync().defaultModel).toBe("local/offline");
 }, 60000);
 
@@ -1738,16 +1766,18 @@ it("按需授权普通对话：无项目时只确认默认模型，纯文本推�
 		return { runtime, service: new DesktopConversationService(runtime), text: project.desktopText, project };
 	}
 	const first = await open();
-	expect(prompts).toEqual([
+	expect(prompts).toMatchObject([
 		{
-			type: "question",
-			message: "runtime.conversationConfirm",
-			detail: expect.stringContaining("local/offline"),
-			buttons: ["runtime.useManagedProject", "runtime.cancelManagedProject"],
-			defaultId: 1,
-			cancelId: 1,
+			kind: "conversation",
+			title: "runtime.conversationConfirm",
+			target: { model: "local/offline" },
+			options: [{ id: "text" }],
+			initial: "text",
 		},
 	]);
+	expect(prompts[0].target?.cwd).toBeUndefined();
+	expect(prompts[0].advanced).toBeUndefined();
+	expect(prompts[0].checkbox).toBeUndefined();
 	await expect(
 		first.service.createSession({ ...config, scenario: "project" }, "conversation", "interactive"),
 	).rejects.toThrow("managedProjectRejected");
@@ -1821,10 +1851,14 @@ it("按需授权仅接受普通启动的已登记本机项目，取消不读凭�
 	expect(external.secrets).toBe(reads);
 	external.confirm = 0;
 	expect(await runtime.prepareInteractiveProject(cwd, () => choose(cwd))).toMatchObject({ status: "ready" });
-	expect(prompts[0]).toMatchObject({
-		message: "runtime.confirmManagedProject",
-		detail: expect.stringContaining("interactive-local"),
+	expect(prompts).toHaveLength(2);
+	expect(prompts[1]).toMatchObject({
+		kind: "project",
+		initial: "text",
+		target: { cwd, model: "local/offline" },
+		advanced: { detail: "admission.defaults" },
 	});
+	expect(calls).toEqual([]);
 	const service = new DesktopConversationService(runtime);
 	const session = await service.createSession(
 		{ cwd, scenario: "project", executionMode: "sandbox" },

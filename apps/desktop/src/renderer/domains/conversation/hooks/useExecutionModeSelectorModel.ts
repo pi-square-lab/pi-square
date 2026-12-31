@@ -1,8 +1,9 @@
 import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
-import { localAdmissionScenario } from "@shared/lib/conversation-scenario";
+import { localAdmissionScenario, resolveConversationScenario } from "@shared/lib/conversation-scenario";
 import {
 	activeSessionAtom,
 	currentScenarioAtom,
+	defaultConversationCwdAtom,
 	isStreamingAtom,
 	projectsAtom,
 	type SessionExecutionMode,
@@ -15,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import type {
 	ExecutionModeOptionModel,
 	ExecutionModeSelectorViewProps,
+	InputBarExecutionModeModel,
 } from "../components/execution-mode-selector/types";
 
 const MODE_OPTIONS: Array<{
@@ -37,7 +39,7 @@ export interface ExecutionModeSelectorBinding {
 	readonly onSelectMode: (mode: SessionExecutionMode) => Promise<void> | void;
 }
 
-export function useDefaultExecutionModeSelectorModel(cwdOverride?: string): ExecutionModeSelectorViewProps {
+export function useDefaultExecutionModeSelectorModel(cwdOverride?: string): InputBarExecutionModeModel {
 	const activeSession = useAtomValue(activeSessionAtom);
 	const isStreaming = useAtomValue(isStreamingAtom);
 	const [mode, setMode] = useAtom(sessionExecutionModeAtom);
@@ -60,13 +62,14 @@ export function useDefaultExecutionModeSelectorModel(cwdOverride?: string): Exec
 	const search = useSearch({ strict: false }) as { cwd?: string };
 	const cwd = activeSession?.cwd ?? cwdOverride ?? (search.cwd ? decodeURIComponent(search.cwd) : "");
 	const currentScenario = useAtomValue(currentScenarioAtom);
+	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const projects = useAtomValue(projectsAtom);
 	const batch = projects.some((project) => project.cwd === cwd && project.type === "batch");
 	const managedRecord = activeSession?.sessionPath.replaceAll("\\", "/").endsWith(".pi/session.sqlite");
 	const sandboxOnly =
 		(!activeSession || managedRecord) &&
 		localAdmissionScenario(cwd, batch ? "batch" : (currentScenario ?? "conversation"));
-	const selector = useExecutionModeSelectorModel({
+	const { selector, sandboxUnavailableReason } = useExecutionModeMenu({
 		cwd,
 		mode: sandboxOnly ? "sandbox" : mode,
 		isStreaming,
@@ -75,12 +78,24 @@ export function useDefaultExecutionModeSelectorModel(cwdOverride?: string): Exec
 	const { t } = useTranslation("chat");
 	// 仅投影已挂接的受管记录；展示不授予远端能力，执行仍由 Main 逐次查权。
 	if (!sandboxOnly && !(managedRecord && isSshProjectUri(cwd))) return selector;
+	// 新建页选择项目不切换全局场景，说明要和实际发送目标一致。
+	const project = cwd && resolveConversationScenario({ cwd, defaultConversationCwd }) === "project";
 	return {
 		...selector,
 		open: false,
 		disabled: true,
 		showLabel: true,
 		options: [],
+		sandboxInfo: sandboxOnly
+			? {
+					description: t(
+						project ? "executionModeSelector.managedProject" : "executionModeSelector.managedConversation",
+					),
+					unavailable: sandboxUnavailableReason
+						? { reason: sandboxUnavailableReason, impact: t("executionModeSelector.managedSandboxUnavailable") }
+						: undefined,
+				}
+			: undefined,
 		selectedOption: sandboxOnly
 			? { ...selector.selectedOption, disabled: true }
 			: {
@@ -96,6 +111,10 @@ export function useDefaultExecutionModeSelectorModel(cwdOverride?: string): Exec
 }
 
 export function useExecutionModeSelectorModel(binding: ExecutionModeSelectorBinding): ExecutionModeSelectorViewProps {
+	return useExecutionModeMenu(binding).selector;
+}
+
+function useExecutionModeMenu(binding: ExecutionModeSelectorBinding) {
 	const { t } = useTranslation("chat");
 	const [open, setOpen] = useState(false);
 	const [isSwitching, setIsSwitching] = useState(false);
@@ -160,7 +179,7 @@ export function useExecutionModeSelectorModel(binding: ExecutionModeSelectorBind
 		[binding, disabled, effectiveMode, sandboxBlockedReason],
 	);
 
-	return {
+	const selector: ExecutionModeSelectorViewProps = {
 		open,
 		disabled,
 		selectedOption,
@@ -168,4 +187,5 @@ export function useExecutionModeSelectorModel(binding: ExecutionModeSelectorBind
 		onOpenChange: setOpen,
 		onSelect: (nextMode) => void handleSelect(nextMode as SessionExecutionMode),
 	};
+	return { selector, sandboxUnavailableReason };
 }

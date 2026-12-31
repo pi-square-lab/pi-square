@@ -104,6 +104,7 @@ export default defineConfig(({ mode }) => {
 					main: resolve(import.meta.dirname, "src/renderer/index.html"),
 					pet: resolve(import.meta.dirname, "src/renderer/pet.html"),
 					onboarding: resolve(import.meta.dirname, "src/renderer/onboarding.html"),
+					admission: resolve(import.meta.dirname, "src/renderer/admission.html"),
 					"remote-desktop-host": resolve(import.meta.dirname, "src/renderer/remote-desktop-host.html"),
 				},
 			},

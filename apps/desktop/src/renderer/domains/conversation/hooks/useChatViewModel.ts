@@ -220,7 +220,11 @@ export function useChatViewModel(): ChatViewModelResult {
 			header,
 			isStreaming,
 			messages,
-			pendingLabel: pendingSessionCreation ? t("messageList.assistantMessage.creatingSession") : undefined,
+			pendingLabel: pendingSessionCreation?.awaitingAdmission
+				? t("executionModeSelector.waitingForAccess")
+				: pendingSessionCreation
+					? t("messageList.assistantMessage.creatingSession")
+					: undefined,
 			rootClassName: surface?.rootClassName,
 			// pending path is the visual identity. It avoids old -> null -> target
 			// Virtuoso resets while Runtime-bound activeSession is intentionally absent.

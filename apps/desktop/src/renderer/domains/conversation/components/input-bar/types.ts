@@ -17,7 +17,7 @@ import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import type { ContextRingModel } from "../../hooks/useContextRingModel";
 import type { StartNewSessionGoal } from "../../services/goal-mode-entry";
 import type { AtPanelItem, AtPanelSelection } from "../AtPanel";
-import type { ExecutionModeSelectorViewProps } from "../execution-mode-selector/types";
+import type { ExecutionModeSelectorViewProps, InputBarExecutionModeModel } from "../execution-mode-selector/types";
 import type { McpElicitationPanel } from "../McpElicitationPanel";
 import type { QuestionPanel } from "../QuestionPanel";
 import type { InputActionBarModel } from "../useInputActionBarModel";
@@ -198,7 +198,7 @@ export interface InputBarCommandModel {
 export type InputBarLeadingTool =
 	| {
 			readonly kind: "execution-mode";
-			readonly model: ExecutionModeSelectorViewProps;
+			readonly model: InputBarExecutionModeModel;
 	  }
 	| {
 			readonly kind: "conversation-mode";

@@ -7,6 +7,7 @@ import { subscribeSessionSearch } from "./session-search.js";
 
 const CHANNELS = {
 	PREPARE: "pi-square:session:prepare",
+	ADMISSION_VISIBILITY: "pi-square:session:admission-visibility",
 	CREATE: "pi-square:session:create",
 	LIST_PROJECTS: "pi-square:session:list-projects",
 	LIST_SESSIONS: "pi-square:session:list-sessions",
@@ -139,7 +140,23 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 	const onSandboxGrantRequest = observeSandboxRequests(ipc);
 	return {
 		session: {
-			prepare: (request) => ipc.invoke(CHANNELS.PREPARE, request),
+			async prepare(request, onVisibility) {
+				// 仅在本次调用期间转发等待状态，不把回调或授权凭证放进 IPC 请求。
+				let shown = false;
+				const off =
+					onVisibility &&
+					onIpcEvent<{ cwd: string; visible: boolean }>(ipc, CHANNELS.ADMISSION_VISIBILITY, (event) => {
+						if (event.cwd !== request.cwd || shown === event.visible) return;
+						shown = event.visible;
+						onVisibility(shown);
+					});
+				try {
+					return await ipc.invoke(CHANNELS.PREPARE, request);
+				} finally {
+					off?.();
+					if (shown) onVisibility?.(false);
+				}
+			},
 			create: (config, kind, traceContext) => ipc.invoke(CHANNELS.CREATE, config, kind, traceContext),
 			listProjects: () => ipc.invoke(CHANNELS.LIST_PROJECTS),
 			listSessions: (cwd) => ipc.invoke(CHANNELS.LIST_SESSIONS, cwd),

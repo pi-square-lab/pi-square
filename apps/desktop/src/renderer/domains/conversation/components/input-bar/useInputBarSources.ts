@@ -10,6 +10,7 @@ import {
 	pendingMessageEditAtom,
 	pendingPlanReviewsAtom,
 	pendingQuestionsAtom,
+	pendingSessionCreationAtom,
 	promptAttachmentAtom,
 	sandboxPermissionDrawerAtom,
 	todoItemsBySessionAtom,
@@ -42,11 +43,14 @@ export function useInputBarSessionSource(cwdOverride?: string) {
 	const placeholderVisible = useAtomValue(inputPlaceholderVisibleAtom);
 	const focusInputRequest = useAtomValue(focusInputRequestAtom);
 	const effectiveCwd = activeSession?.cwd ?? cwdOverride ?? "";
+	const creation = useAtomValue(pendingSessionCreationAtom);
+	const awaitingAdmission = creation?.cwd === effectiveCwd && creation.awaitingAdmission;
 	const hasSession = Boolean(activeSession) || Boolean(cwdOverride);
 
 	return {
 		activeSession,
 		effectiveCwd,
+		awaitingAdmission,
 		focusInputRequest,
 		hasSession,
 		isBlank,

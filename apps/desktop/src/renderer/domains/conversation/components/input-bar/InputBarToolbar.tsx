@@ -2,13 +2,15 @@ import { ContextRing } from "../ContextRing";
 import { ExecutionModeSelector } from "../ExecutionModeSelector";
 import { ModelSelector } from "../ModelSelector";
 import { SendButton } from "../SendButton";
-import type { ReactNode } from "react";
+import { Button } from "@shared/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
+import { useId, type ReactNode } from "react";
 import { ActiveActionCapsules, type ActiveActionCapsule } from "./ActiveActionCapsules";
 import { InputBarToolbarButton } from "./InputBarToolbarButton";
 import { SpeechModelPromptDialog } from "./SpeechModelPromptDialog";
 import type { InputBarModel, SpeechInputModel } from "./types";
 import type { ContextRingModel } from "../../hooks/useContextRingModel";
-import type { ExecutionModeSelectorViewProps } from "../execution-mode-selector/types";
+import type { ExecutionModeSelectorViewProps, InputBarExecutionModeModel } from "../execution-mode-selector/types";
 import type { ModelSelectorScope } from "../../hooks/useModelSelectorModel";
 
 /** hover / press 缩放走 CSS，与 InputBarToolbarButton 保持一致。 */
@@ -83,7 +85,54 @@ export function InputBarAttachmentActions({
 	);
 }
 
-export function InputBarExecutionModeAction({ visible, model }: { readonly visible: boolean; readonly model: ExecutionModeSelectorViewProps }): JSX.Element {
+export function InputBarExecutionModeAction({
+	visible,
+	model,
+}: {
+	readonly visible: boolean;
+	readonly model: InputBarExecutionModeModel;
+}): JSX.Element | null {
+	const descriptionId = useId();
+	const { sandboxInfo, selectedOption } = model;
+	if (sandboxInfo) {
+		if (!visible) return null;
+		return (
+			<div className="ml-1 min-w-0 shrink">
+				<Popover>
+					<PopoverTrigger asChild>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="no-drag max-w-full gap-1.5 rounded-lg px-2 text-[12px] text-foreground transition-colors aria-expanded:bg-accent"
+						>
+							<span aria-hidden className={`${selectedOption.icon} h-3.5 w-3.5 shrink-0`} />
+							<span className="truncate">{selectedOption.label}</span>
+							<span aria-hidden className="icon-[solar--info-circle-linear] h-3 w-3 shrink-0 text-muted-foreground" />
+						</Button>
+					</PopoverTrigger>
+					<PopoverContent
+						side="top"
+						align="start"
+						sideOffset={6}
+						aria-label={selectedOption.label}
+						aria-describedby={descriptionId}
+						className="max-w-[calc(100vw-2rem)] p-3 text-[12px] leading-relaxed"
+					>
+						<div id={descriptionId}>
+							<p>{sandboxInfo.description}</p>
+							{sandboxInfo.unavailable && (
+								<div className="mt-2 border-t border-border/60 pt-2">
+									<p>{sandboxInfo.unavailable.impact}</p>
+									<p className="wrap-anywhere text-muted-foreground">{sandboxInfo.unavailable.reason}</p>
+								</div>
+							)}
+						</div>
+					</PopoverContent>
+				</Popover>
+			</div>
+		);
+	}
 	return (
 		<div className={visible ? "min-w-0 shrink" : "hidden"}>
 			<ExecutionModeSelector model={model} />

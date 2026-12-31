@@ -28,6 +28,7 @@ import { parseHelpCliCommand, runHelpCliCommand } from "./cli/help-command.js";
 import { parseOcrCliCommand, runOcrCliCommand } from "./cli/ocr-command.js";
 import { parsePdfCliCommand, runPdfCliCommand } from "./cli/pdf-command.js";
 import { shutdownApiKeyClipboard } from "./clipboard/api-key-clipboard.js";
+import { cancelAdmissionWindows } from "./conversations/admission-window.js";
 import { ensureDevCliShim, ensureDevPiSquareCliShim, ensurePiSquareCommandShim } from "./dev-cli-shim.js";
 import { getDiagnosticsLogPath, installMainDiagnostics, registerLocalNetworkAccess } from "./diagnostics.js";
 import { registerFileProtocolHandler } from "./file-protocol.js";
@@ -852,6 +853,7 @@ app.on("window-all-closed", () => {
 // 之前先调用它——原因见该模块的注释。
 setQuitCleanup(async () => {
 	mainLog.info("quit cleanup started");
+	cancelAdmissionWindows();
 	await shutdownDesktopRemoteAccess();
 	await stopDesktopRemoteDesktopHost();
 	beginSharedRuntimeShutdown();

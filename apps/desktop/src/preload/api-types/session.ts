@@ -157,7 +157,10 @@ export interface DesktopPlanReviewResolvedEvent {
 }
 
 export interface DesktopSessionApi {
-	prepare(request: SessionAdmissionRequest): Promise<SessionAdmissionResult>;
+	prepare(
+		request: SessionAdmissionRequest,
+		onVisibility?: (visible: boolean) => void,
+	): Promise<SessionAdmissionResult>;
 	create(
 		config: DesktopCodingAgentSessionConfig | undefined,
 		kind: DesktopSessionKind,

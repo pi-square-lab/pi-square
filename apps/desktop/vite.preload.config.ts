@@ -5,6 +5,7 @@ const preloadEntries = {
 	index: "src/preload/index.ts",
 	pet: "src/preload/pet.ts",
 	onboarding: "src/preload/onboarding.ts",
+	admission: "src/preload/admission.ts",
 	"remote-desktop": "src/preload/remote-desktop.ts",
 } as const;
 
