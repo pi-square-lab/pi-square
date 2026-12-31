@@ -24,6 +24,8 @@
 
 ## 2. 现状与缺口
 
+下表是 `6fd053d5` 的历史基线。后续构建证据见[专项记录](../agent/durable-runtime/15-windows-lifecycle.md)，当前安装行为见第 7.1 节，实际构建入口与环境要求见[构建说明](release-ci.md)。
+
 | 环节 | 已核实事实 | 对实施的影响 |
 | --- | --- | --- |
 | 沙盒生产 | [本地 QA 脚本](https://github.com/pi-square-lab/pi-square-sandbox/blob/d5a8dca376170a0d328257a2dc59b88ec16b4c52/scripts/qa.ps1)已支持锁定依赖、非提权测试、Release 程序和 ZIP。此前 100 项定向库测试、6 项 Release 测试通过；旧 ZIP 的 `commit` 为 `null` | 从干净的已提交源码重新构建。即使源码树相同，也不追改旧清单或沿用旧包摘要 |
@@ -171,9 +173,12 @@ if ($LASTEXITCODE) { throw 'Windows x64 Inno 构建失败' }
 
 ### 7.1 当前 Inno 行为
 
-当前 AppId 为 `{7DDA081C-0165-4D93-939C-67C8CD7BD17B}`，使用普通用户默认目录 `%LOCALAPPDATA%\Programs\pi-square`。安装器不接管已有目录，不强制关闭程序，不接受旧产品升级参数。首版 EXE 必须保留这些限制。完整沙盒初始化涉及账户、ACL 和网络策略，不能隐式并入客户端安装步骤。
+AppId 为 `{7DDA081C-0165-4D93-939C-67C8CD7BD17B}`。普通用户全新安装，默认 `%LOCALAPPDATA%\Programs\pi-square`，不提权、不主动关闭应用、不初始化完整沙盒。沿用 Go 外壳与原生 Inno，不需要 WebView2。
 
-安装脚本为 `HKCU\Software\Classes\pi-square` 设置了 `uninsdeletekey`。该标记不能证明卸载时整键仍归本次安装所有。进入真实卸载验收前，必须覆盖安装前已有协议、安装后处理程序被替换和键下存在其他值的情形。不能证明归属时保留外部登记并报告冲突，不做通配删除。
+- **选择位置**：[向导](../../apps/desktop/build/installer/wizard.iss)支持直接编辑、浏览上级文件夹和恢复默认。浏览时自动补一个 `pi-square`，手动输入须包含该末级名称。选择位置不搬迁数据。静默只用默认位置，不开放 `/DIR`、`/LOADINF` 或升级参数。
+- **安装前**：[路径检查](../../apps/desktop/build/installer/install-path.iss)要求本地固定盘、可创建目录、末级尚不存在，拒绝重定向、受保护的数据目录、已有 Inno 登记、同产品 MSI 安装及协议冲突。先按真实版本树、启动器和指针计算空间并另留 64 MiB，安装根加分隔符及最长相对路径须少于 260 个 UTF-16 码元。写入前重检并独占创建新根。即使已有目标为空也不覆盖。
+- **快捷方式**：[桌面和开始菜单](../../apps/desktop/build/installer/shortcuts.iss)分别选择，默认均关闭，静默或 `/NOICONS` 不创建。只有安装成功后才从私有副本独占写入所选用户位置，目标是安装根启动器。同名冲突可取消相应勾选；发布失败单独提示，不覆盖外部项。初启和冷重开不补建；卸载只移除安装登记、路径、文件标识和内容均匹配的链接。
+- **完成与异常**：使用 Inno 的真实进度；安装成功可从完成页启动，静默不启动。关键文件缺失或[协议](../../apps/desktop/build/installer/protocol.iss)未提交时不开放启动；若 Inno 已到收尾阶段，显示未完成并请求退出码 `10`，可能仍有已落盘的文件和卸载项，不能宣称已回滚。协议已从基线的整键删除改为验证归属、子键与值后事务式逐级移除；不可确认时保留。安装、启动与卸载仍需在[可还原客体中验收](../agent/durable-runtime/15-windows-lifecycle.md#原生向导客体验收)。
 
 ### 7.2 后续升级设计要求（待 ADR）
 

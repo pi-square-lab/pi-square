@@ -4,7 +4,7 @@
 
 ## 问题
 
-[Inno 脚本](../../apps/desktop/build/installer.iss)只接收全新默认目录；[安装外壳](../../apps/desktop/native/windows-installer/main.go)不透传升级参数。[启动器](../../apps/desktop/native/windows-launcher/main.go)拒绝 `pending: true`，[候选预检](../../apps/desktop/scripts/verify-windows-update-trust.ts)按字节核对指针。应用内更新未开启。直接移除已有目录保护既不能证明目录归属，也不能在 B 失败后保证 A 仍可读数据。**当前 G0 EXE 不可用来启动升级。**
+[Inno 脚本](../../apps/desktop/build/installer.iss)只接收全新目标（交互可选位置，静默限默认目录）；[安装外壳](../../apps/desktop/native/windows-installer/main.go)不透传升级参数。[启动器](../../apps/desktop/native/windows-launcher/main.go)拒绝 `pending: true`，[候选预检](../../apps/desktop/scripts/verify-windows-update-trust.ts)按字节核对指针。应用内更新未开启。直接移除已有目录保护既不能证明目录归属，也不能在 B 失败后保证 A 仍可读数据。**当前 G0 EXE 不可用来启动升级。**
 
 ## 建议与备选
 
