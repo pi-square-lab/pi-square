@@ -12,6 +12,34 @@ describe("打开会话失败的提示", () => {
 		expect(isNoAvailableModelError("Session is managed by Agent Team.")).toBe(false);
 	});
 
+	it.each([
+		["missing-model", "missingModel", true],
+		["missing-credential", "missingCredential", true],
+		["unsupported-model", "unsupportedModel", true],
+		["invalid-headers", "invalidHeaders", true],
+		["unsupported-transport", "unsupportedTransport", true],
+		["invalid-endpoint", "invalidEndpoint", true],
+		["model-unavailable", "modelUnavailable", true],
+		["model-mismatch", "modelMismatch", true],
+		["invalid-project", "invalidProject", false],
+		["initialization-failed", "initializationFailed", false],
+		["busy", "busy", false],
+		["authorization-revoked", "authorizationRevoked", false],
+	] as const)("授权被阻止时显示 %s 对应的操作", (admissionReason, reasonKey, modelIssue) => {
+		let settingsOpened = false;
+		const toast = sessionOpenFailureToast({
+			message: admissionReason,
+			admissionReason,
+			t,
+			openModelSettings: () => {
+				settingsOpened = true;
+			},
+		});
+		expect(toast.message).toBe(`chat:sessionOpenFailed.${reasonKey}`);
+		toast.action?.onClick();
+		expect(settingsOpened).toBe(modelIssue);
+	});
+
 	it("没有可用模型时说人话,并给一个去模型设置的入口", () => {
 		let settingsOpened = 0;
 		const toast = sessionOpenFailureToast({

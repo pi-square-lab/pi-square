@@ -57,15 +57,21 @@ import { createSessionInitializationLogPort } from "./session-initialization-log
 
 const log = getAppLogger("runtime");
 
-export function createDesktopRuntimeComposition(durable?: DesktopDurableProject): DesktopRuntimeComposition {
+function assertRegistered(project: DesktopDurableProject) {
 	if (
-		durable &&
-		(!resolveDesktopRuntimeSessionRoots().some(
-			(root) => root.cwd === durable.cwd && root.sessionDir === durable.directory,
-		) ||
-			durable.directory === DEFAULT_IM_CONVERSATION_SESSION_DIR)
+		project.directory === DEFAULT_IM_CONVERSATION_SESSION_DIR ||
+		!resolveDesktopRuntimeSessionRoots().some(
+			(root) => root.cwd === project.cwd && root.sessionDir === project.directory,
+		)
 	)
 		throw new Error("Unregistered Desktop Durable directory");
+}
+
+export function createDesktopRuntimeComposition(
+	durable?: DesktopDurableProject,
+	interactive = false,
+): DesktopRuntimeComposition {
+	if (durable) assertRegistered(durable);
 	// 远程项目的工具环境要按 hostId 取 SSH 连接，而主机配置属于应用层，
 	// runtime-desktop 不能反向依赖它，所以在这里把实现注册进去。
 	setDesktopSshConnectionResolver(getSshConnection);
@@ -142,6 +148,7 @@ export function createDesktopRuntimeComposition(durable?: DesktopDurableProject)
 		throw new Error(mainT("runtime.managedProjectUnavailable"));
 	};
 	const runtime = createDesktopRuntimeHost({
+		attachInteractiveProject: interactive ? attachProject : undefined,
 		bindManagedSession: observability.bindManagedSession,
 		durable,
 		pathServices: platformServices.pathServices,
@@ -174,23 +181,27 @@ export function createDesktopRuntimeComposition(durable?: DesktopDurableProject)
 		sessionErrorObserver: (event) => logRuntimeSessionError(event, log),
 		sessionCompactionObserver: createRuntimeSessionCompactionLogger(log),
 	});
-	durable?.attachToolSources?.({
-		designHistory: managedDesignHistory(
-			{ attachHistoryWindow: (id, handler) => runtime.attachHistoryWindow(id, handler) },
-			durable.cwd,
-		),
-		acquireMcp: () => mcpResources.acquire({ cwd: durable.cwd, agentDir: getAgentDir() }),
-		messages(family, turnId) {
-			if (runtime.getActiveTurnId(family) !== turnId) throw new Error("Retired project turn");
-			return runtime.getMessages(family);
-		},
-		plugins: () => ({
-			source: getDesktopCodingAgentPluginRuntimeSource(),
-			capturePermissions: capturePluginEffectPermissions,
-			readHandlerInvocationRejection: (...args) =>
-				pluginAgentContributionService.readHandlerInvocationRejection(...args),
-		}),
-	});
+	function attachProject(durable: DesktopDurableProject) {
+		assertRegistered(durable);
+		durable.attachToolSources?.({
+			designHistory: managedDesignHistory(
+				{ attachHistoryWindow: (id, handler) => runtime.attachHistoryWindow(id, handler) },
+				durable.cwd,
+			),
+			acquireMcp: () => mcpResources.acquire({ cwd: durable.cwd, agentDir: getAgentDir() }),
+			messages(family, turnId) {
+				if (runtime.getActiveTurnId(family) !== turnId) throw new Error("Retired project turn");
+				return runtime.getMessages(family);
+			},
+			plugins: () => ({
+				source: getDesktopCodingAgentPluginRuntimeSource(),
+				capturePermissions: capturePluginEffectPermissions,
+				readHandlerInvocationRejection: (...args) =>
+					pluginAgentContributionService.readHandlerInvocationRejection(...args),
+			}),
+		});
+	}
+	if (durable) attachProject(durable);
 	// 同空间兄弟项目（ADR-0159）：prompt 前按变化告知，read 越界时实时放行。
 	siblingProjects.attachRuntime(runtime);
 	setSandboxSessionReadRootResolver((sessionId) => siblingProjects.readRoots(sessionId));

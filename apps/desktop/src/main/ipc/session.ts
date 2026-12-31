@@ -55,6 +55,7 @@ import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import type { DesktopCodingAgentSessionConfig } from "../conversations/resolve-session-config.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { bindSandboxAuthorizationPage } from "../conversations/sandbox-authorization-page.js";
+import { prepareSessionAdmission } from "../conversations/session-admission.js";
 import {
 	createSessionSubscriptions,
 	readDesktopPlanState,
@@ -99,6 +100,7 @@ const sessionLog = getAppLogger("session");
 const pluginLog = getAppLogger("plugin");
 
 const CHANNELS = {
+	PREPARE: "pi-square:session:prepare",
 	CREATE: "pi-square:session:create",
 	LIST_PROJECTS: "pi-square:session:list-projects",
 	LIST_SESSIONS: "pi-square:session:list-sessions",
@@ -610,6 +612,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	ipcMain.handle(
 		CHANNELS.CREATE,
 		async (event, config: DesktopCodingAgentSessionConfig | undefined, kind: unknown, rawTraceContext: unknown) => {
+			assertViewerOwner(event);
 			assertSessionKind(kind);
 			assertExecutionMode(config?.executionMode);
 			const traceContext = parseSessionTraceContext(rawTraceContext);
@@ -660,6 +663,20 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		if (event.sender !== webContents || webContents.isDestroyed() || event.senderFrame !== webContents.mainFrame)
 			throw new Error("Invalid session viewer owner");
 	};
+	ipcMain.handle(CHANNELS.PREPARE, async (event, target: unknown) => {
+		assertViewerOwner(event);
+		const result = await prepareSessionAdmission(
+			runtime,
+			target,
+			() => {
+				assertViewerOwner(event);
+				return BrowserWindow.fromWebContents(event.sender);
+			},
+			disposeInteractiveSession,
+		);
+		assertViewerOwner(event);
+		return result;
+	});
 	ipcMain.handle(SESSION_SEARCH_CHANNELS.start, (event, requestId: unknown, request: unknown) => {
 		assertViewerOwner(event);
 		desktopSessionSearch.start(event.sender, requestId, request);

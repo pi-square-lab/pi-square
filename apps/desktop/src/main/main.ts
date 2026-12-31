@@ -75,6 +75,7 @@ import {
 	beginSharedRuntimeShutdown,
 	bindSharedRuntimeProject,
 	disposeSharedRuntime,
+	enableInteractiveProjects,
 	getSharedRuntime,
 } from "./runtime.js";
 import { getRuntimeManager } from "./runtimes/manager.js";
@@ -599,10 +600,14 @@ if (!gotSingleLock) {
 
 		if (mainWindow.isDestroyed()) return;
 		const requireProject = coexist || runtimeCanary;
+		const dedicated = requireProject || process.argv.some((arg) => arg.startsWith("--pi-square-managed-"));
 		let managedKnowledge = false;
 		let managedScheduler: CoexistAutomation | undefined;
 		let managedBatch: CoexistBatch | undefined;
-		if (!process.argv.includes("--pi-square-smoke")) {
+		if (!dedicated && !process.argv.includes("--pi-square-smoke")) {
+			// 普通启动不预选项目，窗口首次发送或显式加载历史时再按目标申请。
+			enableInteractiveProjects();
+		} else if (!process.argv.includes("--pi-square-smoke")) {
 			await rendererBootPaintPromise;
 			if (mainWindow.isDestroyed()) return;
 			try {

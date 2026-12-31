@@ -38,6 +38,7 @@ import type {
 } from "../../shared/mcp-interaction.js";
 import type { DesktopMcpTask, DesktopMcpTasksChangedEvent } from "../../shared/mcp-task.js";
 import type { DesktopSessionHistoryInfo } from "../../shared/session-access.js";
+import type { SessionAdmissionRequest, SessionAdmissionResult } from "../../shared/session-admission.js";
 import type { DesktopSessionSearchEvent, DesktopSessionSearchRequest } from "../../shared/session-search.js";
 
 export type {
@@ -156,6 +157,7 @@ export interface DesktopPlanReviewResolvedEvent {
 }
 
 export interface DesktopSessionApi {
+	prepare(request: SessionAdmissionRequest): Promise<SessionAdmissionResult>;
 	create(
 		config: DesktopCodingAgentSessionConfig | undefined,
 		kind: DesktopSessionKind,

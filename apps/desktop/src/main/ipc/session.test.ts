@@ -21,6 +21,10 @@ vi.mock("../conversations/desktop-conversation-service.js", () => ({ getDesktopC
 vi.mock("../runtime.js", () => ({
 	getSharedRuntime: () => ({
 		getRunningSessionPaths: () => [],
+		prepareInteractiveProject: async (cwd: string) =>
+			cwd === source.cwd
+				? { status: "ready", executionMode: "sandbox" }
+				: { status: "blocked", reason: "invalid-project" },
 		getSessionPath: () => source.sessionPath,
 		onRunningChanged: () => () => {},
 		subscribe(id: string) {
@@ -73,6 +77,33 @@ function sessionFixture() {
 		ipc.handlers.get("pi-square:session:create")!(event, { cwd: source.cwd, sessionPath, ...config }, "conversation");
 	return { open, event, sender };
 }
+
+it("拒绝子帧授权和携带越权选项的准备请求，不创建会话", async () => {
+	const { event } = sessionFixture();
+	const prepare = ipc.handlers.get("pi-square:session:prepare")!;
+	const target = { cwd: source.cwd, scenario: "project" };
+	await expect(prepare({ ...event, senderFrame: {} }, target)).rejects.toThrow(/owner/);
+	await expect(prepare(event, target)).resolves.toEqual({ status: "ready", executionMode: "sandbox" });
+	await expect(prepare(event, { ...target, modelKey: "local/chat" })).resolves.toMatchObject({ status: "ready" });
+	for (const patch of [
+		{ modelKey: "local/" },
+		{ modelKey: "local/chat\n" },
+		{ modelKey: 1 },
+		{ modelKey: "a/b/c" },
+		{ modelKey: "local/chat", sessionPath: import.meta.filename },
+		{ headers: { "X-Test": "test" } },
+	])
+		await expect(prepare(event, { ...target, ...patch })).resolves.toMatchObject({ status: "blocked" });
+	await expect(prepare(event, { ...target, scenario: "conversation" })).resolves.toMatchObject({ status: "blocked" });
+	await expect(prepare(event, { ...target, sessionPath: "legacy.jsonl" })).resolves.toMatchObject({
+		status: "blocked",
+	});
+	await expect(prepare(event, { ...target, executionMode: "full-access" })).resolves.toEqual({
+		status: "blocked",
+		reason: "invalid-project",
+	});
+	expect([...ipc.subscribed]).toEqual([]);
+});
 
 it("不注册旧摘录操作，旧文件或伪造句柄不能通过 IPC 打开索引", async () => {
 	const { open, event } = sessionFixture();

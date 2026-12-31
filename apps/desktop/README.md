@@ -173,6 +173,14 @@ the managed runtime. Batch and knowledge records have separate access checks. Ac
 owning worker; offline reads verify a consistent copy. Search never opens old JSONL sessions or uses a
 second file-history worker. A request returns at most 100 conversations.
 
+### 普通对话与本机项目
+
+在模型设置中配置使用本地凭据的文本模型（Responses、OpenAI Completions 或 DeepSeek）。新会话优先使用输入框当前选择，没有选择时使用默认模型；两者均为空时只有唯一符合条件的模型可供确认。明确选择失效时不会改投其他服务。首次发送时确认模型与服务；没有添加项目也可在「对话」中发送文本。普通对话不读取项目文件，不授予命令或插件权限。需要项目上下文时，先选择已添加的本机项目，并明确确认所需范围。受管会话使用沙盒模式，不改写全局偏好。
+
+普通对话和本机项目的主服务支持字面量客户端请求头，例如 `User-Agent`、`HTTP-Referer`、`X-Title`；不要在此填写认证、代理、路由或连接控制信息。使用服务的 API 密钥栏保存凭据。修改请求头会改变授权范围；要读取旧会话，请选择原模型和原服务配置。
+
+授权仅在本次启动内有效。启动后添加项目或更新模型不需要重启。取消授权会保留草稿；再次发送即可重试。冷启动后可在新会话页选择原目标并「授权并加载历史」。重开需要与原历史匹配的模型、凭据和项目范围；其他授权不会接管这些记录。批量、远程、自动化等专项仍使用原独立启动方式。
+
 ### Managed automation and local settings
 
 Manual and scheduled tasks both require a managed project grant. Only the original submission can be
@@ -273,7 +281,7 @@ pnpm run dist:opensource --target dir
 pnpm run test:e2e:packaged
 ```
 
-Runtime sets `PI_SQUARE_E2E=1`, `PI_SQUARE_CONFIG_DIR=.pi-square-e2e`, and isolates Chromium profile under `.wdio-electron-user-data`.
+Runtime sets `PI_SQUARE_E2E=1`, `PI_SQUARE_CONFIG_DIR=.pi-square-e2e`, and isolates the Chromium profile under `PI_SQUARE_HOME/electron-user-data`.
 When a user explicitly requests agent-driven UI verification, use repo-root `verify:ui:*` (Playwright); UI changes alone do not trigger it. This WebdriverIO suite targets formal E2E / CI.
 
 Current `e2e/smoke.e2e.ts` batch-1 covers boot only: main-process ready/version, main window `index.html`, config/userData isolation, and a `dialog` mock probe. It does not cover login, chat, or other product flows.

@@ -70,6 +70,7 @@ export function createManagedDesktopProject(
 		desktopText?: {
 			verify(): void;
 			projectFamilies?: true;
+			conversation?: true;
 			autoCompaction?: true;
 			productContext?: { instructions?: string; manualChildren?: true; pluginEffects?: true };
 			additionalModels?: readonly CliTextOptions["model"][];
@@ -123,6 +124,16 @@ export function createManagedDesktopProject(
 	const batch = options.batch && structuredClone(options.batch);
 	const interactive = new Set(options.interactiveTextFamilies);
 	const { interactiveSkills, progressiveTools, knowledge, desktopText } = options;
+	const conversation = desktopText?.conversation;
+	if (
+		conversation &&
+		(!desktopText.projectFamilies ||
+			Object.keys(desktopText).some((key) => !["conversation", "verify", "projectFamilies"].includes(key)) ||
+			interactiveSkills ||
+			options.projectRead ||
+			options.projectCreate)
+	)
+		throw new Error("Invalid conversation scope");
 	if (
 		desktopText &&
 		(!interactive.size ||
@@ -184,7 +195,7 @@ export function createManagedDesktopProject(
 			...options,
 			desktopInstructions: desktopText ? getModePrompt("work") : undefined,
 			codingInstructions: desktopText?.projectFamilies ? getModePrompt("coding") : undefined,
-			imageCacheRoot: desktopText?.projectFamilies ? imageCacheRoot : undefined,
+			imageCacheRoot: desktopText?.projectFamilies && !conversation ? imageCacheRoot : undefined,
 			projectFamilies: desktopText?.projectFamilies,
 			autoCompaction: desktopText?.autoCompaction,
 			productContext: desktopText?.productContext,
@@ -356,22 +367,23 @@ export function createManagedDesktopProject(
 					: undefined),
 		acceptsAgent(selection, scope) {
 			if (batch) return isDeepStrictEqual(selection, batch.agent);
-			if (!selection.sessionConfiguration || !canAccessDurable(scope.family)) return false;
+			if (selection.id !== scope.agentId || !selection.sessionConfiguration || !canAccessDurable(scope.family))
+				return false;
+			if (!automation && !isInteractive(scope.family)) return false;
+			const scenario = conversation ? "conversation" : "project";
 			const config = Object.fromEntries(
 				Object.entries(selection.sessionConfiguration).filter(([, value]) => value !== undefined),
 			);
 			// 结构化 Skill 材料按轮另行签发，不在此启用全局资源发现、Team 或额外工具。
 			return (
 				Object.keys(selection).every((key) => key === "id" || key === "sessionConfiguration") &&
-				(automation ? ["project", "automation"] : isInteractive(scope.family) ? ["project"] : []).some((scenario) =>
-					isDeepStrictEqual(config, {
-						sessionId: scope.family,
-						scenario,
-						agentMode: binding.modeFor(scope.family),
-						enableBackgroundTasks: false,
-						includeAgentSkills: false,
-					}),
-				)
+				isDeepStrictEqual(config, {
+					sessionId: scope.family,
+					scenario: automation && config.scenario === "automation" ? "automation" : scenario,
+					agentMode: binding.modeFor(scope.family),
+					enableBackgroundTasks: false,
+					includeAgentSkills: false,
+				})
 			);
 		},
 		describeApproval(item, context) {

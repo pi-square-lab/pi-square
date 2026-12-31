@@ -22,7 +22,7 @@ import { DEFAULT_AGENT_MODE } from "../agent-modes/index.js";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { agentTeamStore } from "../agent-teams/agent-team-store.js";
 import { monitorRuntimeSession } from "../app-monitor/app-monitor-service.js";
-import { readConfigSync } from "../config/desktop-config-store.js";
+import { DEFAULT_CONVERSATION_CWD, readConfigSync } from "../config/desktop-config-store.js";
 import { mainT } from "../i18n/index.js";
 import { allowProjectRoot, readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
@@ -153,6 +153,7 @@ export class DesktopConversationService {
 					DesktopRuntimeHost,
 					| "resolveManagedSession"
 					| "selectManagedDesktopSession"
+					| "isTextOnlyProject"
 					| "managedInteractionPolicy"
 					| "knowledgeRecords"
 					| "batchRecords"
@@ -249,24 +250,29 @@ export class DesktopConversationService {
 			)
 				executionMode = "sandbox";
 			if (config && executionMode !== config.executionMode) config = { ...config, executionMode };
-			await trace.measure("sandbox-check", () =>
-				assertSandboxAvailableForMode(config?.executionMode, async () => {
-					const desktopConfig = await readDesktopConfig();
-					return desktopConfig.defaultExecutionMode;
-				}),
-			);
+			// 无执行工具的受管文本仍强制 sandbox 合同，但不在本机启动命令沙盒。
+			const textOnly = select && config?.cwd && this.runtime.isTextOnlyProject?.(config.cwd);
+			if (!textOnly) {
+				await trace.measure("sandbox-check", () =>
+					assertSandboxAvailableForMode(config?.executionMode, async () => {
+						const desktopConfig = await readDesktopConfig();
+						return desktopConfig.defaultExecutionMode;
+					}),
+				);
+			}
 			// 绑定的 Agent：新建取渲染层传入的身份，恢复取会话目录旁挂的记录。
 			// 能力白名单在这里由主进程查表折算，渲染层始终只经手身份。
 			const agentProfile = await trace.measure("resolve-agent-profile", () => this.resolveBoundAgentProfile(config));
 			if (select && config) {
 				const { cwd } = config;
+				const conversation = cwd === DEFAULT_CONVERSATION_CWD;
 				if (
-					config.scenario !== "project" ||
+					config.scenario !== (conversation ? "conversation" : "project") ||
 					agentProfile ||
 					config.sessionId !== undefined ||
 					config.enableBackgroundTasks === true ||
 					config.executionMode === "full-access" ||
-					!readConfigSync().projects.some((p) => p.path === cwd)
+					(!conversation && !readConfigSync().projects.some((p) => p.path === cwd))
 				)
 					throw new Error(mainT("runtime.managedProjectRejected"));
 				const mode = config.agentMode ?? readConfigSync().defaultAgentMode ?? DEFAULT_AGENT_MODE;
@@ -409,7 +415,9 @@ export class DesktopConversationService {
 		return this.createSession(
 			{
 				cwd: managed.cwd,
-				...(managed.agentId && { sessionId: managed.id, agent: { id: managed.agentId } }),
+				...(managed.cwd === DEFAULT_CONVERSATION_CWD && source === "interactive"
+					? { scenario: "conversation" as const }
+					: managed.agentId && { sessionId: managed.id, agent: { id: managed.agentId } }),
 				...(source === "automation" && { includeAgentSkills: false }),
 				sessionPath: absolutePath,
 				executionMode,
@@ -484,6 +492,7 @@ export class DesktopConversationService {
 		const current = () => {
 			if (records?.signal.aborted || records !== this.readOnlyRecordsFor(path)) return false;
 			if (records && records === this.knowledgeRecords) return true;
+			if (!records && cwd === DEFAULT_CONVERSATION_CWD) return true;
 			const root = records?.root ?? cwd;
 			return readConfigSync().projects.some((project) => normalizeProjectCwd(project.path, resolve) === root);
 		};

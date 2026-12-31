@@ -12,7 +12,6 @@ import {
 	inputValueAtom,
 	loadSessionInputDraft,
 	mentionedFilesAtom,
-	modelSupportsImagesAtom,
 	persistCurrentSessionInputDraft,
 	persistSessionInputDraft,
 	recalledModelAtom,
@@ -73,6 +72,7 @@ function stageSessionSend(
 	overrideText: string | undefined,
 	interactionId: string,
 	messagePlacement: "append" | "replace",
+	submittedModel?: ReturnType<typeof captureSendModel>,
 ): StagedSendInput | null {
 	const store = getDefaultStore();
 	const inputValue = store.get(inputValueAtom);
@@ -81,10 +81,9 @@ function stageSessionSend(
 	const mentionedFiles = store.get(mentionedFilesAtom).slice();
 	const appshot = store.get(appshotAttachmentAtom);
 	const browserCaptures = store.get(browserCapturesAtom).slice();
-	const modelSupportsImages = store.get(modelSupportsImagesAtom);
 	const override = typeof overrideText === "string" ? overrideText.trim() : "";
 	const hasOverride = override.length > 0;
-	const selection = captureSendModel(hasOverride);
+	const selection = submittedModel ?? captureSendModel(hasOverride);
 	if (
 		!hasOverride &&
 		!inputValue.trim() &&
@@ -160,13 +159,16 @@ function stageSessionSend(
 		appshot,
 		browserCaptures,
 		...selection,
-		modelSupportsImages,
 		optimisticMessage,
 	};
 }
 
-export function stageNewSessionSend(overrideText: string | undefined, interactionId: string): StagedSendInput | null {
-	return stageSessionSend(overrideText, interactionId, "replace");
+export function stageNewSessionSend(
+	overrideText: string | undefined,
+	interactionId: string,
+	submittedModel?: ReturnType<typeof captureSendModel>,
+): StagedSendInput | null {
+	return stageSessionSend(overrideText, interactionId, "replace", submittedModel);
 }
 
 /** Captures a send accepted while an existing Session Runtime is still restoring. */

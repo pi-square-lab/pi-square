@@ -45,6 +45,8 @@ export interface DesktopDurableProject
 	createDirectory: typeof createDurableSessionDirectory;
 	prepareDirectory(create: boolean): Promise<void>;
 	readonly creationPaused?: AbortSignal;
+	/** 只由 Main 在确认没有本机执行工具后标记，不属于窗口可传的会话配置。 */
+	readonly textOnly?: true;
 	readonly knowledgeRecords?: KnowledgeRecords;
 	attachToolSources?(sources: ProjectToolSources): void;
 	readonly batchRecords?: Pick<CoexistBatch, "root" | "list" | "owns" | "lookup" | "readPage" | "signal">;
@@ -403,7 +405,7 @@ export function bindDesktopDurableProject(
 			throw new Error("Family deletion unavailable");
 		},
 	};
-	const options: RuntimeHostOptions = {
+	const options = {
 		...base,
 		sessionBackend: undefined,
 		createSessionBackend() {
@@ -448,10 +450,13 @@ export function bindDesktopDurableProject(
 				throw runtimeError("INVALID_REQUEST", "Unowned Desktop session path", false);
 			},
 		},
-	};
+	} satisfies RuntimeHostOptions;
 	return {
 		options,
 		create,
+		textOnly: project.textOnly === true,
+		isOpening: () => !!(pending.size || selecting.size || reopening),
+		contains: (path: string) => inRoot(directory, path),
 		lookup: (path: string) => lookup(path, true),
 		desktopSession,
 		interactionPolicy(id: string) {

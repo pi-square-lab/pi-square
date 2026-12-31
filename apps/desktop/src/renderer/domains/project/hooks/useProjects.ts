@@ -150,6 +150,25 @@ export function useProjectActions() {
 		[setSessionLoadingCwds, setSessionsMap],
 	);
 
+	const reloadAuthorizedSessions = useCallback(
+		async (cwd: string, signal: AbortSignal) => {
+			// 冷启动读可能尚未完成，不能把授权前的空快照当作本次刷新结果。
+			const previous = sessionLoadPromises.get(cwd);
+			if (previous) {
+				await previous.catch(() => console.warn("[useProjects] pre-authorization session read failed; refreshing"));
+			}
+			if (signal.aborted) return;
+			await loadSessions(cwd);
+			if (signal.aborted) return;
+			const count = store.get(sessionsMapAtom).get(cwd)?.length ?? 0;
+			if (count && cwd !== store.get(defaultConversationCwdAtom)) {
+				setExpandedProjects((prev) => new Set(prev).add(cwd));
+			}
+			return count;
+		},
+		[loadSessions, setExpandedProjects, store],
+	);
+
 	// 订阅在 renderer 生命周期内只装一次（模块级 guard），因此这里不能闭包捕获会变的值，
 	// 需要的 cwd 一律调用时从 store 现读。
 	const loadSessionsRef = useRef(loadSessions);
@@ -536,6 +555,7 @@ export function useProjectActions() {
 	return {
 		refreshProjects,
 		loadSessions,
+		reloadAuthorizedSessions,
 		createProject,
 		openProject,
 		openProjectPath,

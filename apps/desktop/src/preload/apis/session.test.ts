@@ -4,6 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { createSessionApi } from "./session.js";
 
 describe("createSessionApi trace propagation", () => {
+	it("会话授权单独返回取消状态，不创建会话或提交消息", async () => {
+		const invoke = vi.fn(async () => ({ status: "cancelled" }));
+		const { session } = createSessionApi(Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer);
+		const input = { cwd: "C:/workspace", scenario: "project" as const };
+		await expect(session.prepare(input)).resolves.toEqual({ status: "cancelled" });
+		expect(invoke.mock.calls).toEqual([["pi-square:session:prepare", input]]);
+	});
 	it("审批先于界面挂载到达时只回放本页仍未结算的请求", () => {
 		const ipc = new EventEmitter();
 		const { session } = createSessionApi(ipc as unknown as IpcRenderer);

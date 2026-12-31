@@ -289,6 +289,7 @@ it.each(["manual", "threshold"] as const)("压缩期间切走再切回，只有�
 	type AttachHandlers = Parameters<typeof window.piSquare.session.attach>[1];
 	let emit: AttachHandlers["onEvent"];
 	const session = {
+		prepare: async () => ({ status: "ready", executionMode: "sandbox" }),
 		create: async ({ sessionPath }: { sessionPath: string }) => ({
 			cwd,
 			sessionPath,
@@ -371,7 +372,9 @@ it.each(["manual", "threshold"] as const)("压缩期间切走再切回，只有�
 });
 
 it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留暂存消息", { timeout: 10_000 }, async () => {
-	const { activeSessionAtom, chatMessagesAtom, pendingSessionCreationAtom } = await import("@shared/store/atoms");
+	const { activeSessionAtom, chatMessagesAtom, pendingSessionCreationAtom, selectedModelAtom } = await import(
+		"@shared/store/atoms"
+	);
 	const { useSessionManager } = await import("./useSessionManager");
 	const store = getDefaultStore();
 	const frames: FrameRequestCallback[] = [];
@@ -379,12 +382,18 @@ it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留�
 		frames.push(callback);
 		return frames.length;
 	});
+	store.set(selectedModelAtom, "test/chosen");
+	const prepared: Parameters<typeof window.piSquare.session.prepare>[0][] = [];
 	const ready: (boolean | undefined)[] = [];
 	const onPromptReady = () => {
 		ready.push(store.get(activeSessionAtom)?.forkDisabled);
 	};
 	const sessionApi = {
 		autoTitle: vi.fn(),
+		async prepare(request: Parameters<typeof window.piSquare.session.prepare>[0]) {
+			prepared.push(request);
+			return { status: "ready", executionMode: "sandbox" };
+		},
 		create: vi.fn(async () => ({
 			cwd,
 			sessionId: "runtime-new",
@@ -443,6 +452,8 @@ it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留�
 	});
 
 	expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
+	expect(prepared).toEqual([]);
+	act(() => store.set(selectedModelAtom, "test/other"));
 	expect(sessionApi.create).not.toHaveBeenCalled();
 	expect(store.get(pendingSessionCreationAtom)).toEqual({ cwd, interactionId: "interaction-new" });
 	expect(store.get(chatMessagesAtom)).toEqual([stagedUser]);
@@ -453,6 +464,7 @@ it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留�
 		await opening;
 	});
 
+	expect(prepared).toEqual([{ cwd, scenario: "project", modelKey: "test/chosen" }]);
 	expect(sessionApi.create).toHaveBeenCalledOnce();
 	expect(ready).toEqual([true]);
 	expect(store.get(activeSessionAtom)?.forkDisabled).toBe(true);
@@ -472,7 +484,12 @@ async function submitNewGoal(level: string | undefined, modelKey: string | null 
 	vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
 	const settings = deferred<Error | undefined>();
 	const events: unknown[] = [];
+	const prepared: Parameters<typeof window.piSquare.session.prepare>[0][] = [];
 	const session = withSessionAttach({
+		async prepare(request: Parameters<typeof window.piSquare.session.prepare>[0]) {
+			prepared.push(request);
+			return { status: "ready", executionMode: "sandbox" };
+		},
 		create: async () => {
 			events.push("created");
 			return { cwd, sessionId: "runtime-goal", sessionPath: firstCanonicalPath };
@@ -519,6 +536,7 @@ async function submitNewGoal(level: string | undefined, modelKey: string | null 
 		frames.shift()?.(0);
 		frames.shift()?.(16);
 	});
+	expect(prepared).toEqual([{ cwd, scenario: "project", ...(modelKey && { modelKey }) }]);
 	return { atoms, events, settings, started, store };
 }
 
@@ -581,6 +599,7 @@ it.each(["full", "confirmed", "appended", "window"] as const)(
 		const indexedHistory = deferred<void>();
 		const sessionApi = {
 			autoTitle: vi.fn(),
+			prepare: async () => ({ status: "ready", executionMode: "sandbox" }),
 			create: vi.fn((config: { sessionPath?: string }) =>
 				config.sessionPath === firstSessionPath ? firstCreate.promise : secondCreate.promise,
 			),
@@ -892,11 +911,76 @@ it("从任务列表打开受管批量记录时只进入查看器，不向共享�
 	expect(store.get(activeSessionAtom)).toBeNull();
 });
 
+it("历史恢复需准备原路径，显式完全访问或已切走的授权不能创建会话", async () => {
+	const atoms = await import("@shared/store/atoms");
+	const { dismissToast, toastsAtom } = await import("@shared/store/toast-atoms");
+	const { useSessionManager } = await import("./useSessionManager");
+	const store = getDefaultStore();
+	store.set(atoms.selectedModelAtom, "test/other");
+	const path = "C:/test/project.pi/session.sqlite";
+	const idle: Array<() => void> = [];
+	vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
+	const wait = deferred<void>();
+	const prepared = deferred<Parameters<typeof window.piSquare.session.prepare>[0]>();
+	const writers: Array<Parameters<typeof window.piSquare.session.create>[0]> = [];
+	vi.stubGlobal("piSquare", {
+		session: withSessionAttach({
+			async prepare(request: Parameters<typeof window.piSquare.session.prepare>[0]) {
+				prepared.resolve(request);
+				await wait.promise;
+				return { status: "ready", executionMode: "sandbox" };
+			},
+			async create(config: Parameters<typeof window.piSquare.session.create>[0]) {
+				writers.push(config);
+				return { cwd, sessionId: "restored", sessionPath: path };
+			},
+			openViewer: async () => undefined,
+			getFullHistory: async () => userHistory("retained history", "entry-1"),
+			getState: async () => ({ model: null, executionMode: "sandbox", scenario: "project", activeToolNames: [] }),
+			getQueueState: async () => ({ paused: false, entries: [] }),
+			subscribe: async () => vi.fn(),
+		}),
+	});
+	function Probe() {
+		manager = useSessionManager();
+		return null;
+	}
+	await act(async () => {
+		root = createRoot(container as HTMLDivElement);
+		root.render(createElement(Probe));
+	});
+	await act(async () => manager?.openSession(cwd, path, "full-access"));
+	expect(store.get(toastsAtom)).toMatchObject([{ message: "chat:sessionOpenFailed.sandboxRequired" }]);
+	for (const toast of store.get(toastsAtom)) dismissToast(toast.id);
+	expect(writers).toEqual([]);
+	let opening: Promise<void> | undefined;
+	await act(async () => {
+		opening = manager?.openSession(cwd, path);
+		await prepared.promise;
+	});
+	expect(await prepared.promise).toEqual({ cwd, sessionPath: path, scenario: "project" });
+	expect(store.get(atoms.pendingSessionOpenAtom)?.sessionPath).toBe(path);
+	await act(async () => {
+		atoms.detachSessionFnRef.current?.();
+		wait.resolve();
+		await opening;
+	});
+	expect(writers).toEqual([]);
+	await act(async () => manager?.openSession(cwd, path));
+	expect(writers).toMatchObject([{ cwd, sessionPath: path, executionMode: "sandbox", scenario: "project" }]);
+	expect(store.get(atoms.activeSessionAtom)?.runtimeId).toBe("restored");
+	act(() => {
+		for (const callback of idle) callback();
+	});
+	expect(visibleTexts(store.get(atoms.chatMessagesAtom))).toContain("retained history");
+	expect(store.get(atoms.pendingSessionOpenAtom)).toBeNull();
+});
+
 it("已有会话创建失败时退出加载态并保留可诊断错误", { timeout: 10_000 }, async () => {
 	const { activeSessionAtom, chatMessagesAtom, pendingSessionOpenAtom } = await import("@shared/store/atoms");
 	const { useSessionManager } = await import("./useSessionManager");
 	const store = getDefaultStore();
-	const failure = new Error("restore failed");
+	const failure = new Error("Error invoking remote method 'pi-square:session:create': Error: restore failed");
 	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
@@ -905,6 +989,7 @@ it("已有会话创建失败时退出加载态并保留可诊断错误", { timeo
 			dialog: { persistImages: vi.fn() },
 			session: {
 				autoTitle: vi.fn(),
+				prepare: async () => ({ status: "ready", executionMode: "sandbox" }),
 				create: vi.fn(async () => Promise.reject(failure)),
 				openViewer: vi.fn(async () => ({ history: [] })),
 				prompt: vi.fn(),
@@ -931,7 +1016,7 @@ it("已有会话创建失败时退出加载态并保留可诊断错误", { timeo
 	expect(store.get(activeSessionAtom)).toBeNull();
 	expect(store.get(chatMessagesAtom).at(-1)).toMatchObject({
 		kind: "agent",
-		blocks: [expect.objectContaining({ type: "error", text: failure.message })],
+		blocks: [expect.objectContaining({ type: "error", text: "restore failed" })],
 	});
 	expect(mocks.perfSessionSwitchComplete).toHaveBeenCalledWith("failed", "open-failed");
 });
@@ -1104,6 +1189,7 @@ it("新会话首发被拒后退回原草稿并仅提示一次拒绝原因", asyn
 	const reason = "New sessions paused";
 	vi.stubGlobal("piSquare", {
 		session: {
+			prepare: async () => ({ status: "ready", executionMode: "sandbox" }),
 			async create() {
 				throw new Error(reason);
 			},
@@ -1215,7 +1301,7 @@ it.each(["成功", "失败", "诊断"])("新会话切走后迟到的%s结果不�
 		manager = useSessionManager();
 		const newSession = useNewSessionSend({
 			cwd,
-			executionMode: "full-access",
+			executionMode: "sandbox",
 			openSession: manager.openSession,
 			sendMessage: manager.sendMessage,
 		});

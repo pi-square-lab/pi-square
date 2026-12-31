@@ -46,6 +46,7 @@ export function bindCliText(
 	options: CliTextOptions & { readonly imText?: true },
 	delivery?: ReturnType<typeof imDelivery>,
 ) {
+	if (options.projectHeaders !== undefined) throw new Error("Unexpected project headers");
 	return textBinding({
 		...options,
 		imDelivery: delivery,

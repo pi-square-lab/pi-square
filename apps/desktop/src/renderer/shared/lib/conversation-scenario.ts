@@ -1,5 +1,15 @@
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
 import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
 import { conversationBucketCwd, type ProjectType } from "@shared/store/project-atoms";
+import type { SessionAdmissionRequest } from "../../../shared/session-admission";
+
+/** 批量任务和 SSH 仍走各自的权限合同；这里只判断 UI 将要请求的本机交互场景。 */
+export function localAdmissionScenario(
+	cwd: string,
+	scenario: ConversationScenario,
+): SessionAdmissionRequest["scenario"] | undefined {
+	return (scenario === "conversation" || scenario === "project") && !isSshProjectUri(cwd) ? scenario : undefined;
+}
 
 export interface ConversationScenarioInput {
 	/** 会话使用的 cwd：新会话页传选中的项目根，其它调用方传实际会话 cwd。 */

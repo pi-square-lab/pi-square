@@ -11,10 +11,19 @@ import { getAppLogger } from "./logger.js";
 // 避免同一进程重复申请 Session 文件锁。
 let selectedProject: DesktopDurableProject | undefined;
 let finishDiagnostics: ReturnType<typeof collectDurableControlSummary> | undefined;
-const desktopRuntime = new DesktopRuntimeController(() => createDesktopRuntimeComposition(selectedProject));
+let interactive = false;
+const desktopRuntime = new DesktopRuntimeController(() =>
+	createDesktopRuntimeComposition(selectedProject, interactive),
+);
+
+export function enableInteractiveProjects() {
+	if (selectedProject || interactive || desktopRuntime.peek()) throw new Error("Desktop runtime already configured");
+	interactive = true;
+	finishDiagnostics = collectDurableControlSummary();
+}
 
 export function bindSharedRuntimeProject(project: DesktopDurableProject) {
-	if (selectedProject || desktopRuntime.peek()) throw new Error("Desktop runtime already configured");
+	if (interactive || selectedProject || desktopRuntime.peek()) throw new Error("Desktop runtime already configured");
 	selectedProject = project;
 	finishDiagnostics = collectDurableControlSummary();
 }

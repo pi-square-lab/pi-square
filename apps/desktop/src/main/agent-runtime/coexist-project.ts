@@ -2,10 +2,8 @@ import { lstat, mkdtemp, open, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
-import { resolveEndpointBaseUrl } from "@pi-square/ai";
 import {
 	boundFileDigest,
-	isProjectTextApi,
 	projectModelOption,
 	projectServiceOption,
 	remoteTool,
@@ -14,8 +12,13 @@ import { codingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
 import { operationDigest } from "@pi-square/runtime-node/durable";
 import { app, type BrowserWindow, dialog } from "electron";
 import { APP_RUNTIME_NAME } from "../../shared/app-identity.js";
+import { SessionAdmissionError, type SessionAdmissionReason } from "../../shared/session-admission.js";
 import { isWindowsCoexistBuild } from "../bootstrap/windows-coexist.js";
-import { readConfigSync } from "../config/desktop-config-store.js";
+import {
+	DEFAULT_CONVERSATION_CWD,
+	DEFAULT_CONVERSATION_SESSION_DIR,
+	readConfigSync,
+} from "../config/desktop-config-store.js";
 import { inspectSessionPath } from "../conversations/session-directory-protection.js";
 import { isConversationCwd, resolveSessionDirForCwd } from "../conversations/session-paths.js";
 import { mainT } from "../i18n/index.js";
@@ -36,6 +39,7 @@ import { coexistSkills } from "./coexist-skills.js";
 import { desktopDurableEntries } from "./durable-entries.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
+import { resolveLocalModel, sessionCatalogModel, sessionModelKey } from "./session-model.js";
 
 // 仅在独立确认后读取项目根的一份指令，不沿父目录或用户目录搜索。
 async function captureProjectContext(cwd: string, root: string) {
@@ -63,20 +67,36 @@ async function captureProjectContext(cwd: string, root: string) {
 	}
 }
 
-function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteProject>>) {
+function rejection(interactive: boolean, reason: SessionAdmissionReason, message: string) {
+	const error = new Error(message);
+	return interactive ? new SessionAdmissionError(reason, { cause: error }) : error;
+}
+
+function selection(
+	cwd: string,
+	remote?: Awaited<ReturnType<typeof chooseRemoteProject>>,
+	interactive = false,
+	requestedModel?: string,
+) {
 	const { projects, proxy } = readConfigSync();
-	if (!projects.some((p) => p.path === cwd)) throw new Error("Unregistered project");
+	const conversation = interactive && cwd === DEFAULT_CONVERSATION_CWD;
+	if (!conversation && !projects.some((p) => p.path === cwd))
+		throw rejection(interactive, "invalid-project", "Unregistered project");
 	if (remote) {
 		if (remote.cwd !== cwd) throw new Error("Remote root changed");
 		remote.verify();
-	} else if (!isAbsolute(cwd) || cwd.startsWith("\\\\") || isConversationCwd(cwd) || resolveSessionDirForCwd(cwd))
-		throw new Error("Invalid local project");
-	const { defaultModel, providers } = readModelsConfigSync();
-	const [name, id, ...rest] = defaultModel?.split("/") ?? [];
-	if (!name || !id || rest.length || !Object.hasOwn(providers, name)) throw new Error("Missing desktop model");
-	const selected = localModel(providers, name, id);
-	if (!selected) throw new Error("Unsupported desktop provider");
-	const provider = providers[name];
+	} else if (
+		!conversation &&
+		(!isAbsolute(cwd) || cwd.startsWith("\\\\") || isConversationCwd(cwd) || resolveSessionDirForCwd(cwd))
+	)
+		throw rejection(interactive, "invalid-project", "Invalid local project");
+	const config = readModelsConfigSync();
+	const key = interactive ? sessionModelKey(config, requestedModel) : config.defaultModel;
+	const [name, id, ...rest] = key?.split("/") ?? [];
+	if (!name || !id || rest.length) throw rejection(interactive, "missing-model", "Missing desktop model");
+	const selected = resolveLocalModel(config.providers, name, id, interactive);
+	if (typeof selected === "string") throw rejection(interactive, selected, "Unsupported desktop provider");
+	const provider = config.providers[name];
 	const alternatives = (provider.models ?? []).filter(
 		(m) =>
 			m.id !== id &&
@@ -89,46 +109,8 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 }
 
 function localModel(providers: ReturnType<typeof readModelsConfigSync>["providers"], name: string, id: string) {
-	if (!Object.hasOwn(providers, name)) return;
-	const provider = providers[name];
-	const definitions = provider.models?.filter((m) => m.id === id);
-	const api = definitions?.[0]?.api ?? provider.api;
-	if (
-		!provider.credentialRef ||
-		provider.disabled ||
-		!provider.baseUrl ||
-		provider.apiKey ||
-		provider.authHeader ||
-		provider.transportPreference === "prefer-websocket" ||
-		Object.keys(provider.headers ?? {}).length ||
-		definitions?.length !== 1 ||
-		!isProjectTextApi(api) ||
-		(definitions[0].modelId && definitions[0].modelId !== id) ||
-		definitions[0].imageGeneration
-	)
-		return;
-	const baseUrl = resolveEndpointBaseUrl(api, provider.baseUrl, provider.autoVersionPath);
-	const endpoint = URL.parse(baseUrl);
-	if (
-		!endpoint ||
-		endpoint.username ||
-		endpoint.password ||
-		endpoint.hash ||
-		endpoint.search ||
-		!(endpoint.protocol === "https:" || (endpoint.protocol === "http:" && endpoint.hostname === "127.0.0.1"))
-	)
-		return;
-	return {
-		name,
-		id,
-		baseUrl,
-		api,
-		compat: "compat" in provider ? provider.compat : undefined,
-		modelOverrides: provider.modelOverrides,
-		definition: definitions[0],
-		credentialRef: provider.credentialRef,
-		useProxy: provider.useProxy,
-	};
+	const result = resolveLocalModel(providers, name, id, false);
+	return typeof result === "string" ? undefined : result;
 }
 
 // 单独选择跨服务范围，不能把同一服务的备选授权解释为允许向另一个账号发送历史。
@@ -140,7 +122,8 @@ async function chooseService(
 ) {
 	const { providers } = readModelsConfigSync();
 	const registry = getOrCreateSharedModelRuntime();
-	const base = registry.find(primary.name, primary.id);
+	const registered = registry.find(primary.name, primary.id);
+	const base = registered && !registry.isRemote(registered) && sessionCatalogModel(registered, primary.headers);
 	if (!base) throw new Error("Unavailable managed model");
 	const vault = getDesktopModelCredentialStore();
 	const choices = Object.keys(providers)
@@ -200,11 +183,36 @@ async function chooseService(
 
 /** 只接受本次启动时用户明确选择的已登记项目，参数不承载路径、端点或权限。 */
 export async function chooseCoexistProject(window: BrowserWindow) {
+	return chooseProject(window);
+}
+
+/** 目录来自窗口，只是申请目标；专项、未登记路径和对话子目录不能据此签发租约。 */
+export async function chooseInteractiveProject(window: BrowserWindow, cwd: string, modelKey?: string) {
+	try {
+		if (window.isDestroyed()) return;
+		if (
+			!cwd ||
+			process.argv.some((arg) => arg === "--pi-square-smoke" || arg.startsWith("--pi-square-managed-")) ||
+			(!app.isPackaged && process.env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1") ||
+			(cwd !== DEFAULT_CONVERSATION_CWD && !readConfigSync().projects.some((p) => p.path === cwd))
+		)
+			throw new SessionAdmissionError("invalid-project");
+		return await chooseProject(window, cwd, modelKey);
+	} catch (cause) {
+		if (window.isDestroyed()) return;
+		if (cause instanceof SessionAdmissionError) throw cause;
+		throw new SessionAdmissionError("initialization-failed", { cause });
+	}
+}
+
+async function chooseProject(window: BrowserWindow, requestedCwd?: string, requestedModel?: string) {
+	const interactive = requestedCwd !== undefined;
+	const conversation = interactive && requestedCwd === DEFAULT_CONVERSATION_CWD;
 	if (app.name !== APP_RUNTIME_NAME) throw new Error("Unexpected desktop identity");
 	isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath);
 	const explicit = process.argv.some((arg) => arg.startsWith("--pi-square-managed-"));
 	// 首次启动先让用户配置项目、模型与凭据。未签发租约不开放会话。
-	if (!explicit && (!readConfigSync().projects.length || !readModelsConfigSync().defaultModel)) return;
+	if (!interactive && !explicit && (!readConfigSync().projects.length || !readModelsConfigSync().defaultModel)) return;
 	const resumeOnly = process.argv.includes("--pi-square-managed-resume");
 	if (
 		resumeOnly &&
@@ -219,20 +227,21 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		throw new Error("Separate remote scope required");
 	const remote = remoteMode ? await chooseRemoteProject(window) : undefined;
 	if (remoteMode && !remote) return;
-	const picker = remote
-		? undefined
-		: await dialog.showOpenDialog(window, {
-				title: mainT("runtime.selectManagedProject"),
-				properties: ["openDirectory"],
-			});
+	const picker =
+		remote || interactive
+			? undefined
+			: await dialog.showOpenDialog(window, {
+					title: mainT("runtime.selectManagedProject"),
+					properties: ["openDirectory"],
+				});
 	if (picker && (picker.canceled || picker.filePaths.length !== 1)) return;
-	const cwd = remote?.cwd ?? picker!.filePaths[0];
+	const cwd = requestedCwd ?? remote?.cwd ?? picker!.filePaths[0];
 	if (!remote && typeof (await inspectSessionPath(cwd, "directory")) === "string")
-		throw new Error("Invalid local project");
-	const selected = selection(cwd, remote);
+		throw rejection(interactive, "invalid-project", "Invalid local project");
+	const selected = selection(cwd, remote, interactive, requestedModel);
 	const { name, id, baseUrl, credentialRef, proxy, useProxy, root } = selected;
 	const vault = getDesktopModelCredentialStore();
-	if (!vault.has(credentialRef)) throw new Error("Missing local model credential");
+	if (!vault.has(credentialRef)) throw rejection(interactive, "missing-credential", "Missing local model credential");
 	const scheduling = process.argv.includes("--pi-square-managed-automation");
 	const batching = process.argv.includes("--pi-square-managed-batch");
 	const contentMode = process.argv.includes("--pi-square-managed-content");
@@ -241,34 +250,38 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const installed = contentMode ? contentInstallation() : undefined;
 	if (contentMode && !installed) throw new Error("Missing content plugin");
 	const localProject =
+		!conversation &&
 		(!explicit || resumeOnly || process.argv.includes("--pi-square-managed-project")) &&
 		!remote &&
 		!contentMode &&
 		!scheduling &&
 		!batching &&
 		!process.argv.includes("--pi-square-managed-knowledge");
-	if (!localProject && (selected.api !== "openai-responses" || selected.definition.reasoning))
+	if (!localProject && !conversation && (selected.api !== "openai-responses" || selected.definition.reasoning))
 		throw new Error("Unsupported dedicated workflow protocol");
-	const canChooseTeam = localProject && selected.api === "openai-responses" && !selected.definition.reasoning;
+	const canChooseTeam =
+		localProject && !selected.headers && selected.api === "openai-responses" && !selected.definition.reasoning;
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
-		message: mainT("runtime.confirmManagedProject"),
-		detail: remote
-			? mainT("runtime.remoteScope", { cwd, host: remote.endpoint, model: `${name}/${id}`, endpoint: baseUrl })
-			: installed
-				? mainT("runtime.contentScope", {
-						cwd,
-						model: `${name}/${id}`,
-						endpoint: baseUrl,
-						version: installed.version,
-						root: installed.root,
-					})
-				: [
-						resumeOnly && mainT("runtime.managedCreationPaused"),
-						mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
-					]
-						.filter(Boolean)
-						.join("\n\n"),
+		message: mainT(conversation ? "runtime.conversationConfirm" : "runtime.confirmManagedProject"),
+		detail: conversation
+			? mainT("runtime.conversationScope", { model: `${name}/${id}`, endpoint: baseUrl })
+			: remote
+				? mainT("runtime.remoteScope", { cwd, host: remote.endpoint, model: `${name}/${id}`, endpoint: baseUrl })
+				: installed
+					? mainT("runtime.contentScope", {
+							cwd,
+							model: `${name}/${id}`,
+							endpoint: baseUrl,
+							version: installed.version,
+							root: installed.root,
+						})
+					: [
+							resumeOnly && mainT("runtime.managedCreationPaused"),
+							mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+						]
+							.filter(Boolean)
+							.join("\n\n"),
 		buttons: [
 			mainT("runtime.useManagedProject"),
 			mainT("runtime.cancelManagedProject"),
@@ -277,7 +290,9 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		],
 		...(installed || remote
 			? { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }
-			: !scheduling && !batching && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
+			: !conversation &&
+				!scheduling &&
+				!batching && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
 		defaultId: 1,
 		cancelId: 1,
 	});
@@ -379,31 +394,35 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		provision: !!confirmation.checkboxChecked,
 		connect: contentOperations,
 	};
-	const wantsMcp = !useFiles && !dynamic && !remote && !content && confirmation.checkboxChecked;
+	const wantsMcp = !conversation && !useFiles && !dynamic && !remote && !content && confirmation.checkboxChecked;
+	if (wantsMcp && selected.headers) throw rejection(interactive, "invalid-headers", "Unsupported MCP headers");
 	if (wantsMcp && (selected.api !== "openai-responses" || selected.definition.reasoning))
 		throw new Error("Unsupported preselected MCP protocol");
 	if (wantsMcp && boundFileDigest(cwd, "desktop-text") !== root) throw new Error("Desktop binding changed");
 	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd, resumeOnly) : undefined;
 	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
-	const model = registry.find(name, id);
+	const registered = registry.find(name, id);
+	if (!registered || registry.isRemote(registered))
+		throw rejection(interactive, "model-unavailable", "Unavailable managed model");
 	if (
-		!model ||
-		registry.isRemote(model) ||
-		model.baseUrl !== baseUrl ||
-		model.api !== selected.api ||
-		!!model.reasoning !== !!selected.definition.reasoning
+		registered.provider !== name ||
+		registered.id !== id ||
+		registered.baseUrl !== baseUrl ||
+		registered.api !== selected.api ||
+		!!registered.reasoning !== (selected.definition.reasoning ?? !!selected.definition.reasoningLevels?.length)
 	)
-		throw new Error("Invalid managed model");
+		throw rejection(interactive, "model-mismatch", "Invalid managed model");
+	const model = sessionCatalogModel(registered, selected.headers);
+	if (!model) throw rejection(interactive, "invalid-headers", "Unapproved model headers");
 	const choices =
 		localProject && !mcp
 			? selected.alternatives
 					.flatMap(({ id, reasoning }) => {
-						const candidate = registry.find(name, id);
-						return candidate &&
-							!!candidate.reasoning === !!reasoning &&
-							!registry.isRemote(candidate) &&
-							projectModelOption(model, candidate)
+						const option = registry.find(name, id);
+						const candidate =
+							option && !registry.isRemote(option) && sessionCatalogModel(option, selected.headers);
+						return candidate && !!candidate.reasoning === !!reasoning && projectModelOption(model, candidate)
 							? [candidate]
 							: [];
 					})
@@ -509,17 +528,18 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				}
 			: undefined;
 	if (window.isDestroyed()) return;
-	const directory = codingAgentSessionShardPath(cwd);
+	const directory = conversation ? DEFAULT_CONVERSATION_SESSION_DIR : codingAgentSessionShardPath(cwd);
 	const entries = desktopDurableEntries();
 	const lease = new AbortController();
 	// 原 32 个身份保留给旧会话和固定授权场景。新窗口身份也必须从本次确认的项目租约派生。
 	const subject = operationDigest([
-		"pi-square-project-v1",
+		conversation ? "pi-square-conversation-v1" : "pi-square-project-v1",
 		root,
 		credentialRef,
 		model.provider,
 		model.id,
 		model.baseUrl,
+		...(selected.headers ? ["project-headers-v1", operationDigest(Object.entries(selected.headers))] : []),
 		...(model.api !== "openai-responses" ? [model.api] : []),
 		...(model.reasoning
 			? ["project-reasoning-v1", model.reasoningLevels ?? [], model.defaultReasoningLevel ?? null]
@@ -549,7 +569,8 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		lease.signal.throwIfAborted();
 		try {
 			if (!vault.has(credentialRef)) throw new Error("Primary service credential removed");
-			if (!isDeepStrictEqual(selected, selection(cwd, remote))) throw new Error("Desktop binding changed");
+			if (!isDeepStrictEqual(selected, selection(cwd, remote, interactive, requestedModel)))
+				throw new Error("Desktop binding changed");
 			if (mcp) verifyCoexistMcp(cwd, mcp);
 			if (installed && !isDeepStrictEqual(installed, contentInstallation()))
 				throw new Error("Plugin installation changed");
@@ -596,15 +617,30 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		? coexistAutomation(window, cwd, `${name}/${id}`, baseUrl, lease.signal, verify)
 		: undefined;
 	let commandTempRoot: string | undefined;
-	const createProject = () =>
-		createManagedDesktopProject({
-			automation: scheduler?.authorize,
+	const createProject = () => {
+		const base = {
 			entries,
 			directory,
-			executionMode: "sandbox",
+			executionMode: "sandbox" as const,
 			model,
+			projectHeaders: selected.headers,
 			proxy,
 			useProxy,
+			scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
+			interactiveTextFamilies: new Set(families),
+			leases: new Map(families.map((id) => [id, lease.signal] as const)),
+			resolveCredential,
+		};
+		// 普通对话只复用按需身份和模式指令，不构造项目工具或审批入口。
+		if (conversation)
+			return createManagedDesktopProject({
+				...base,
+				desktopText: { verify, projectFamilies: true, conversation: true },
+			});
+		return createManagedDesktopProject({
+			...base,
+			automation: scheduler?.authorize,
+			interactiveSkills: localProject && !mcp ? coexistSkills(window, cwd, models, endpoints, verify) : undefined,
 			desktopText: {
 				verify,
 				projectFamilies: localProject && !mcp ? true : undefined,
@@ -710,12 +746,8 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					return !window.isDestroyed() && response === 0;
 				},
 			},
-			scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
-			interactiveTextFamilies: new Set(families),
-			interactiveSkills: localProject && !mcp ? coexistSkills(window, cwd, models, endpoints, verify) : undefined,
-			leases: new Map(families.map((id) => [id, lease.signal])),
-			resolveCredential,
 		});
+	};
 
 	verify();
 	let project: ReturnType<typeof createProject>;
@@ -804,6 +836,10 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	}
 	return {
 		...project,
+		textOnly:
+			interactive && !files && !dynamic && !mcp && !teamAllowed && !productContext?.manualChildren
+				? (true as const)
+				: undefined,
 		creationPaused: pause?.signal,
 		batchRecords,
 		scheduler,

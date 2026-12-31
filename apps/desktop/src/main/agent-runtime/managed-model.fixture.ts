@@ -56,6 +56,7 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 	// 每个回环实例只接受一种路由，避免掩盖协议选择错误。
 	const route = api === "openai-responses" ? "/v1/responses" : "/v1/chat/completions";
 	const calls: string[] = [];
+	const clients: (string | undefined)[] = [];
 	const failures = new Set<number>();
 	const held = new Set<number>();
 	const partial = new Map<number, () => void>();
@@ -67,6 +68,7 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 		req.setEncoding("utf8");
 		for await (const chunk of req) input += chunk;
 		if (req.url !== route || req.headers.authorization !== `Bearer ${authorization}`) return res.writeHead(403).end();
+		clients.push(req.headers["user-agent"]);
 		calls.push(input);
 		const n = calls.length;
 		if (failures.has(n))
@@ -195,6 +197,7 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 	if (!address || typeof address === "string") throw new Error("No loopback address");
 	return {
 		calls,
+		clients,
 		failures,
 		held,
 		partial,

@@ -25,14 +25,19 @@ import * as knowledge from "@pi-square/runtime-knowledge";
 import type { DurableSupervisor } from "@pi-square/runtime-node/durable";
 import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@pi-square/ssh-transport";
 import type { Cron } from "croner";
-import type { BrowserWindow } from "electron";
+import type { BrowserWindow, MessageBoxOptions } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
 import type { DesktopSessionSearchResult } from "../../shared/session-search.js";
 import { getModePrompt } from "../agent-modes/index.js";
 import { updateAgentSettingsDocument } from "../agent-settings/settings-document-store.js";
 import { occupiedBatchProjects } from "../batch-tasks/batch-task-executor.js";
 import { BatchTaskService } from "../batch-tasks/batch-task-service.js";
-import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../config/desktop-config-store.js";
+import {
+	DEFAULT_CONVERSATION_CWD,
+	DEFAULT_CONVERSATION_SESSION_DIR,
+	KB_PROCESSING_CWD,
+	KB_PROCESSING_SESSION_DIR,
+} from "../config/desktop-config-store.js";
 import * as conversations from "../conversations/desktop-conversation-service.js";
 import { DesktopConversationService } from "../conversations/desktop-conversation-service.js";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
@@ -54,7 +59,7 @@ import { executeTask } from "../scheduler/task-executor.js";
 import { getDesktopSkillService } from "../skills/skill-service.js";
 import { broadcastSshHostsChanged } from "../ssh/ssh-events.js";
 import { coexistAutomation } from "./coexist-automation.js";
-import { chooseCoexistProject } from "./coexist-project.js";
+import { chooseCoexistProject, chooseInteractiveProject } from "./coexist-project.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { refreshSharedModelRuntime } from "./host-services.js";
 import { localMcp } from "./managed-mcp.fixture.js";
@@ -118,6 +123,7 @@ vi.mock("croner", async (load) => {
 	};
 });
 const external = vi.hoisted(() => ({
+	interactivePrompts: undefined as MessageBoxOptions[] | undefined,
 	durableSummaries: [] as unknown[],
 	secondInstance: new Set<(event: unknown, argv: string[]) => Promise<void>>(),
 	pauseRequests: [] as { detail: string; defaultId?: number; cancelId?: number }[],
@@ -173,7 +179,10 @@ vi.mock("electron", () => ({
 	BrowserWindow: { getAllWindows: () => [] },
 	powerMonitor: { on() {} },
 	dialog: {
-		showOpenDialog: async () => ({ filePaths: [external.cwd] }),
+		showOpenDialog: async () => {
+			if (external.interactivePrompts) throw new Error("Unexpected interactive project picker");
+			return { filePaths: [external.cwd] };
+		},
 		showMessageBox: async (
 			_window: unknown,
 			options: {
@@ -186,6 +195,7 @@ vi.mock("electron", () => ({
 				checkboxChecked?: boolean;
 			},
 		) => {
+			external.interactivePrompts?.push(options);
 			if (options.message === "runtime.confirmManagedProject" && external.teamChoice !== undefined)
 				return { response: 4 };
 			if (options.message === "runtime.teamTextConfirm") {
@@ -338,6 +348,7 @@ vi.mock("../logger.js", () => ({
 }));
 vi.mock("../sandbox/capability.js", () => ({
 	assertSandboxAvailableForMode: async () => {
+		if (external.interactivePrompts) throw new Error("Native command sandbox unavailable");
 		external.command?.events.push("probe");
 	},
 	getSandboxCapability: () =>
@@ -1421,7 +1432,7 @@ async function projectWindow(
 ) {
 	const connected = mode === "plugin" || mode === "mcp";
 	const edit = mode === "edit";
-	const { config, model, calls, tools, held, partial, reviews, replies, disconnected } = await fixture(
+	const { config, model, calls, clients, tools, held, partial, reviews, replies, disconnected } = await fixture(
 		`project-${label}`,
 		reasoning
 			? new Map([
@@ -1565,6 +1576,7 @@ async function projectWindow(
 		output,
 		tools,
 		calls,
+		clients,
 		approvals,
 		held,
 		partial,
@@ -1575,6 +1587,303 @@ async function projectWindow(
 		resourcesPath,
 	};
 }
+
+async function interactiveWindow(label: string, reasoning = true) {
+	const { resourcesPath, cwd, calls, clients } = await projectWindow("text", label, undefined, reasoning);
+	const isolated: NodeJS.Process = Object.create(process);
+	Object.defineProperties(isolated, {
+		argv: { value: [] },
+		execPath: { value: "C:\\test\\pi-square.exe" },
+		resourcesPath: { value: resourcesPath },
+	});
+	const prompts: MessageBoxOptions[] = [];
+	external.interactivePrompts = prompts;
+	external.mcp = false;
+	const projects = state.settings.projects;
+	external.confirm = 0;
+	onTestFinished(() => {
+		state.settings.projects = projects;
+		external.missingPrimary = false;
+		external.interactivePrompts = undefined;
+	});
+	async function choose(path: string, modelKey?: string) {
+		vi.stubGlobal("process", isolated);
+		try {
+			return await chooseInteractiveProject({ isDestroyed: () => false } as BrowserWindow, path, modelKey);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	}
+	return { choose, prompts, cwd, calls, clients, isolated };
+}
+
+it("输入框模型在无默认值时携带客户端请求头新建推理会话、续问和冷重开，修改头后旧授权失效", async () => {
+	const { choose, calls, clients, prompts } = await interactiveWindow("interactive-headers");
+	const cwd = DEFAULT_CONVERSATION_CWD;
+	await mkdir(DEFAULT_CONVERSATION_SESSION_DIR, { recursive: true });
+	const { providers } = readModelsConfigSync();
+	const local = providers.local;
+	const models = [...local.models!, { ...local.models![0], id: "other" }];
+	async function configure(client: string) {
+		await writeModelsConfig({ providers: { local: { ...local, models, headers: { "User-Agent": client } } } });
+		refreshSharedModelRuntime();
+	}
+	await configure("fixture-client-v1");
+	await expect(choose(cwd)).rejects.toMatchObject({ reason: "missing-model" });
+	const { createDesktopRuntimeComposition } = await import("./composition.js");
+	async function open() {
+		const { runtime } = createDesktopRuntimeComposition(undefined, true);
+		onTestFinished(() => runtime.close());
+		if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing interactive runtime");
+		const key = "local/offline";
+		const result = await runtime.prepareInteractiveProject(cwd, () => choose(cwd, key), undefined, key);
+		expect(result).toEqual({ status: "ready", executionMode: "sandbox" });
+		return { runtime, service: new DesktopConversationService(runtime) };
+	}
+	const first = await open();
+	expect(JSON.stringify(prompts)).not.toContain("fixture-client-v1");
+	const session = await first.service.createSession(
+		{ cwd, scenario: "conversation", executionMode: "sandbox" },
+		"conversation",
+		"interactive",
+	);
+	for (const text of ["hello", "continue"]) {
+		const result = await first.service.promptInteractiveSession(
+			session.sessionId,
+			{ ...input(text), reasoning: "high" },
+			cwd,
+		);
+		expect(result.status).toBe("completed");
+	}
+	await first.runtime.close();
+	const second = await open();
+	const restored = await second.service.openSession(session.sessionPath, undefined, "interactive");
+	expect((await second.service.promptInteractiveSession(restored.sessionId, input("again"))).status).toBe("completed");
+	expect(clients).toEqual(Array(3).fill("fixture-client-v1"));
+	expect(calls[2]).toContain("result-1");
+	expect(calls.join("")).not.toContain("fixture-client-v1");
+	await configure("fixture-client-v2");
+	await expect(second.service.promptInteractiveSession(restored.sessionId, input("revoked"))).rejects.toThrow();
+	expect(calls).toHaveLength(3);
+}, 60000);
+
+it("普通对话选择覆盖默认值，换模型不合并授权，取消保留原会话，确认后按新模型派发", async () => {
+	const { choose, calls, clients, prompts } = await interactiveWindow("interactive-model-switch");
+	const cwd = DEFAULT_CONVERSATION_CWD;
+	await mkdir(DEFAULT_CONVERSATION_SESSION_DIR, { recursive: true });
+	const config = readModelsConfigSync();
+	const local = config.providers.local;
+	await writeModelsConfig({
+		...config,
+		providers: {
+			local: {
+				...local,
+				headers: { "User-Agent": "fixture-selected" },
+				models: [...local.models!, { ...local.models![0], id: "alternate" }],
+			},
+		},
+	});
+	refreshSharedModelRuntime();
+	const { createDesktopRuntimeComposition } = await import("./composition.js");
+	const { runtime } = createDesktopRuntimeComposition(undefined, true);
+	onTestFinished(() => runtime.close());
+	if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing interactive runtime");
+	const prepare = (key?: string) => runtime.prepareInteractiveProject(cwd, () => choose(cwd, key), undefined, key);
+	const service = new DesktopConversationService(runtime);
+	const create = () =>
+		service.createSession({ cwd, scenario: "conversation", executionMode: "sandbox" }, "conversation", "interactive");
+	const initial = prepare();
+	await expect(prepare("local/alternate")).resolves.toEqual({ status: "blocked", reason: "busy" });
+	await expect(initial).resolves.toMatchObject({ status: "ready" });
+	const first = await create();
+	external.confirm = 1;
+	await expect(prepare("local/alternate")).resolves.toEqual({ status: "cancelled" });
+	expect((await service.promptInteractiveSession(first.sessionId, input("kept"))).status).toBe("completed");
+	external.confirm = 0;
+	await expect(prepare("local/alternate")).resolves.toMatchObject({ status: "ready" });
+	const second = await create();
+	expect(
+		(await service.promptInteractiveSession(second.sessionId, { ...input("switched"), modelKey: "local/alternate" }))
+			.status,
+	).toBe("completed");
+	expect(calls.map((call) => JSON.parse(call).model)).toEqual(["offline", "alternate"]);
+	expect(calls[1]).not.toContain("kept");
+	expect(clients).toEqual(["fixture-selected", "fixture-selected"]);
+	expect(prompts.at(-1)?.detail).toContain("local/alternate");
+	expect(readModelsConfigSync().defaultModel).toBe("local/offline");
+}, 60000);
+
+it("按需授权普通对话：无项目时只确认默认模型，纯文本推理、撤权、重新授权后重开续问", async () => {
+	const { choose, calls, prompts } = await interactiveWindow("interactive-conversation");
+	const cwd = DEFAULT_CONVERSATION_CWD;
+	await mkdir(DEFAULT_CONVERSATION_SESSION_DIR, { recursive: true });
+	await writeFile(join(cwd, "AGENTS.md"), "not-conversation-context");
+	state.settings.projects = [];
+	const { createDesktopRuntimeComposition } = await import("./composition.js");
+	const config = { cwd, scenario: "conversation" as const, executionMode: "sandbox" as const };
+	async function open() {
+		const { runtime } = createDesktopRuntimeComposition(undefined, true);
+		onTestFinished(() => runtime.close());
+		if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing interactive runtime");
+		let project: Awaited<ReturnType<typeof choose>>;
+		const admission = await runtime.prepareInteractiveProject(cwd, async () => {
+			project = await choose(cwd);
+			return project;
+		});
+		expect(admission).toEqual({ status: "ready", executionMode: "sandbox" });
+		if (!project?.desktopText) throw new Error("Missing conversation grant");
+		expect(project.directory).toBe(DEFAULT_CONVERSATION_SESSION_DIR);
+		expect(project.desktopText.skillReferences).toBe(false);
+		expect(project.desktopText.annotation).toBeUndefined();
+		return { runtime, service: new DesktopConversationService(runtime), text: project.desktopText, project };
+	}
+	const first = await open();
+	expect(prompts).toEqual([
+		{
+			type: "question",
+			message: "runtime.conversationConfirm",
+			detail: expect.stringContaining("local/offline"),
+			buttons: ["runtime.useManagedProject", "runtime.cancelManagedProject"],
+			defaultId: 1,
+			cancelId: 1,
+		},
+	]);
+	await expect(
+		first.service.createSession({ ...config, scenario: "project" }, "conversation", "interactive"),
+	).rejects.toThrow("managedProjectRejected");
+	await expect(
+		first.service.createSession({ ...config, executionMode: "full-access" }, "conversation", "interactive"),
+	).rejects.toThrow("managedProjectRejected");
+	const session = await first.service.createSession(config, "conversation", "interactive");
+	expect(session.cwd).toBe(cwd);
+	expect(readDesktopSessionState(first.runtime, session.sessionId, session.profile)).toMatchObject({
+		scenario: "conversation",
+		executionMode: "sandbox",
+	});
+	const scope = first.project.resolveScope(session.sessionId);
+	if (!scope || !session.profile) throw new Error("Missing conversation scope");
+	const selection = {
+		sessionId: session.sessionId,
+		agentMode: session.profile.agentMode,
+		enableBackgroundTasks: false,
+		includeAgentSkills: false,
+	};
+	const accepts = (scenario: string) =>
+		first.project.acceptsAgent?.({ id: scope.agentId, sessionConfiguration: { ...selection, scenario } }, scope);
+	expect(accepts("conversation")).toBe(true);
+	expect(accepts("project")).toBe(false);
+	const prompt = { ...input("first-conversation"), reasoning: "high" };
+	expect((await first.service.promptInteractiveSession(session.sessionId, prompt, cwd)).status).toBe("completed");
+	expect(JSON.parse(calls[0])).toMatchObject({ reasoning: { effort: "high" } });
+	expect(JSON.parse(calls[0]).tools ?? []).toEqual([]);
+	expect(calls[0]).not.toContain("not-conversation-context");
+	for (const changed of external.changed) changed();
+	expect(first.text.verify).toThrow();
+	await expect(first.service.promptInteractiveSession(session.sessionId, input("retired"))).rejects.toThrow();
+	external.confirm = 1;
+	expect(await first.runtime.prepareInteractiveProject(cwd, () => choose(cwd))).toEqual({ status: "cancelled" });
+	external.confirm = 0;
+	expect(await first.runtime.prepareInteractiveProject(cwd, () => choose(cwd))).toMatchObject({ status: "ready" });
+	const reopened = await first.service.openSession(session.sessionPath, undefined, "interactive");
+	expect(reopened.sessionId).toBe(session.sessionId);
+	await first.runtime.close();
+	const next = await open();
+	expect(await next.service.listSessions(cwd)).toContainEqual(
+		expect.objectContaining({ path: session.sessionPath, access: expect.objectContaining({ resume: true }) }),
+	);
+	expect(await searchRecords(next.runtime, next.service, cwd, "first-conversation")).toMatchObject([
+		{ sourceKind: "conversation", session: { path: session.sessionPath } },
+	]);
+	const restored = await next.service.openSession(session.sessionPath, undefined, "interactive");
+	expect(restored.sessionId).toBe(session.sessionId);
+	expect((await next.service.promptInteractiveSession(restored.sessionId, input("follow-up"))).status).toBe(
+		"completed",
+	);
+	expect(calls).toHaveLength(2);
+	expect(calls[1]).toContain("result-1");
+}, 30000);
+
+it("按需授权仅接受普通启动的已登记本机项目，取消不读凭据，确认后不再选择目录", async () => {
+	const { choose, cwd, calls, prompts, isolated } = await interactiveWindow("interactive-local");
+	const reads = external.secrets;
+	for (const path of ["", state.home, join(DEFAULT_CONVERSATION_CWD, "child"), "ssh://host/project"]) {
+		await expect(choose(path)).rejects.toMatchObject({ reason: "invalid-project" });
+	}
+	isolated.argv.push("--pi-square-managed-resume");
+	await expect(choose(cwd)).rejects.toMatchObject({ reason: "invalid-project" });
+	isolated.argv.pop();
+	const { createDesktopRuntimeComposition } = await import("./composition.js");
+	const { runtime } = createDesktopRuntimeComposition(undefined, true);
+	onTestFinished(() => runtime.close());
+	if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing interactive runtime");
+	external.confirm = 1;
+	expect(await runtime.prepareInteractiveProject(cwd, () => choose(cwd))).toEqual({ status: "cancelled" });
+	expect(external.secrets).toBe(reads);
+	external.confirm = 0;
+	expect(await runtime.prepareInteractiveProject(cwd, () => choose(cwd))).toMatchObject({ status: "ready" });
+	expect(prompts[0]).toMatchObject({
+		message: "runtime.confirmManagedProject",
+		detail: expect.stringContaining("interactive-local"),
+	});
+	const service = new DesktopConversationService(runtime);
+	const session = await service.createSession(
+		{ cwd, scenario: "project", executionMode: "sandbox" },
+		"conversation",
+		"interactive",
+	);
+	expect(session.cwd).toBe(cwd);
+	expect((await service.promptInteractiveSession(session.sessionId, input("project-message"))).status).toBe(
+		"completed",
+	);
+	expect(calls[0]).toContain("project-message");
+}, 30000);
+
+it("按需授权项目选择文件工具后仍要求原生命令沙盒，缺失时不创建会话或调用模型", async () => {
+	const { choose, cwd, calls } = await interactiveWindow("interactive-files");
+	external.workspace = { provision: true, edit: false };
+	const { createDesktopRuntimeComposition } = await import("./composition.js");
+	const { runtime } = createDesktopRuntimeComposition(undefined, true);
+	onTestFinished(() => runtime.close());
+	if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing interactive runtime");
+	expect(await runtime.prepareInteractiveProject(cwd, () => choose(cwd))).toMatchObject({ status: "ready" });
+	const service = new DesktopConversationService(runtime);
+	await expect(
+		service.createSession({ cwd, scenario: "project", executionMode: "sandbox" }, "conversation", "interactive"),
+	).rejects.toThrow("Native command sandbox unavailable");
+	expect(await service.listSessions(cwd)).toEqual([]);
+	expect(calls).toEqual([]);
+});
+
+it("按需授权区分缺少凭据、协议不支持与未选默认模型，不派发请求", async () => {
+	const { choose, cwd, calls, prompts } = await interactiveWindow("interactive-errors");
+	const originalName = external.appName;
+	external.appName = "unexpected";
+	try {
+		await expect(choose(cwd)).rejects.toMatchObject({ reason: "initialization-failed" });
+	} finally {
+		external.appName = originalName;
+	}
+	external.missingPrimary = true;
+	await expect(choose(cwd)).rejects.toMatchObject({ reason: "missing-credential" });
+	external.missingPrimary = false;
+	const config = readModelsConfigSync();
+	await writeModelsConfig({ ...config, providers: { local: { ...config.providers.local, api: "unsupported" } } });
+	await expect(choose(cwd)).rejects.toMatchObject({ reason: "unsupported-model" });
+	for (const [patch, reason] of [
+		[{ headers: { Authorization: "unsafe" } }, "invalid-headers"],
+		[{ transportPreference: "prefer-websocket" }, "unsupported-transport"],
+		[{ baseUrl: "http://example.invalid" }, "invalid-endpoint"],
+		[{ disabled: true }, "model-unavailable"],
+	] as const) {
+		await writeModelsConfig({ ...config, providers: { local: { ...config.providers.local, ...patch } } });
+		await expect(choose(cwd)).rejects.toMatchObject({ reason });
+	}
+	await writeModelsConfig({ providers: config.providers });
+	await expect(choose(cwd, "local/missing")).rejects.toMatchObject({ reason: "model-unavailable" });
+	expect(prompts).toEqual([]);
+	expect((await choose(cwd))?.desktopText?.modelKey).toBe("local/offline");
+	expect(calls).toEqual([]);
+});
 
 it("主凭据删除后旧项目立即失权，恢复同名凭据不能复活原租约", async () => {
 	const { open, calls } = await projectWindow("text", "credential-withdrawal");
@@ -4116,6 +4425,45 @@ it("文件分支只继承已提交结果，切换后必须重新读取并逐次�
 	expect(calls).toHaveLength(7);
 	expect(approvals).toHaveLength(3);
 }, 45000);
+
+it("主服务客户端头不传给单独授权的第二服务", async () => {
+	const { choose, cwd, clients } = await interactiveWindow("interactive-service-headers", false);
+	const second = await provider(new Map(), new Map(), "second-isolated");
+	const config = readModelsConfigSync();
+	await writeModelsConfig({
+		...config,
+		providers: {
+			local: { ...config.providers.local, headers: { "User-Agent": "primary-only" } },
+			other: { ...config.providers.local, credentialRef: "other-fixture", baseUrl: second.model.baseUrl },
+		},
+	});
+	refreshSharedModelRuntime();
+	external.service = { allow: true, prompts: [], reads: 0 };
+	onTestFinished(() => {
+		external.service = undefined;
+	});
+	const { createDesktopRuntimeComposition } = await import("./composition.js");
+	const { runtime } = createDesktopRuntimeComposition(undefined, true);
+	onTestFinished(() => runtime.close());
+	if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing interactive runtime");
+	await expect(runtime.prepareInteractiveProject(cwd, () => choose(cwd))).resolves.toMatchObject({ status: "ready" });
+	const service = new DesktopConversationService(runtime);
+	const session = await service.createSession(
+		{ cwd, scenario: "project", executionMode: "sandbox" },
+		"conversation",
+		"interactive",
+	);
+	for (const modelKey of ["local/offline", "other/offline"]) {
+		const result = await service.promptInteractiveSession(session.sessionId, {
+			...input(modelKey.split("/")[0]),
+			modelKey,
+		});
+		expect(result.status).toBe("completed");
+	}
+	expect(clients).toEqual(["primary-only"]);
+	expect(second.clients).toHaveLength(1);
+	expect(second.clients[0]).not.toBe("primary-only");
+}, 30000);
 
 it("第二服务单独确认，同名模型按原键排队，冷重开不误投、拒绝和失败不降级", async () => {
 	const { open, calls, held } = await projectWindow("text", "service");

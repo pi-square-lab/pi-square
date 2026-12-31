@@ -22,6 +22,7 @@ import { managedScope } from "./managed-scope.js";
 import { managedSubmitHook, submitBinding } from "./managed-submit-hook.js";
 import { managedTurn } from "./managed-turn.js";
 import { mcpGrant } from "./mcp-binding.js";
+import { projectRequestHeaders } from "./project-headers.js";
 import { interactionRelay } from "./project-interactions.js";
 import { reasoningPolicy } from "./project-reasoning.js";
 import {
@@ -78,6 +79,7 @@ const inputSchema = z.strictObject({
 		.optional(),
 	projectCreate: z.strictObject({ files: projectOutputs, provision: z.boolean() }).optional(),
 	headers: z.record(z.string(), z.string()).optional(),
+	projectHeaders: z.unknown().transform(projectRequestHeaders).optional(),
 	useProxy: z.boolean().optional(),
 	proxy: z
 		.strictObject({
@@ -142,6 +144,15 @@ async function serve(
 	if (input.provider !== model.provider || input.modelId !== model.id)
 		throw new Error("Managed model identity mismatch");
 	const text = "readTargets" in binding ? binding : undefined;
+	if (
+		input.projectHeaders &&
+		(!text?.desktopText ||
+			!text.projectFamilies ||
+			input.headers ||
+			input.singleDispatch ||
+			input.imProvision !== undefined)
+	)
+		throw new Error("Unexpected project headers");
 	const service = input.service;
 	const candidate = text?.additionalModels?.find((m) => m.provider !== model.provider);
 	if (
@@ -268,8 +279,11 @@ async function serve(
 		)
 			throw new Error("Unexpected managed reasoning");
 		const transport = network.fetchFor(selected.provider);
+		// 跨服务时连主模型的目录也必须没有头；仅在 Host 完成选路后为主服务构造请求选项。
+		const primary = selected.provider === model.provider && selected.baseUrl === input.baseUrl;
 		const authorized: SimpleStreamOptions = {
 			...options,
+			...(primary && input.projectHeaders && { headers: { ...input.projectHeaders } }),
 			maxTokens: options?.maxTokens ?? selected.maxTokens,
 			cacheRetention: "none",
 			maxRetries: 0,

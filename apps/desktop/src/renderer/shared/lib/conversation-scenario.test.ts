@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { resolveConversationScenario } from "./conversation-scenario";
+import { localAdmissionScenario, resolveConversationScenario } from "./conversation-scenario";
 
 const CONVERSATION_ROOT = "/Users/me/.pi-square/conversation";
 const PROJECT = "/Users/me/work/shop";
@@ -10,6 +10,12 @@ const PROJECT = "/Users/me/work/shop";
  * 否则项目里的面板会在「新会话页 / 项目详情页」这类没有会话事件的页面上整片消失。
  */
 describe("resolveConversationScenario", () => {
+	it("本机交互授权不接管 SSH 项目、批量任务和自动化", () => {
+		expect(localAdmissionScenario("ssh://host/work/shop", "project")).toBeUndefined();
+		expect(localAdmissionScenario(PROJECT, "batch")).toBeUndefined();
+		expect(localAdmissionScenario(PROJECT, "automation")).toBeUndefined();
+	});
+
 	it("treats the default conversation project as a conversation", () => {
 		expect(resolveConversationScenario({ cwd: CONVERSATION_ROOT, defaultConversationCwd: CONVERSATION_ROOT })).toBe(
 			"conversation",

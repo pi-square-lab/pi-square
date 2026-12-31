@@ -1,8 +1,11 @@
 /**
  * Desktop Electron batch-1 smoke: boot contract / config isolation / main-process mock probe.
- * Does not cover product UI. Requires dist/ artifacts, or release/*-unpacked when
- * PI_SQUARE_E2E_PACKAGED=1.
+ * Includes a first-send check on an isolated, unconfigured profile. Requires dist/ artifacts
+ * or release/*-unpacked when PI_SQUARE_E2E_PACKAGED=1.
  */
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 const EXPECTED_CONFIG_DIR = process.env.PI_SQUARE_CONFIG_DIR ?? ".pi-square-e2e";
 const EXPECTED_PI_SQUARE_HOME = process.env.PI_SQUARE_HOME;
@@ -118,8 +121,32 @@ describe("pi-square Desktop smoke — config isolation", () => {
 
 	it("Chromium userData uses the E2E isolation directory", async () => {
 		const userData = await browser.electron.execute((electron) => electron.app.getPath("userData"));
-		// wdio.conf isolates via --user-data-dir=.wdio-electron-user-data
-		expect(normalizePath(userData)).toContain("wdio-electron-user-data");
+		expect(normalizePath(userData)).toBe(`${normalizePath(EXPECTED_PI_SQUARE_HOME!)}/electron-user-data`);
+	});
+});
+
+describe("普通会话跨进程准入", () => {
+	it("空配置首次发送提示设置默认模型，并恢复输入", async () => {
+		if (!EXPECTED_PI_SQUARE_HOME || existsSync(join(EXPECTED_PI_SQUARE_HOME, "agent", "models.json"))) {
+			throw new Error("First-send smoke requires an isolated profile without configured models");
+		}
+		await waitForRendererReady();
+		const editor = await $('[contenteditable="true"][role="textbox"]');
+		await editor.waitForDisplayed({ timeout: 30000 });
+		const skip = await $("//button[normalize-space()='跳过' or normalize-space()='Skip']");
+		if (await skip.isDisplayed()) await skip.click();
+		await editor.waitForClickable();
+		await editor.click();
+		if (await editor.getText()) {
+			await browser.keys([process.platform === "darwin" ? "Meta" : "Control", "a"]);
+			await browser.keys("Backspace");
+		}
+		await browser.keys("session-admission");
+		await browser.keys("Enter");
+		const action = await $("//button[normalize-space()='去设置模型' or normalize-space()='Set up models']");
+		await action.waitForDisplayed({ timeout: 15000 });
+		await expect($("body")).toHaveText(expect.stringMatching(/请先设置默认模型|Set a default model first/));
+		await expect($('[contenteditable="true"][role="textbox"]')).toHaveText("session-admission");
 	});
 });
 

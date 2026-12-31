@@ -16,6 +16,32 @@ describe("执行模式选择器", () => {
 		};
 	});
 
+	it("普通首页与本机受管会话固定显示沙盒，不能切换完全访问或修改偏好", async () => {
+		const store = getDefaultStore();
+		const previous = store.get(activeSessionAtom);
+		const mode = store.get(sessionExecutionModeAtom);
+		store.set(activeSessionAtom, null);
+		store.set(sessionExecutionModeAtom, "full-access");
+		const { result, unmount } = renderHook(() => useDefaultExecutionModeSelectorModel());
+		try {
+			expect(result.current.selectedOption.mode).toBe("sandbox");
+			expect(result.current.disabled).toBe(true);
+			expect(result.current.options).toEqual([]);
+			act(() => store.set(activeSessionAtom, {
+				cwd: "C:/work", sessionPath: "C:/work/record.pi/session.sqlite", runtimeId: "record",
+			}));
+			await waitFor(() => expect(result.current.selectedOption.mode).toBe("sandbox"));
+			expect(result.current.disabled).toBe(true);
+			act(() => result.current.onSelect("full-access"));
+			expect(result.current.selectedOption.mode).toBe("sandbox");
+			expect(store.get(sessionExecutionModeAtom)).toBe("full-access");
+		} finally {
+			unmount();
+			store.set(activeSessionAtom, previous);
+			store.set(sessionExecutionModeAtom, mode);
+		}
+	});
+
 	it("远程项目如实显示完全访问，沙盒选项禁用并说明原因，点了也不会去切换", async () => {
 		// 主进程会把远程会话固定为完全访问；界面若仍显示「沙盒」，用户以为受保护而实际没有。
 		const onSelectMode = vi.fn();

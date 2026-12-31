@@ -6,6 +6,7 @@ import { attachById, onIpcEvent, subscribeById } from "./helper.js";
 import { subscribeSessionSearch } from "./session-search.js";
 
 const CHANNELS = {
+	PREPARE: "pi-square:session:prepare",
 	CREATE: "pi-square:session:create",
 	LIST_PROJECTS: "pi-square:session:list-projects",
 	LIST_SESSIONS: "pi-square:session:list-sessions",
@@ -138,6 +139,7 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 	const onSandboxGrantRequest = observeSandboxRequests(ipc);
 	return {
 		session: {
+			prepare: (request) => ipc.invoke(CHANNELS.PREPARE, request),
 			create: (config, kind, traceContext) => ipc.invoke(CHANNELS.CREATE, config, kind, traceContext),
 			listProjects: () => ipc.invoke(CHANNELS.LIST_PROJECTS),
 			listSessions: (cwd) => ipc.invoke(CHANNELS.LIST_SESSIONS, cwd),

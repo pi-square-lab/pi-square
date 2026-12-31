@@ -74,9 +74,11 @@ export async function resolveDesktopSessionConfig(
 	const requestedCwd = config?.cwd ?? process.cwd();
 	allowProjectRoot(requestedCwd);
 	const injectedSessionDir = config?.sessionDir ?? resolveSessionDirForCwd(requestedCwd);
-	const effectiveCwd = config?.sessionPath
-		? requestedCwd
-		: ((await ensureConversationSubCwd(requestedCwd)) ?? requestedCwd);
+	// 受管文本会话由独立族隔离；切换到随机子目录会使工作根与批准的身份不一致。
+	const effectiveCwd =
+		config?.sessionPath || profile === "managed-text"
+			? requestedCwd
+			: ((await ensureConversationSubCwd(requestedCwd)) ?? requestedCwd);
 	await ensureSessionWorkingCwd(effectiveCwd);
 	if (effectiveCwd !== requestedCwd) {
 		allowProjectRoot(effectiveCwd);

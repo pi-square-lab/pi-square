@@ -64,8 +64,9 @@ vi.mock("../runtime.js", () => ({
 	},
 }));
 
+const probe = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../sandbox/capability.js", () => ({
-	assertSandboxAvailableForMode: async () => undefined,
+	assertSandboxAvailableForMode: probe,
 }));
 
 const temporaryRoots: string[] = [];
@@ -92,6 +93,39 @@ afterEach(async () => {
 });
 
 describe("DesktopConversationService session access", () => {
+	it("缺少命令沙盒时只允许宿主确认的纯文本会话，不信任窗口的 textOnly", async () => {
+		const cwd = await createTemporaryRoot();
+		registered.push({ path: cwd });
+		let textOnly = false;
+		const runtime = {
+			selectManagedDesktopSession: () => async () => ({ id: "text" }),
+			isTextOnlyProject: () => textOnly,
+			managedInteractionPolicy: () => ({ mode: "work" }),
+			createSession: async ({ executionMode }: SessionConfig) => {
+				expect(executionMode).toBe("sandbox");
+				return { sessionId: "text" };
+			},
+			getSessionPath: () => join(cwd, "session.sqlite"),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+		probe.mockRejectedValue(new Error("Missing native sandbox"));
+		try {
+			const config = { cwd, scenario: "project" as const, executionMode: "sandbox" as const, textOnly: true };
+			await expect(service.createSession(config, "conversation", "interactive")).rejects.toThrow(
+				"Missing native sandbox",
+			);
+			textOnly = true;
+			await expect(
+				service.createSession({ ...config, executionMode: "full-access" }, "conversation", "interactive"),
+			).rejects.toThrow();
+			await expect(service.createSession(config, "conversation", "interactive")).resolves.toMatchObject({
+				cwd,
+				sessionId: "text",
+			});
+		} finally {
+			probe.mockReset();
+		}
+	});
 	it.each(["task", "search me"])("交付 %s 前最后一次目录查询期间发生接管，即使没有通知也不返回结果", async (query) => {
 		const root = await createTemporaryRoot();
 		registered.push({ path: root });

@@ -512,8 +512,11 @@ export const actionButtonHandlersAtom = atom<Map<string, () => void>>(new Map())
 
 /** Options for {@link openSessionFnRef} / useSessionManager.openSession. */
 export interface OpenSessionOptions {
-	newSessionDraftKey?: string;
+	/** 下拉选择项目不切换草稿作用域；失败时返回原入口，而非发送目标。 */
+	newSessionDraft?: { readonly key: string; readonly cwd: string };
 	newConversationSpace?: string;
+	/** 首发授权使用暂存消息同一份选择，null 表示提交时没有选择。模型及档位由 prompt 绑定。 */
+	firstPromptModelKey?: string | null;
 	/** 不经 prompt 启动的新会话，须在首轮派发前应用提交时的模型选择。 */
 	newSessionModel?: { readonly modelKey: string; readonly reasoning?: string };
 	/**

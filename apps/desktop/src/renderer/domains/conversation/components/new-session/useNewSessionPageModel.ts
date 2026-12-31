@@ -2,7 +2,7 @@ import { useProjectActions } from "@domains/project/hooks/useProjects";
 import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
 import type { NewSessionHeroIdentity } from "@pi-square-lab/theme-ui";
 import { i18n } from "@shared/i18n";
-import { resolveConversationScenario } from "@shared/lib/conversation-scenario";
+import { localAdmissionScenario, resolveConversationScenario } from "@shared/lib/conversation-scenario";
 import {
 	abortMessageFnRef,
 	activeSessionAtom,
@@ -35,6 +35,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { SessionAdmissionRequest } from "../../../../../shared/session-admission";
 import type { TeamChatActions, TeamChatViewModel } from "../../connectors/team/teamChatModel";
 import { useSkillList } from "../../hooks/useSkillList";
 import type { SendInteractionContext } from "../input-bar/types";
@@ -78,6 +79,7 @@ interface NewSessionPageModel {
 	 * currentScenarioAtom（它恒为 conversation，会把项目会话专属的插件 tab 全部过滤掉）。
 	 */
 	activityPanelScenario: ConversationScenario;
+	historyRequest?: SessionAdmissionRequest;
 	/** 选中的智能体/团队身份；null 时 hero 展示问候语。 */
 	heroIdentity: NewSessionHeroIdentity | null;
 	isShort: boolean;
@@ -116,6 +118,7 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 	const store = useStore();
 	const spaceId = useAtomValue(selectedSpaceAtom);
 	const draftKey = newSessionInputDraftKey(decodedCwd, spaceId);
+	const draft = useMemo(() => ({ key: draftKey, cwd: decodedCwd }), [draftKey, decodedCwd]);
 	const initialTargetKey = search.target ? parseNewSessionTarget(search.target) : null;
 	const [targetKey, setTargetKey] = useState<NewSessionTargetKey | null>(
 		initialTargetKey === "conversation" ? null : initialTargetKey,
@@ -169,7 +172,9 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 	const setLastActiveSession = useSetAtom(lastActiveSessionAtom);
 	const setCurrentScenario = useSetAtom(currentScenarioAtom);
 	const setActiveToolNames = useSetAtom(activeToolNamesAtom);
-	const executionMode = useAtomValue(sessionExecutionModeAtom);
+	const preferredMode = useAtomValue(sessionExecutionModeAtom);
+	const localScenario = localAdmissionScenario(contextCwd, activityPanelScenario);
+	const executionMode = localScenario ? "sandbox" : preferredMode;
 	const openSession = useCallback<NonNullable<(typeof openSessionFnRef)["current"]>>(async (...args) => {
 		await readSessionManagerFn(openSessionFnRef, "openSession")?.(...args);
 	}, []);
@@ -209,7 +214,7 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		cwd: contextCwd,
 		defaultConversationCwd,
 		spaceId,
-		draftKey,
+		draft,
 		executionMode,
 		prepareCwd,
 		openSession,
@@ -344,6 +349,10 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		cwd: contextCwd,
 		activityPanelCwd: projectSelection.activityPanelCwd,
 		activityPanelScenario,
+		historyRequest:
+			localScenario && contextCwd && !selectedTeamKey && currentSelection?.kind !== "pending-create"
+				? { cwd: contextCwd, scenario: localScenario }
+				: undefined,
 		greetingTitle,
 		heroIdentity,
 		isShort,

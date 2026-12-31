@@ -64,7 +64,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 	const composingGoal = goalVisible && goalMode.composing;
 	const actionBar = useInputActionBarModel();
 	const speechInput = useSpeechInput(session.hasSession);
-	const executionModeModel = useDefaultExecutionModeSelectorModel();
+	const executionModeModel = useDefaultExecutionModeSelectorModel(props.cwdOverride);
 	const planMode = usePlanModeModel();
 	const conversationModeModel = useConversationModeSelectorModel({
 		planMode,

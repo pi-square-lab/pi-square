@@ -114,7 +114,9 @@ done
 
 按需本机项目另支持 `openai-completions`、`openai-completions-deepseek`。默认模型和同服务备选均可声明推理，档位与默认值逐模型绑定修订。`reasoningFor(key)` 按完整模型键查询；非推理候选沿用旧修订。工具轮只向原模型回放匹配的原生推理项，跨模型和压缩不传递私有签名。不支持把思考当正文的兼容模式。`additionalModels` 必须同协议、同 Provider 和同端点，复用同一凭据。
 
-`additionalService` 只用于单独批准的本机项目，可增加一个不同 Provider、同协议的非推理模型。按完整 `provider/id` 选路，地址摘要进入修订，端点和独立凭据仅进 Host 私有输入；禁用网关、自定头和重定向。缺失凭据、拒绝或失败时绝不回退。包含推理模型或跨服务的范围不得启用独立后台子代理。普通 CLI、IM、自动化和 Batch 不因此获得新授权。
+普通 Desktop 会话及按需本机项目可通过 `projectHeaders` 为主服务提供字面客户端元数据（`User-Agent`、`Referer`、`HTTP-Referer`、`Origin`、`Accept-Language`、`X-Title` 及受限 `X-` 扩展）。`projectRequestHeaders` 规范化名称、排序并拒绝重名、控制字符、动态命令、认证、代理或路由覆盖等。最多 32 项，名称最长 64 字符、值最长 1024 个可打印 ASCII 字符，键值合计不超过 8192 字符。控制端须把规范化快照的摘要纳入授权身份。原值只经独立 Host 私有输入提供，在选路后注入主服务请求；不放进模型目录、命令行或 Worker。不能与单轮预检的 `verificationHeaders` 混用，CLI 和 IM 不接受 `projectHeaders`。
+
+`additionalService` 只用于单独批准的本机项目，可增加一个不同 Provider、同协议的非推理模型。按完整 `provider/id` 选路，地址摘要进入修订，端点和独立凭据仅进 Host 私有输入；副服务不继承主服务请求头，仍禁用网关、自定头和重定向。缺失凭据、拒绝或失败时绝不回退。包含推理模型或跨服务的范围不得启用独立后台子代理。普通 CLI、IM、自动化和 Batch 不因此获得新授权。
 
 本机项目另选 `productContext.manualChildren` 时，父模型可通过 `subagent_master` 申请一次独立审阅（`reviewer`）、分析（`analyst`）或规划（`planner`）。按需加载插件或 MCP 时无需先搜索子代理；计划模式不提供该工具。每次只允许一项，不排队、不批量。原窗口逐项确认角色、模型、摘要、正文与输出上限，Host 只为当前连接签发 30 秒有效的一次许可。首次子请求仅含获批正文和固定指令，无父历史、工具、推理或重试。正确票据与请求内容不匹配时立即失效。
 

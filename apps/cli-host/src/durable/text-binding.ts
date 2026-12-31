@@ -16,6 +16,7 @@ import { assertCliStorageRoot, isRetiredPathSegment } from "../storage-root.js";
 import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } from "./knowledge-plan.js";
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
 import { issueProjectFamily, projectBranch, projectFamily } from "./project-family.js";
+import { projectRequestHeaders } from "./project-headers.js";
 import { projectReasoning, reasoningPolicy, replayableThought, replayableToolSignature } from "./project-reasoning.js";
 import type { ProjectToolSurface } from "./project-tool-surface.js";
 import {
@@ -30,6 +31,7 @@ import {
 export { type KnowledgePlan, knowledgeNames, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
 export { declareMcp, discoverMcp, type McpGrant, mcpEndpoint, mcpInput, mcpName } from "./mcp-binding.js";
 export { projectImages } from "./project-attachments.js";
+export { projectRequestHeaders } from "./project-headers.js";
 export { boundFileDigest, workspaceApproval, workspacePath } from "./workspace-tools.js";
 
 const id = z
@@ -450,6 +452,8 @@ export interface CliTextOptions {
 	/** 限制整个 Host 代次至多接受一次模型调用，挂接新族不重置。 */
 	readonly singleDispatch?: true;
 	readonly verificationHeaders?: Readonly<Record<string, string>>;
+	/** 受信 Desktop 为普通项目主服务授权的元数据，不能通过 CLI 或 Worker 提供。 */
+	readonly projectHeaders?: Readonly<Record<string, string>>;
 	readonly proxy?: ProxyConfig;
 	readonly useProxy?: boolean;
 }
@@ -636,6 +640,20 @@ export function textBinding(
 	if (source && (!batchInstructions || options.projectRead || singleDispatch))
 		throw new Error("Invalid batch source binding");
 	const read = source ? batchReading.parse(source) : options.projectRead && projectReading.parse(options.projectRead);
+	const projectHeaders = projectRequestHeaders(options.projectHeaders);
+	if (
+		projectHeaders &&
+		(!options.projectFamilies ||
+			!desktopInstructions ||
+			options.executionMode !== "sandbox" ||
+			options.cliText ||
+			options.verificationHeaders ||
+			im ||
+			mcp ||
+			content ||
+			remote)
+	)
+		throw new Error("Unexpected project headers");
 	const headers = options.verificationHeaders && { ...options.verificationHeaders };
 	if (
 		headers &&
@@ -887,6 +905,7 @@ export function textBinding(
 					dynamicProvision: dynamic?.provision && epoch === 1,
 					mcp: mcp && { ...mcp, provision: mcp.provision && epoch === 1 },
 					headers,
+					projectHeaders,
 					singleDispatch,
 					submit: grant && { ...grant, rootIdentity, provision: provision && epoch === 1 },
 					toolHooks,

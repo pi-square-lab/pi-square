@@ -1,4 +1,9 @@
-import { reasoningByModelAtom, recalledModelAtom, selectedModelAtom } from "@shared/store/atoms";
+import {
+	modelSupportsImagesAtom,
+	reasoningByModelAtom,
+	recalledModelAtom,
+	selectedModelAtom,
+} from "@shared/store/atoms";
 import { getDefaultStore } from "jotai";
 
 export function captureSendModel(hasOverride: boolean) {
@@ -6,7 +11,7 @@ export function captureSendModel(hasOverride: boolean) {
 	const recalledModel = hasOverride ? undefined : store.get(recalledModelAtom);
 	const selectedModel = recalledModel?.modelKey ?? store.get(selectedModelAtom);
 	const reasoning = recalledModel ? recalledModel.reasoning : readConversationModelSelection(selectedModel)?.reasoning;
-	return { selectedModel, reasoning, recalledModel };
+	return { selectedModel, reasoning, recalledModel, modelSupportsImages: store.get(modelSupportsImagesAtom) };
 }
 
 export function readConversationModelSelection(modelKey: string | null) {

@@ -13,6 +13,8 @@ import {
 } from "../command-panel/constants";
 import { NewSessionBackground } from "./NewSessionBackground";
 import { NewSessionHero } from "./NewSessionHero";
+import { NewSessionHistoryButton } from "./NewSessionHistoryButton";
+import type { SessionAdmissionRequest } from "../../../../../shared/session-admission";
 import { NewSessionContextBlock } from "./NewSessionContextBlock";
 import type { NewSessionContextBlockModel } from "./useNewSessionContextBlock";
 import { NewSessionOptionsRow } from "./NewSessionOptionsRow";
@@ -37,6 +39,7 @@ interface NewSessionPageViewProps {
 	activityPanelCwd: string | null;
 	/** 活动面板的对话场景：与发送后建出的会话一致，插件 tab 才不会被 fail-closed 过滤掉。 */
 	activityPanelScenario: ConversationScenario;
+	historyRequest?: SessionAdmissionRequest;
 	avatarAutoplay: boolean;
 	className?: string;
 	commandPanelExpanded: boolean;
@@ -68,6 +71,7 @@ interface NewSessionPageViewProps {
 export function NewSessionPageView({
 	activityPanelCwd,
 	activityPanelScenario,
+	historyRequest,
 	avatarAutoplay,
 	className,
 	commandPanelExpanded,
@@ -206,17 +210,22 @@ export function NewSessionPageView({
 						)}
 						{/* 窄插槽下的项目选择器：跟着输入栏一起位移，横向留白与输入框卡片对齐
 						    （`px-2 sm:px-4` + 内层 `max-w-2xl`），保证它的左缘压在卡片左缘上。 */}
-						{stackProjectSelector && (
+						{(stackProjectSelector || historyRequest) && (
 							<div className="px-2 sm:px-4">
-								<div className="mx-auto mt-2 flex w-full max-w-2xl items-center">
-									<NewSessionProjectSelector
-										selection={projectSelection}
-										options={projectOptions}
-										takenNames={projectTakenNames}
-										creating={preparingProject}
-										onSelectProject={onSelectProject}
-										onSelectPendingProject={onSelectPendingProject}
-									/>
+								<div className="mx-auto mt-2 flex w-full max-w-2xl flex-wrap items-center gap-2">
+									{stackProjectSelector && (
+										<NewSessionProjectSelector
+											selection={projectSelection}
+											options={projectOptions}
+											takenNames={projectTakenNames}
+											creating={preparingProject}
+											onSelectProject={onSelectProject}
+											onSelectPendingProject={onSelectPendingProject}
+										/>
+									)}
+									{historyRequest && (
+										<NewSessionHistoryButton key={historyRequest.cwd} request={historyRequest} />
+									)}
 								</div>
 							</div>
 						)}

@@ -1,5 +1,30 @@
 import type { ModelConfigIssue, ModelsDiagnosticsSnapshot } from "@preload/api";
 import type { ShowToastInput } from "@shared/store/toast-atoms";
+import type { SessionAdmissionReason } from "../../../../shared/session-admission";
+
+const modelAdmissionKeys = {
+	"missing-model": "chat:sessionOpenFailed.missingModel",
+	"missing-credential": "chat:sessionOpenFailed.missingCredential",
+	"unsupported-model": "chat:sessionOpenFailed.unsupportedModel",
+	"invalid-headers": "chat:sessionOpenFailed.invalidHeaders",
+	"unsupported-transport": "chat:sessionOpenFailed.unsupportedTransport",
+	"invalid-endpoint": "chat:sessionOpenFailed.invalidEndpoint",
+	"model-unavailable": "chat:sessionOpenFailed.modelUnavailable",
+	"model-mismatch": "chat:sessionOpenFailed.modelMismatch",
+} as const;
+
+const admissionKeys = {
+	...modelAdmissionKeys,
+	"invalid-project": "chat:sessionOpenFailed.invalidProject",
+	"initialization-failed": "chat:sessionOpenFailed.initializationFailed",
+	busy: "chat:sessionOpenFailed.busy",
+	"authorization-revoked": "chat:sessionOpenFailed.authorizationRevoked",
+} as const satisfies Record<SessionAdmissionReason, string>;
+
+export function sessionOpenErrorMessage(error: unknown): string {
+	const message = error instanceof Error ? error.message : String(error);
+	return message.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/u, "");
+}
 
 /** 主进程在一个可用模型都没有时建会话的报错原文(runtime-desktop backend-pool)。 */
 const NO_AVAILABLE_MODEL = "requires at least one available model";
@@ -11,6 +36,7 @@ export function isNoAvailableModelError(message: string): boolean {
 }
 
 export type SessionOpenFailureTextKey =
+	| (typeof admissionKeys)[SessionAdmissionReason]
 	| "chat:sessionOpenFailed.title"
 	| "chat:sessionOpenFailed.noModel"
 	| "chat:sessionOpenFailed.invalidModelConfig"
@@ -19,6 +45,7 @@ export type SessionOpenFailureTextKey =
 
 export interface SessionOpenFailureToastOptions {
 	readonly message: string;
+	readonly admissionReason?: SessionAdmissionReason;
 	readonly diagnostics?: ModelsDiagnosticsSnapshot | null;
 	readonly t: (key: SessionOpenFailureTextKey, params?: { reason?: string }) => string;
 	readonly openModelSettings: () => void;
@@ -42,10 +69,22 @@ function formatPrimaryIssue(issue: ModelConfigIssue): string {
  */
 export function sessionOpenFailureToast({
 	message,
+	admissionReason,
 	diagnostics,
 	t,
 	openModelSettings,
 }: SessionOpenFailureToastOptions): ShowToastInput {
+	const settings = { label: t("chat:sessionOpenFailed.openModelSettings"), onClick: openModelSettings };
+	if (admissionReason) {
+		const modelIssue = Object.hasOwn(modelAdmissionKeys, admissionReason);
+		return {
+			variant: "error",
+			title: t("chat:sessionOpenFailed.title"),
+			message: t(admissionKeys[admissionReason]),
+			durationMs: OPEN_FAILURE_TOAST_MS,
+			...(modelIssue && { action: settings }),
+		};
+	}
 	if (isNoAvailableModelError(message)) {
 		const primaryIssue = diagnostics?.issues[0];
 		const toastMessage = primaryIssue
@@ -58,7 +97,7 @@ export function sessionOpenFailureToast({
 			title: t("chat:sessionOpenFailed.title"),
 			message: toastMessage,
 			durationMs: OPEN_FAILURE_TOAST_MS,
-			action: { label: t("chat:sessionOpenFailed.openModelSettings"), onClick: openModelSettings },
+			action: settings,
 		};
 	}
 	return {

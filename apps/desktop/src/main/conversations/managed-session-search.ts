@@ -42,7 +42,7 @@ export async function searchManagedSessions(
 	if (!query && !active.size) return 0;
 	let skipped = 0;
 	for (const source of sources) {
-		if (source.kind !== "project" && source.kind !== "batch") continue;
+		if (source.kind !== "project" && source.kind !== "batch" && source.kind !== "conversation") continue;
 		if (request.sourceKind && source.kind !== request.sourceKind) continue;
 		if (project && normalizeProjectCwd(source.cwd, resolve) !== project) continue;
 		signal.throwIfAborted();

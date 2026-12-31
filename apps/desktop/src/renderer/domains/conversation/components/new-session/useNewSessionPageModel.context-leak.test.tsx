@@ -71,19 +71,6 @@ vi.mock("../../hooks/useSkillList", () => ({
 	useSkillList: () => ({ items: [] }),
 }));
 
-vi.mock("./project-selector/useNewSessionProjectSelection", () => ({
-	useNewSessionProjectSelection: (cwd: string) => ({
-		activityPanelCwd: cwd,
-		applyCreatedProject: vi.fn(),
-		contextCwd: cwd,
-		options: [],
-		selectPendingProject: vi.fn(),
-		selectProject: vi.fn(),
-		selection: null,
-		takenNames: [],
-	}),
-}));
-
 vi.mock("./useNewSessionActivityPanel", () => ({
 	useNewSessionActivityPanel: () => ({ open: false, toggle: vi.fn() }),
 }));
@@ -121,7 +108,7 @@ function installStorage(): void {
 const cwd = "C:\\workspace";
 const sessionAPath = "C:\\sessions\\a.jsonl";
 
-describe("useNewSessionPageModel context leak prevention", () => {
+describe("useNewSessionPageModel", () => {
 	beforeEach(() => {
 		installStorage();
 		vi.resetModules();
@@ -131,6 +118,133 @@ describe("useNewSessionPageModel context leak prevention", () => {
 
 	afterEach(() => {
 		vi.unstubAllGlobals();
+	});
+
+	it("历史授权入口跟随当前选择，不向待创建项目和 SSH 请求本机权限", async () => {
+		const atoms = await import("@shared/store/atoms");
+		const { useNewSessionPageModel } = await import("./useNewSessionPageModel");
+		getDefaultStore().set(atoms.defaultConversationCwdAtom, cwd);
+		getDefaultStore().set(atoms.selectedModelAtom, "test/current");
+		vi.stubGlobal("piSquare", { window: { isAlwaysOnTop: async () => false } });
+		const page = renderHook(() => useNewSessionPageModel());
+		expect(page.result.current.historyRequest).toEqual({ cwd, scenario: "conversation" });
+		act(() => page.result.current.onSelectProject("C:/selected"));
+		expect(page.result.current.historyRequest).toEqual({ cwd: "C:/selected", scenario: "project" });
+		act(() => page.result.current.onSelectProject("ssh://remote/project"));
+		expect(page.result.current.historyRequest).toBeUndefined();
+		act(() => page.result.current.onSelectPendingProject("waiting"));
+		expect(page.result.current.historyRequest).toBeUndefined();
+		page.unmount();
+	});
+
+	it.each(["conversation", "project"] as const)("%s 首发取消或被阻止保留草稿，重试仅派发一次且不覆盖全局权限", async (scenario) => {
+		const atoms = await import("@shared/store/atoms");
+		const { dismissToast, toastsAtom } = await import("@shared/store/toast-atoms");
+		const { useSessionManager } = await import("../../hooks/useSessionManager");
+		const { useNewSessionPageModel } = await import("./useNewSessionPageModel");
+		const store = getDefaultStore();
+		const target = scenario === "project" ? "C:\\project" : cwd;
+		const modelKey = "test/chosen";
+		store.set(atoms.selectedModelAtom, scenario === "project" ? "test/global" : modelKey);
+		store.set(atoms.defaultConversationCwdAtom, cwd);
+		store.set(atoms.sessionExecutionModeAtom, "full-access");
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+		const decisions: Awaited<ReturnType<typeof window.piSquare.session.prepare>>[] = [
+			{ status: "cancelled" },
+			{ status: "blocked", reason: "missing-credential" },
+			{ status: "ready", executionMode: "sandbox" },
+		];
+		const sessions: Array<Parameters<typeof window.piSquare.session.create>[0]> = [];
+		const prepared: Parameters<typeof window.piSquare.session.prepare>[0][] = [];
+		const settings: Parameters<typeof window.piSquare.session.updateSettings>[1][] = [];
+		const messages: Array<{ id: string; text: string; modelKey?: string; interactionId: string }> = [];
+		vi.stubGlobal("piSquare", {
+			window: { isAlwaysOnTop: async () => false },
+			config: { get: async () => ({}) },
+			dialog: { persistImages: vi.fn() },
+			session: withSessionAttach({
+				async prepare(input: Parameters<typeof window.piSquare.session.prepare>[0]) {
+					prepared.push(input);
+					const decision = decisions.shift();
+					if (!decision) throw new Error("Unexpected admission");
+					return decision;
+				},
+				async create(config: Parameters<typeof window.piSquare.session.create>[0], kind: string) {
+					if (kind !== "conversation") throw new Error("Expected conversation");
+					sessions.push(config);
+					return { cwd: target, sessionId: "managed", sessionPath: "C:/test/one.pi/session.sqlite" };
+				},
+				async updateSettings(_id: string, patch: Parameters<typeof window.piSquare.session.updateSettings>[1]) {
+					settings.push(patch);
+				},
+				async prompt(
+					id: string,
+					input: { text: string; modelKey?: string },
+					{ interactionId }: { interactionId: string },
+				) {
+					messages.push({ id, text: input.text, modelKey: input.modelKey, interactionId });
+				},
+				autoTitle: vi.fn(),
+				subscribe: async () => vi.fn(),
+				getQueueState: async () => ({ paused: false, entries: [] }),
+				getState: async () => ({ model: null, activeToolNames: [], executionMode: "sandbox", scenario }),
+			}),
+		});
+		const manager = renderHook(() => useSessionManager());
+		const page = renderHook(() => useNewSessionPageModel());
+		act(() => {
+			store.set(atoms.inputValueAtom, "first message");
+			if (scenario === "project") {
+				page.result.current.onSelectProject(target);
+				store.set(atoms.recalledModelAtom, { modelKey });
+			}
+		});
+		const submit = async () => {
+			let sending: Promise<void> | undefined;
+			const remaining = decisions.length;
+			await act(async () => {
+				sending = page.result.current.onSend();
+				if (remaining === 1) store.set(atoms.selectedModelAtom, "test/later");
+				await page.result.current.onSend();
+			});
+			expect(store.get(atoms.pendingSessionCreationAtom)?.cwd).toBe(target);
+			expect(decisions).toHaveLength(remaining);
+			expect(sessions).toEqual([]);
+			await act(async () => {
+				frames.shift()?.(0);
+				frames.shift()?.(16);
+				await sending;
+			});
+		};
+		await submit();
+		expect(prepared).toEqual([{ cwd: target, scenario, modelKey }]);
+		expect(decisions).toHaveLength(2);
+		expect(store.get(toastsAtom)).toEqual([]);
+		expect(store.get(atoms.inputValueAtom)).toBe("first message");
+		expect(mocks.navigate).toHaveBeenLastCalledWith({
+			to: "/new-session/$cwd",
+			params: { cwd: encodeURIComponent(cwd) },
+		});
+		await submit();
+		expect(store.get(atoms.inputValueAtom)).toBe("first message");
+		expect(store.get(atoms.isConversationBusyAtom)).toBe(false);
+		expect(messages).toEqual([]);
+		expect(store.get(toastsAtom)).toMatchObject([{ message: "chat:sessionOpenFailed.missingCredential" }]);
+		const [toast] = store.get(toastsAtom);
+		toast.action?.onClick();
+		expect(store.get(atoms.settingsModalAtom)).toMatchObject({ open: true, tab: "models" });
+		dismissToast(toast.id);
+		await submit();
+		expect(decisions).toEqual([]);
+		expect(sessions).toMatchObject([{ cwd: target, scenario, executionMode: "sandbox" }]);
+		expect(prepared).toEqual(Array(3).fill({ cwd: target, scenario, modelKey }));
+		expect(settings).toEqual([{ modelKey }]);
+		expect(messages).toEqual([{ id: "managed", text: "first message", modelKey, interactionId: expect.any(String) }]);
+		expect(store.get(atoms.activeSessionAtom)).toMatchObject({ cwd: target, runtimeId: "managed" });
+		expect(store.get(atoms.sessionExecutionModeAtom)).toBe("full-access");
+		page.unmount();
+		manager.unmount();
 	});
 
 	it("进入新会话页后拆除旧会话订阅，旧会话在后台发出的 60% 上下文事件不得污染新会话页", async () => {

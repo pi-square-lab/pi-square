@@ -12,6 +12,8 @@ interface SessionApiMock {
  */
 export function withSessionAttach<T extends object>(api: T): T & { attach: ReturnType<typeof vi.fn> } {
 	const source = api as unknown as SessionApiMock;
+	if (!("prepare" in api))
+		Object.assign(api, { prepare: async () => ({ status: "ready", executionMode: "sandbox" }) });
 	return Object.assign(api, {
 		attach: vi.fn(
 			async (

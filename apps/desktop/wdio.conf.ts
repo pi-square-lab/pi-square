@@ -1,3 +1,4 @@
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,7 +18,6 @@ import {
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
 const mainEntry = path.join(packageRoot, "dist", "main", "index.js");
-const userDataDir = path.join(packageRoot, ".wdio-electron-user-data");
 const configDirName = ".pi-square-e2e";
 const require = createRequire(import.meta.url);
 const packageVersion = (JSON.parse(readFileSync(path.join(packageRoot, "package.json"), "utf8")) as {
@@ -53,6 +53,8 @@ function resolveElectronServiceOptions(): {
 	appBinaryPath: string;
 	appArgs: string[];
 } {
+	// ChromeDriver 启动前先登记隔离数据根，否则它预建的 profile 会破坏首次归属核验。
+	const userDataDir = path.join(getPiSquareHomePath(), "electron-user-data");
 	const isolationArgs = [`--user-data-dir=${userDataDir}`];
 
 	if (usePackaged) {

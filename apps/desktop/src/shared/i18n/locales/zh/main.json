@@ -192,8 +192,10 @@
 		"projectPlainAlternates": "默认模型和非推理备选",
 		"projectDefaultOnly": "仅默认模型",
 		"useManagedProject": "启用受管会话",
-		"cancelManagedProject": "退出测试版",
-		"managedProjectUnavailable": "未启用受管项目。请先正常启动 pi-square，添加本机项目，选择使用本地保存密钥的 Responses、OpenAI Completions 或 DeepSeek 默认模型（专项仅支持非推理 Responses），再退出并重试。",
+		"cancelManagedProject": "取消",
+		"conversationConfirm": "启用普通对话？",
+		"conversationScope": "模型：{{model}}\n服务：{{endpoint}}\n\n本次启动期间，发送消息会将模式指令、对话文本和历史发给此服务，可能产生费用。推理档位可能影响费用。普通对话不授予项目文件、工具或团队权限。",
+		"managedProjectUnavailable": "尚未授权此会话。请检查默认模型及本地凭据，在新会话页确认授权后重试。",
 		"pauseCreationConfirm": "暂停为这个项目新建受管会话？",
 		"pauseCreationDetail": "项目：{{cwd}}\n\n暂停后，不能新建受管会话、分叉或从旧会话创建续接草稿。已有会话可以继续，已发出的创建请求、当前任务和审批不受影响。要重新开放，请退出并按正常方式重启测试版。",
 		"pauseCreation": "暂停新建",
@@ -292,7 +294,7 @@
 		"managedSkillScope": "项目：{{cwd}}\nSkill：{{name}}\n文件：{{file}}\n模型：{{model}}\n服务：{{endpoint}}\n\n模型将收到这份 Skill 的指令正文和本机路径，可能产生费用。不会执行 Hook、脚本或开启额外工具。取消将阻止本次发送。",
 		"managedSkillAllow": "仅本轮发送",
 		"managedSkillRejected": "仅本机普通受管项目支持从输入框选择一项静态 Skill。请在空闲时发送，不要附加其他材料。",
-		"managedModelRejected": "请使用启动时确认的模型和该模型支持的推理档位。若已修改配置，请重启测试版。",
+		"managedModelRejected": "请使用已授权的模型和支持的推理档位。若配置已更改，请重新授权会话。",
 		"noAvailableModel": "当前没有可用模型，这个对话暂时无法继续。请在设置里添加模型服务商，或在 Magpie 里接入 pi-square 后再试。"
 	}
 }

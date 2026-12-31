@@ -15,7 +15,8 @@ import { atom } from "jotai";
 export interface SessionHydrationState {
 	activeToolNames: readonly string[];
 	contextUsage: ContextUsageData;
-	executionMode: SessionExecutionMode;
+	/** 受管会话权限由准入决定，不回写用户全局偏好。 */
+	executionMode?: SessionExecutionMode;
 	lastTurnUsage: TurnUsageData | null;
 	modelSupportsImages: boolean;
 	scenario: ConversationScenario;
@@ -26,7 +27,7 @@ export interface SessionHydrationState {
 export const applySessionHydrationStateAtom = atom(null, (_get, set, state: SessionHydrationState) => {
 	set(contextUsageAtom, state.contextUsage);
 	set(modelSupportsImagesAtom, state.modelSupportsImages);
-	set(sessionExecutionModeAtom, state.executionMode);
+	if (state.executionMode !== undefined) set(sessionExecutionModeAtom, state.executionMode);
 	set(activeToolNamesAtom, new Set(state.activeToolNames));
 	set(currentScenarioAtom, state.scenario);
 	set(lastTurnUsageAtom, state.lastTurnUsage);

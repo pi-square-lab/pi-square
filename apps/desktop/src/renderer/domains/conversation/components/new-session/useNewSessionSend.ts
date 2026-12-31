@@ -9,7 +9,7 @@ import {
 import { getDefaultStore } from "jotai";
 import { useCallback, useRef } from "react";
 import { dispatchConversationFeed } from "../../services/conversation-feed-store";
-import { readConversationModelSelection } from "../../services/conversation-model-selection";
+import { captureSendModel, readConversationModelSelection } from "../../services/conversation-model-selection";
 import type { StartNewSessionGoal } from "../../services/goal-mode-entry";
 import {
 	registerPendingSendAbort,
@@ -23,7 +23,7 @@ interface NewSessionSendOptions {
 	readonly cwd: string;
 	readonly defaultConversationCwd?: string;
 	readonly spaceId?: string;
-	readonly draftKey?: string;
+	readonly draft?: OpenSessionOptions["newSessionDraft"];
 	readonly executionMode: SessionExecutionMode;
 	/**
 	 * 发送前必须先跑完的一步，返回真正的目标 cwd（新会话页用它把待创建的项目落盘）。
@@ -54,7 +54,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 		cwd,
 		defaultConversationCwd,
 		spaceId,
-		draftKey,
+		draft,
 		executionMode,
 		prepareCwd,
 		openSession,
@@ -69,10 +69,11 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 			const interactionId = context?.interactionId ?? perfSendBegin("new-session-programmatic");
 			perfSendMark("new-session-submit", interactionId);
 			try {
-				// 准备阶段也在闸门内：连点两下发送不会创建出两个项目。
+				// 项目准备期间可能切换模型，授权和发送都使用提交时的选择。
+				const submittedModel = captureSendModel(Boolean(overrideText?.trim()));
 				const targetCwd = prepareCwd ? await prepareCwd() : cwd;
 				if (!targetCwd) return;
-				const stagedInput = stageNewSessionSend(overrideText, interactionId);
+				const stagedInput = stageNewSessionSend(overrideText, interactionId, submittedModel);
 				if (!stagedInput) return;
 				const messageId = stagedInput.optimisticMessage.id;
 				// pendingSessionSendAtom 是全局忙碌态（所有会话的输入栏与「正在回复」都读它），
@@ -113,9 +114,10 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				});
 				try {
 					await openSession(targetCwd, undefined, executionMode, {
+						firstPromptModelKey: stagedInput.selectedModel,
 						interactionId,
 						...(agentProfileId ? { agentProfileId } : {}),
-						newSessionDraftKey: draftKey,
+						newSessionDraft: draft,
 						newConversationSpace: targetCwd === defaultConversationCwd ? spaceId : undefined,
 						navigateBeforeCreate: true,
 						preserveMessagesBeforeCreate: true,
@@ -157,7 +159,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 			agentProfileId,
 			cwd,
 			defaultConversationCwd,
-			draftKey,
+			draft,
 			spaceId,
 			executionMode,
 			prepareCwd,
@@ -181,7 +183,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 					newSessionModel,
 					interactionId,
 					...(agentProfileId ? { agentProfileId } : {}),
-					newSessionDraftKey: draftKey,
+					newSessionDraft: draft,
 					newConversationSpace: targetCwd === defaultConversationCwd ? spaceId : undefined,
 					navigateBeforeCreate: true,
 					onPromptReady: (sessionId) => {
@@ -196,7 +198,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				sendingRef.current = false;
 			}
 		},
-		[agentProfileId, cwd, defaultConversationCwd, draftKey, spaceId, executionMode, openSession, prepareCwd],
+		[agentProfileId, cwd, defaultConversationCwd, draft, spaceId, executionMode, openSession, prepareCwd],
 	);
 
 	return { send, startGoal };

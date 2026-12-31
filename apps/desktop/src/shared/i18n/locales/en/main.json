@@ -192,8 +192,10 @@
 		"projectPlainAlternates": "Default and non-reasoning alternatives",
 		"projectDefaultOnly": "Default model only",
 		"useManagedProject": "Enable managed sessions",
-		"cancelManagedProject": "Quit test app",
-		"managedProjectUnavailable": "Managed project unavailable. First launch pi-square normally, add a local project and choose a Responses, OpenAI Completions or DeepSeek model with a locally stored key as the default (dedicated workflows require non-reasoning Responses). Then quit and try again.",
+		"cancelManagedProject": "Cancel",
+		"conversationConfirm": "Enable conversations?",
+		"conversationScope": "Model: {{model}}\nService: {{endpoint}}\n\nUntil you quit, sending a message shares mode instructions, conversation text and history with this service and may incur charges. Reasoning effort may affect costs. Conversations do not grant access to project files, tools or teams.",
+		"managedProjectUnavailable": "This session is not authorized. Check the default model and local credentials, then confirm access on the new session page and retry.",
 		"pauseCreationConfirm": "Pause new managed sessions for this project?",
 		"pauseCreationDetail": "Project: {{cwd}}\n\nThis pauses new managed sessions, forks and handoff drafts from older sessions. Existing sessions, creation requests already sent, running tasks and approvals can continue. To allow new sessions again, quit and restart the test app normally.",
 		"pauseCreation": "Pause creation",
@@ -292,7 +294,7 @@
 		"managedSkillScope": "Project: {{cwd}}\nSkill: {{name}}\nFile: {{file}}\nModel: {{model}}\nService: {{endpoint}}\n\nThe model will receive the skill instructions and local path. Charges may apply. No hooks, scripts or additional tools will run. Cancel to stop this message.",
 		"managedSkillAllow": "Send once",
 		"managedSkillRejected": "Select one static skill in a local managed project without extra tools. Send it when idle, without attachments.",
-		"managedModelRejected": "Use a model confirmed at startup and a supported reasoning level. Restart the test app if you changed settings.",
+		"managedModelRejected": "Use an authorized model and a supported reasoning level. If settings changed, authorize the session again.",
 		"noAvailableModel": "No model is available, so this conversation can't continue yet. Add a model provider in Settings, or connect pi-square in Magpie, then try again."
 	}
 }

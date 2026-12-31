@@ -3,7 +3,7 @@ import { applyActiveTagFilterToNewConversation } from "@domains/project/services
 import type { DesktopSessionAttachmentSnapshot } from "@preload/api";
 import { i18n } from "@shared/i18n";
 import { waitForCommittedPaint } from "@shared/lib/committed-paint";
-import { resolveConversationScenario } from "@shared/lib/conversation-scenario";
+import { localAdmissionScenario, resolveConversationScenario } from "@shared/lib/conversation-scenario";
 import { perfSendMark } from "@shared/lib/perf-send";
 import {
 	perfSessionSwitchBegin,
@@ -51,6 +51,7 @@ import { showToast } from "@shared/store/toast-atoms";
 import { useNavigate } from "@tanstack/react-router";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { type MutableRefObject, startTransition, useCallback, useRef } from "react";
+import { SessionAdmissionError } from "../../../../shared/session-admission";
 import {
 	bumpOpenSessionToken,
 	currentUnsubscribe,
@@ -71,7 +72,7 @@ import type { HistoryWindowController } from "../services/history-window-control
 import { historySourceOf } from "../services/history-window-view";
 import { tryHistoryWindow } from "../services/session-history-window";
 import { applySessionHydrationStateAtom } from "../services/session-hydration-state";
-import { isNoAvailableModelError, sessionOpenFailureToast } from "./session-open-failure";
+import { isNoAvailableModelError, sessionOpenErrorMessage, sessionOpenFailureToast } from "./session-open-failure";
 import { useSessionEventController } from "./useSessionEventController";
 
 export interface SessionOpenerController {
@@ -131,9 +132,6 @@ export function useSessionOpener(): SessionOpenerController {
 	const setActiveSessionStreaming = useSetAtom(activeSessionStreamingAtom);
 	const navigate = useNavigate();
 	const setLastActiveSession = useSetAtom(lastActiveSessionAtom);
-	const selectedModel = useAtomValue(selectedModelAtom);
-	const selectedModelRef = useRef(selectedModel);
-	selectedModelRef.current = selectedModel;
 	const setActiveToolNames = useSetAtom(activeToolNamesAtom);
 	const setCurrentScenario = useSetAtom(currentScenarioAtom);
 	const applySessionHydrationState = useSetAtom(applySessionHydrationStateAtom);
@@ -236,6 +234,13 @@ export function useSessionOpener(): SessionOpenerController {
 	const openSession = useCallback(
 		async (cwd: string, sessionPath?: string, executionMode?: SessionExecutionMode, options?: OpenSessionOptions) => {
 			const isExistingSessionOpen = sessionPath !== undefined;
+			// 授权弹窗和导航期间可能切换模型。历史只凭原路径恢复，不能套用新会话偏好。
+			const newSessionModel = isExistingSessionOpen ? undefined : options?.newSessionModel;
+			const selectedModelKey = isExistingSessionOpen
+				? undefined
+				: options?.firstPromptModelKey !== undefined
+					? options.firstPromptModelKey
+					: (newSessionModel?.modelKey ?? getDefaultStore().get(selectedModelAtom));
 			// 独占批次只有原任务队列可以恢复写者。路径只决定导航，访问权由主进程再次核验。
 			if (sessionPath?.endsWith(".pi/session.sqlite") || sessionPath?.endsWith(".pi\\session.sqlite")) {
 				if (
@@ -292,7 +297,7 @@ export function useSessionOpener(): SessionOpenerController {
 				}
 				console.error("[useSessionOpener] session hydration failed", { interactionId, stage, error });
 				clearOwnPendingTransition();
-				const message = error instanceof Error ? error.message : String(error);
+				const message = sessionOpenErrorMessage(error);
 				dispatchConversationFeed({ type: "error.appended", message, timestamp: Date.now() });
 				setActiveSession(null);
 				activeSessionRef.current = null;
@@ -436,16 +441,45 @@ export function useSessionOpener(): SessionOpenerController {
 				batch: isBatchSession || isBatchProject,
 				projectType,
 			});
-			const newSessionModel = isExistingSessionOpen ? undefined : options?.newSessionModel;
+			const localScenario = sessionKind === "conversation" && localAdmissionScenario(cwd, scenario);
+			const restoreNewSession = (error: unknown) => {
+				try {
+					options?.onCreateError?.(error);
+				} catch (restoreError) {
+					console.error("[useSessionOpener] staged input restore failed:", restoreError);
+				}
+				void navigate({
+					to: "/new-session/$cwd",
+					params: { cwd: encodeURIComponent(options?.newSessionDraft?.cwd ?? cwd) },
+				});
+			};
 			let createResult: Awaited<ReturnType<typeof window.piSquare.session.create>> | undefined;
 			try {
+				let effectiveMode = executionMode;
+				if (localScenario) {
+					if (executionMode === "full-access") throw new Error(i18n.t("chat:sessionOpenFailed.sandboxRequired"));
+					const admission = await window.piSquare.session.prepare({
+						cwd,
+						scenario: localScenario,
+						...(sessionPath !== undefined && { sessionPath }),
+						...(selectedModelKey && { modelKey: selectedModelKey }),
+					});
+					if (myOpenToken !== getOpenSessionToken() || admission.status === "cancelled") {
+						historyWindow?.dispose();
+						finishCancelledOpen();
+						if (myOpenToken === getOpenSessionToken() && navigateBeforeCreate) restoreNewSession(admission);
+						return;
+					}
+					if (admission.status === "blocked") throw new SessionAdmissionError(admission.reason);
+					effectiveMode = admission.executionMode;
+				}
 				perfSendMark("session-create-start", interactionId);
 				markSessionSwitch("session-create-start");
 				createResult = await window.piSquare.session.create(
 					{
 						cwd,
 						sessionPath,
-						executionMode,
+						executionMode: effectiveMode,
 						scenario,
 						...(options?.agentProfileId ? { agentProfileId: options.agentProfileId } : {}),
 					},
@@ -463,6 +497,7 @@ export function useSessionOpener(): SessionOpenerController {
 					});
 				}
 			} catch (error) {
+				historyWindow?.dispose();
 				// 若已切走，不清空新会话或回退页面；未发布的会话由主进程空闲回收。
 				if (myOpenToken !== getOpenSessionToken()) {
 					finishCancelledOpen();
@@ -476,9 +511,9 @@ export function useSessionOpener(): SessionOpenerController {
 				perfSendMark("session-create-failed", interactionId);
 				markSessionSwitch("session-create-failed");
 				if (isExistingSessionOpen) perfSessionSwitchComplete("failed", interactionId);
-				const message = error instanceof Error ? error.message : String(error);
-				console.error("[useSessionOpener] session initialization failed:", error);
-				dispatchConversationFeed({ type: "error.appended", message, timestamp: Date.now() });
+				const message = sessionOpenErrorMessage(error);
+				if (!(error instanceof SessionAdmissionError))
+					console.error("[useSessionOpener] session initialization failed:", error);
 				setActiveSession(null);
 				activeSessionRef.current = null;
 				setChatStreamOwner(null);
@@ -487,27 +522,18 @@ export function useSessionOpener(): SessionOpenerController {
 					? await window.piSquare?.models?.getDiagnostics?.().catch(() => null)
 					: null;
 				if (myOpenToken !== getOpenSessionToken()) return;
-				const notifyOpenFailure = () =>
-					showToast(
-						sessionOpenFailureToast({
-							message,
-							diagnostics,
-							t: (key, params) => i18n.t(key, params),
-							openModelSettings: () => openSettingsModal({ tab: "models" }),
-						}),
-					);
+				const notice = sessionOpenFailureToast({
+					message,
+					admissionReason: error instanceof SessionAdmissionError ? error.reason : undefined,
+					diagnostics,
+					t: (key, params) => i18n.t(key, params),
+					openModelSettings: () => openSettingsModal({ tab: "models" }),
+				});
+				dispatchConversationFeed({ type: "error.appended", message: notice.message, timestamp: Date.now() });
 				if (navigateBeforeCreate) {
 					// 恢复草稿会清空消息流，跨页提示必须保留本次拒绝原因。
-					notifyOpenFailure();
-					try {
-						options?.onCreateError?.(error);
-					} catch (restoreError) {
-						console.error("[useSessionOpener] staged input restore failed:", restoreError);
-					}
-					void navigate({
-						to: "/new-session/$cwd",
-						params: { cwd: encodeURIComponent(cwd) },
-					});
+					showToast(notice);
+					restoreNewSession(error);
 				} else if (shouldNavigate) {
 					// 主机已不在列表里的远程项目，退回欢迎页等于把人扔在一个看不出原因的地方；
 					// 带回这个项目的新会话页，那里会换成「重新绑定主机」的卡片。
@@ -515,7 +541,7 @@ export function useSessionOpener(): SessionOpenerController {
 						void navigate({ to: "/new-session", search: { cwd: encodeURIComponent(cwd) } });
 					} else {
 						// 会话流里那条错误会随退回欢迎页清掉,只留它用户会以为「点了没反应」。
-						notifyOpenFailure();
+						showToast(notice);
 						void navigate({ to: "/" });
 					}
 				}
@@ -728,7 +754,7 @@ export function useSessionOpener(): SessionOpenerController {
 			// 新会话没有历史需要回放。草稿迁移后先建立事件订阅并立刻派发首条 Prompt；
 			// getState、上下文恢复和侧边栏对账都不再位于首条发送的关键路径。
 			if (sessionPath === undefined) {
-				claimNewSessionInputDraft(cachedKey, options?.newSessionDraftKey ?? newSessionInputDraftKey(cwd));
+				claimNewSessionInputDraft(cachedKey, options?.newSessionDraft?.key ?? newSessionInputDraftKey(cwd));
 				if (!(await subscribeForPrompt())) return;
 			}
 
@@ -765,7 +791,7 @@ export function useSessionOpener(): SessionOpenerController {
 			// push 到后端会话 settings，两端保持一致。
 			const backendModelKey = state.model ? `${state.model.provider}/${state.model.id}` : null;
 			if (sessionPath === undefined && !newSessionModel) {
-				const desired = selectedModelRef.current;
+				const desired = localScenario ? selectedModelKey : getDefaultStore().get(selectedModelAtom);
 				if (desired && desired !== backendModelKey) {
 					void window.piSquare.session.updateSettings(sessionId, { modelKey: desired });
 				}
@@ -779,7 +805,7 @@ export function useSessionOpener(): SessionOpenerController {
 					contextWindow: state.contextWindow,
 					...(contextComposition ? { composition: contextComposition } : {}),
 				},
-				executionMode: state.executionMode,
+				executionMode: localScenario ? undefined : state.executionMode,
 				lastTurnUsage: turnStatsCache.get(cachedKey) ?? null,
 				modelSupportsImages: state.model?.input?.includes("image") ?? false,
 				scenario: state.scenario,

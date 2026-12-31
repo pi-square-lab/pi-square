@@ -1,7 +1,10 @@
 import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import { localAdmissionScenario } from "@shared/lib/conversation-scenario";
 import {
 	activeSessionAtom,
+	currentScenarioAtom,
 	isStreamingAtom,
+	projectsAtom,
 	type SessionExecutionMode,
 	sessionExecutionModeAtom,
 } from "@shared/store/atoms";
@@ -34,7 +37,7 @@ export interface ExecutionModeSelectorBinding {
 	readonly onSelectMode: (mode: SessionExecutionMode) => Promise<void> | void;
 }
 
-export function useDefaultExecutionModeSelectorModel(): ExecutionModeSelectorViewProps {
+export function useDefaultExecutionModeSelectorModel(cwdOverride?: string): ExecutionModeSelectorViewProps {
 	const activeSession = useAtomValue(activeSessionAtom);
 	const isStreaming = useAtomValue(isStreamingAtom);
 	const [mode, setMode] = useAtom(sessionExecutionModeAtom);
@@ -55,30 +58,39 @@ export function useDefaultExecutionModeSelectorModel(): ExecutionModeSelectorVie
 		[activeSession, mode, setMode],
 	);
 	const search = useSearch({ strict: false }) as { cwd?: string };
-	const cwd = activeSession?.cwd ?? (search.cwd ? decodeURIComponent(search.cwd) : null);
-	const selector = useExecutionModeSelectorModel({ cwd, mode, isStreaming, onSelectMode });
-	// 仅投影已挂接的受管记录；展示不授予远端能力，执行仍由 Main 逐次查权。
+	const cwd = activeSession?.cwd ?? cwdOverride ?? (search.cwd ? decodeURIComponent(search.cwd) : "");
+	const currentScenario = useAtomValue(currentScenarioAtom);
+	const projects = useAtomValue(projectsAtom);
+	const batch = projects.some((project) => project.cwd === cwd && project.type === "batch");
+	const managedRecord = activeSession?.sessionPath.replaceAll("\\", "/").endsWith(".pi/session.sqlite");
+	const sandboxOnly =
+		(!activeSession || managedRecord) &&
+		localAdmissionScenario(cwd, batch ? "batch" : (currentScenario ?? "conversation"));
+	const selector = useExecutionModeSelectorModel({
+		cwd,
+		mode: sandboxOnly ? "sandbox" : mode,
+		isStreaming,
+		onSelectMode,
+	});
 	const { t } = useTranslation("chat");
-	if (
-		!activeSession ||
-		!isSshProjectUri(activeSession.cwd) ||
-		!activeSession.sessionPath.replaceAll("\\", "/").endsWith(".pi/session.sqlite")
-	)
-		return selector;
+	// 仅投影已挂接的受管记录；展示不授予远端能力，执行仍由 Main 逐次查权。
+	if (!sandboxOnly && !(managedRecord && isSshProjectUri(cwd))) return selector;
 	return {
 		...selector,
 		open: false,
 		disabled: true,
 		showLabel: true,
 		options: [],
-		selectedOption: {
-			mode: "remote-read",
-			label: t("executionModeSelector.remoteRead.label"),
-			title: t("executionModeSelector.remoteRead.title"),
-			icon: "icon-[solar--folder-linear]",
-			selected: true,
-			disabled: true,
-		},
+		selectedOption: sandboxOnly
+			? { ...selector.selectedOption, disabled: true }
+			: {
+					mode: "remote-read",
+					label: t("executionModeSelector.remoteRead.label"),
+					title: t("executionModeSelector.remoteRead.title"),
+					icon: "icon-[solar--folder-linear]",
+					selected: true,
+					disabled: true,
+				},
 		onSelect: () => undefined,
 	};
 }
