@@ -203,7 +203,7 @@ workflow 会在 Windows、macOS、Linux runner 上并行执行，分别：
 - macOS：ZIP 解压、Squirrel.Mac/ShipIt 替换、重启后版本确认；
 - Linux：AppImage 执行、electron-updater 安装和重启后版本确认。
 
-当前 GitHub `macos-latest` 只验证该 runner 的实际架构；如果要强制验证 macOS arm64，需要增加自托管 arm64 runner 矩阵。真实升级 workflow 依赖远程 test feed，因此必须在两个 test 版本上传完成后运行；它不是发布前的本地产物门禁。
+当前 GitHub `macos-latest` 只验证该 Runner 的实际架构；如需固定 macOS arm64，应与桌面构建矩阵一致，使用 GitHub 托管的 `macos-26` 并核实 `runner.arch`。分离期真实升级作业保持禁用；后续获准启用时，仍需等两个 test 版本上传完成后再运行，不将其作为发布前的本地产物门禁。
 
 验证成功后记录：
 

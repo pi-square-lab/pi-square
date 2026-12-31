@@ -11,7 +11,7 @@ const workflowsDir = join(repoRoot, ".github/workflows");
 const actionPath = "./.github/actions/install-pnpm-dependencies";
 const installAction = parse(readFileSync(join(repoRoot, actionPath, "action.yml"), "utf8"));
 const workflowSources = readdirSync(workflowsDir)
-	.filter((name) => name.endsWith(".yml"))
+	.filter((name) => /\.ya?ml$/.test(name))
 	.map((name) => ({ name, source: readFileSync(join(workflowsDir, name), "utf8") }));
 
 function installSteps() {
@@ -21,6 +21,34 @@ function installSteps() {
 }
 
 describe("CI dependency installation", () => {
+	it("所有作业只使用 GitHub 公共 Runner 或已经单独验证的桌面平台矩阵", () => {
+		const hosted = /^(?:ubuntu-latest|windows-latest|windows-2025|macos-26)$/;
+		// 这三条动态矩阵的实际标签由桌面发行与客户端构建配置合同逐平台验证。
+		const desktopMatrices = new Set([
+			"desktop-packaged.yml:smoke",
+			"desktop-upgrade-e2e.yml:upgrade",
+			"desktop-release.yml:build",
+		]);
+		for (const { name, source } of workflowSources) {
+			for (const [id, job] of Object.entries(parse(source).jobs)) {
+				if (job.uses) {
+					expect(job.uses, name).toMatch(/^\.\/\.github\/workflows\/[\w-]+\.ya?ml$/);
+					continue;
+				}
+				const key = `${name}:${id}`;
+				const runner = job["runs-on"];
+				if (desktopMatrices.has(key)) {
+					expect(runner, key).toBe(`\${{ matrix.runner }}`);
+				} else if (runner === `\${{ matrix.os }}`) {
+					expect(job.strategy.matrix.os, key).toEqual(["ubuntu-latest", "windows-latest"]);
+					expect(job.strategy.matrix.include, key).toBeUndefined();
+				} else {
+					expect(runner, key).toEqual(expect.stringMatching(hosted));
+				}
+			}
+		}
+	});
+
 	it("uses a maintained Android SDK action without the removed tools package", () => {
 		const kotlinWorkflow = workflowSources.find(({ name }) => name === "kotlin.yml");
 		expect(kotlinWorkflow).toBeDefined();

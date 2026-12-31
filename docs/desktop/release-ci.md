@@ -1,6 +1,6 @@
 # 发版下载与失败恢复
 
-实现入口：[desktop-release.yml](../../.github/workflows/desktop-release.yml)。
+实现入口：[desktop-release.yml](../../.github/workflows/desktop-release.yml)。本仓库仅使用 GitHub 托管的标准公共 Runner，不需要注册或维护自己的构建机。当前分离期正式发行入口的 `prepare` 已禁用，下文的发行步骤仅说明原流程，不代表可以发布。Windows G0 测试包见[独立构建说明](#windows-x64-inno-qa)。
 
 ## 默认构建范围与手动入口
 
@@ -142,11 +142,13 @@ Mac Pre-release 若已创建专用 tag，按本文首节的说明处理。修复
 曾经的下载缓存（ADR-0120）在 Windows 和 macOS 上得不偿失：约 700 MB 的 Bun 缓存下载只要几秒，
 解压却要 2.5～4 分钟，而直接安装只需半分钟左右；默认分支预热还额外占用四种 runner。
 
-Windows x64 命令沙盒由 [pi-square-sandbox](https://github.com/pi-square-lab/pi-square-sandbox) 独立构建。目前仅支持 G0 未签名 QA，**没有可用的正式 Release 源**。不要推 Tag、沿用分离前的摘要或使用旧产品程序。`sandbox-check`、`sandbox-build` 须经组织策略、费用和权限确认后单独启用；提权 Runner 只能诊断，不能提供候选。
+## Windows x64 Inno QA
+
+Windows x64 命令沙盒由 [pi-square-sandbox](https://github.com/pi-square-lab/pi-square-sandbox) 独立构建。目前客户端仅接受已核准的 G0 未签名 QA 输入，**没有可用的正式 Release 源**。独立仓版本标签可触发构建，提权环境产出的 `sandbox-diagnostic-*` 未完成普通权限验证，不能代替 QA 包。
 
 - 本地：从干净的沙盒提交运行 `scripts/qa.ps1`，独立核对 Git 提交、树、Rust 版本、Release 程序及归档摘要。客户端在 [QA 输入锁](../../apps/desktop/scripts/windows-sandbox-qa.lock.json) 中固定 `repository`、`version`、`commit`、`sourceTree`、`target`、`rustc`、`archiveSha256` 和 `sandboxSha256`。锁是本地工程比对依据，不是签发授权。重新压缩后即使程序相同也须重新核准 ZIP，不自动写锁。
 - 跨仓：[准备 Action](../../.github/actions/prepare-windows-sandbox/action.yml) 在安装冻结依赖后使用同一校验器。必须另行审核并为该锁加入 `actions`，包括 `workflow`（`.github/workflows/sandbox-build.yml`）、正整数 `runId`、`artifactId` 和外层 `transportSha256`。仅接受独立仓 `main` 对应提交手动运行成功、未过期的 `sandbox-qa-<完整提交>`，内层仅一个 QA ZIP。无锁、无权限、下载失败、内容不符均停止，不取最新记录或复用旧暂存。只可在受信手动作业中传入独立仓 Actions 只读权限，不给 PR 注入秘密。发行工作流的 `production` 模式明确拒绝 G0 输入。
-- 编译：使用隔离的普通用户 Windows x64 构建环境、空输出目录、独立临时根和缓存，不加载用户配置或签发材料。使用从[官方 6.7.4](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) 核验的便携编译器（源包 SHA-256 `a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c`）。显式设置 `PI_SQUARE_INNO_SETUP_COMPILER`、`PI_SQUARE_WINDOWS_SANDBOX_ARCHIVE` 为已核实的绝对路径，`PI_SQUARE_WINDOWS_SANDBOX_ARCHIVE_SHA256` 为带外核准值，清除外部 Host 覆盖。不要在长稳测试期间运行强制编译。
+- 本地编译：使用隔离的普通用户 Windows x64 构建环境、空输出目录、独立临时根和缓存，不加载用户配置或签发材料。使用从[官方 6.7.4](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) 核验的便携编译器（源包 SHA-256 `a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c`）。显式设置 `PI_SQUARE_INNO_SETUP_COMPILER`、`PI_SQUARE_WINDOWS_SANDBOX_ARCHIVE` 为已核实的绝对路径，`PI_SQUARE_WINDOWS_SANDBOX_ARCHIVE_SHA256` 为带外核准值，清除外部 Host 覆盖。不要在长稳测试期间运行强制编译。
 
 ```powershell
 $env:PI_SQUARE_BUILD_ENV = 'test'
@@ -161,7 +163,9 @@ if ($LASTEXITCODE) { throw 'G0 构建或成品复核失败' }
 
 [客户端手动 Inno QA](../../.github/workflows/desktop-windows-inno-qa.yml) 默认关闭。仅在组织策略、零费用、制品公开范围及独立仓读取权限核准后，才可配置 `PI_SQUARE_INNO_QA_ENABLED=true`。要求受保护的默认分支、明确输入匹配的客户端完整 SHA、已审核的两层制品锁。`PI_SQUARE_SANDBOX_ACTIONS_READ` 仅允许独立仓 Actions 读取；不得复用旧产品或发布凭据。未配置时不要调度。
 
-专用 `pi-square-g0-ephemeral` Runner 必须由维护者限制为**仅受信工作流可调度**的一次性 Windows x64 普通用户构建机，不接收 PR、无生产环境、无共享用户根或主仓挂载；仅标签不能证明隔离。共享安装 Action 按根清单准备 Node 24.24.0、pnpm 12.29.0。预装 Go 1.25.3、PowerShell 7、Git（含 Bash）与已核准的便携 ISCC 6.7.4，设置 `PI_SQUARE_INNO_SETUP_COMPILER`。工作树和临时根至少一个须足够短（本轮最长版本相对路径 190 字符，含编译联接的绝对路径须短于 260 字符）。构建后只上传 EXE、SHA-256 和包含 `transport` 的 QA 记录，保留 3 天；销毁一次性构建机。不使用构建机做真实安装验收。
+工作流在 GitHub 托管的 `windows-2025` 上核对运行环境和 x64 架构，按固定版本准备 Go 1.25.3，共享安装 Action 按根清单准备 Node 24.24.0、pnpm 12.29.0。Inno Setup 从官方固定版本下载，核对 SHA-256 与 Authenticode 签名后，以当前用户便携模式安装到 `RUNNER_TEMP`。只有编译器本身的 SHA-256 也匹配时，才向后续步骤导出 `PI_SQUARE_INNO_SETUP_COMPILER`。不依赖镜像预装的 ISCC 或私有机器配置。
+
+托管 Windows 账户可能具有管理员权限，不能据此证明沙盒的非提权测试已通过。客户端保留独立沙盒验证、受保护分支和输入锁要求；只进行构建与被动校验，不执行客户端安装或初始化完整沙盒。工作树或临时根至少一个须足够短（含编译联接的绝对路径须短于 260 个 UTF-16 码元）。构建后只上传 EXE、SHA-256 和包含 `transport` 的 QA 记录，保留 3 天。
 
 正式 workspace 构建继续 `--force`，不启用 Turbo Remote Cache，不跨版本复用签名产物。
 

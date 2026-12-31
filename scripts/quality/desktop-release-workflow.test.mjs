@@ -25,7 +25,7 @@ function actionSteps(name) {
 }
 
 describe("Desktop release workflow contracts", () => {
-	it("limits manual Inno QA to a reviewed commit, unprivileged ephemeral runner and three outputs", () => {
+	it("在 GitHub 托管 Windows x64 上为已审核的提交构建 Inno QA，且仅上传三件制品", () => {
 		const source = readFileSync(
 			join(import.meta.dirname, "../../.github/workflows/desktop-windows-inno-qa.yml"),
 			"utf8",
@@ -42,17 +42,44 @@ describe("Desktop release workflow contracts", () => {
 			"inputs.commit == github.sha",
 		])
 			expect(job.if).toContain(guard);
-		expect(job["runs-on"]).toEqual(["self-hosted", "Windows", "X64", "pi-square-g0-ephemeral"]);
-		expect(job.steps[0].run).toContain("IsInRole");
+		expect(job["runs-on"]).toBe("windows-2025");
+		expect(job.steps[0].if).toContain("runner.environment != 'github-hosted'");
+		expect(job.steps[0].if).toContain("runner.arch != 'X64'");
+		expect(job.steps[0].run).toContain("throw");
+		expect(source).not.toMatch(/self-hosted|pi-square-g0-ephemeral|IsInRole|Start-Process .* -Verb RunAs/i);
 		const uses = job.steps.filter((step) => step.uses);
 		expect(uses.map((step) => step.uses)).toEqual([
 			expect.stringMatching(/^actions\/checkout@[a-f0-9]{40}$/),
+			expect.stringMatching(/^actions\/setup-go@[a-f0-9]{40}$/),
 			"./.github/actions/install-pnpm-dependencies",
 			"./.github/actions/prepare-windows-sandbox",
 			expect.stringMatching(/^actions\/upload-artifact@[a-f0-9]{40}$/),
 		]);
 		expect(uses[0].with["persist-credentials"]).toBe(false);
-		const [, , sandbox, upload] = uses;
+		const [, go, , sandbox, upload] = uses;
+		expect(go.with).toMatchObject({ "go-version": "1.25.3", cache: false });
+		const compiler = job.steps.find((step) => step.id === "inno");
+		expect(job.steps.indexOf(compiler)).toBeGreaterThan(job.steps.indexOf(go));
+		expect(job.steps.indexOf(compiler)).toBeLessThan(job.steps.indexOf(sandbox));
+		expect(compiler.shell).toBe("pwsh");
+		expect(compiler.run).toContain(
+			"https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe",
+		);
+		expect(compiler.run).toContain("$env:RUNNER_TEMP");
+		expect(compiler.run).toContain("/PORTABLE=1");
+		expect(compiler.run).toContain("/CURRENTUSER");
+		const install = compiler.run.indexOf("Start-Process");
+		for (const guard of [
+			"a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c",
+			"Get-AuthenticodeSignature",
+		]) {
+			expect(compiler.run.indexOf(guard)).toBeGreaterThanOrEqual(0);
+			expect(compiler.run.indexOf(guard)).toBeLessThan(install);
+		}
+		expect(compiler.run).toMatch(/ExitCode -ne 0[\s\S]*throw/);
+		expect(compiler.run).toMatch(
+			/f02fa0e5f237b47d7ed1edae9b991866ec94fe02af61eb6a73e94f92fe8e0604[\s\S]*throw[\s\S]*PI_SQUARE_INNO_SETUP_COMPILER=[^\n]*GITHUB_ENV/,
+		);
 		expect(sandbox.with.mode).toBe("test");
 		expect(job.steps.filter((step) => JSON.stringify(step).includes("secrets.")).map((step) => step.uses)).toEqual([
 			sandbox.uses,
