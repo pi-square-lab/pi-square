@@ -18,8 +18,6 @@ interface SizeConfig {
 	wrapper: string;
 	wrapperPx: number;
 	body: string;
-	eye: string;
-	gap: string;
 	shadow: string;
 	bubble: string;
 	glowInset: string;
@@ -32,8 +30,6 @@ const SIZES: Record<"sm" | "md" | "lg", SizeConfig> = {
 		wrapper: "h-5 w-5",
 		wrapperPx: 20,
 		body: "h-5 w-5 rounded-md",
-		eye: "h-[3px] w-[3px]",
-		gap: "gap-[3px]",
 		shadow: "shadow-[0_2px_6px_-2px_var(--primary)]",
 		bubble: "h-1.5 w-1.5 -right-1 -top-1",
 		glowInset: "-inset-1",
@@ -44,8 +40,6 @@ const SIZES: Record<"sm" | "md" | "lg", SizeConfig> = {
 		wrapper: "h-10 w-10",
 		wrapperPx: 40,
 		body: "h-10 w-10 rounded-[12px]",
-		eye: "h-1.5 w-1.5",
-		gap: "gap-1.5",
 		shadow: "shadow-[0_6px_18px_-6px_var(--primary)]",
 		bubble: "h-2 w-2 -right-1 -top-1",
 		glowInset: "-inset-2",
@@ -56,8 +50,6 @@ const SIZES: Record<"sm" | "md" | "lg", SizeConfig> = {
 		wrapper: "h-16 w-16",
 		wrapperPx: 64,
 		body: "h-16 w-16 rounded-[20px]",
-		eye: "h-2.5 w-2.5",
-		gap: "gap-2.5",
 		shadow: "shadow-[0_12px_32px_-8px_var(--primary)]",
 		bubble: "h-3 w-3 -right-1.5 -top-1.5",
 		glowInset: "-inset-3",
@@ -82,6 +74,24 @@ interface BotAvatarProps {
 	/** Optional click override; default: trigger a random gesture. */
 	onClick?: () => void;
 	title?: string;
+}
+
+/** 品牌 π² 字形，与应用图标同形；用 currentColor 跟随主题，上标加粗以保证 20px 下可辨。 */
+function PiSquareGlyph(): JSX.Element {
+	return (
+		<svg
+			aria-hidden
+			viewBox="5.5 3.5 54 54"
+			className="block h-full w-full"
+			fill="none"
+			stroke="currentColor"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		>
+			<path d="M14 26H36M22 26Q22 42 18 47M32 26V41Q32 48 40 46" strokeWidth={5} />
+			<path d="M43 17Q44 11 50 15Q54 17 48 22L43 26H52" strokeWidth={4} />
+		</svg>
+	);
 }
 
 export const BotAvatar = memo(function BotAvatar({
@@ -259,12 +269,12 @@ export const BotAvatar = memo(function BotAvatar({
 		}
 	})();
 
-	const eyesShift = mood === "left" ? -1.4 * f : mood === "right" ? 1.4 * f : 0;
-	const eyesScaleY =
+	const glyphShift = mood === "left" ? -1.4 * f : mood === "right" ? 1.4 * f : 0;
+	const glyphScaleY =
 		mood === "blink"
-			? [1, 0.1, 1]
+			? [1, 0.7, 1]
 			: mood === "sleep"
-				? [1, 0.1, 0.1, 0.1, 1]
+				? [1, 0.85, 0.85, 0.85, 1]
 				: 1;
 	const showThoughtBubble = mood === "think";
 	const showSleepZ = mood === "sleep";
@@ -305,34 +315,21 @@ export const BotAvatar = memo(function BotAvatar({
 				}}
 				style={{ transformOrigin: mood === "bounce" ? "50% 100%" : "50% 50%" }}
 			>
-				<div className={`flex items-center ${cfg.gap}`}>
-					{/* Multi-keyframe scaleY (blink/sleep) must use tween — spring only allows 2 keyframes.
-					    默认白眼；黑白主题深色经 .bot-avatar-eye 覆盖为灰。 */}
-					<motion.span
-						className={`bot-avatar-eye block rounded-full bg-white ${cfg.eye}`}
-						animate={{ x: eyesShift, scaleY: eyesScaleY }}
-						transition={{
-							type: mood === "blink" || mood === "sleep" ? "tween" : "spring",
-							stiffness: 380,
-							damping: 22,
-							duration:
-								mood === "blink" ? 0.3 : mood === "sleep" ? 1.4 : undefined,
-							ease: "easeInOut",
-						}}
-					/>
-					<motion.span
-						className={`bot-avatar-eye block rounded-full bg-white ${cfg.eye}`}
-						animate={{ x: eyesShift, scaleY: eyesScaleY }}
-						transition={{
-							type: mood === "blink" || mood === "sleep" ? "tween" : "spring",
-							stiffness: 380,
-							damping: 22,
-							duration:
-								mood === "blink" ? 0.3 : mood === "sleep" ? 1.4 : undefined,
-							ease: "easeInOut",
-						}}
-					/>
-				</div>
+				{/* Multi-keyframe scaleY (blink/sleep) must use tween — spring only allows 2 keyframes. */}
+				<motion.span
+					className="block h-full w-full"
+					animate={{ x: glyphShift, scaleY: glyphScaleY }}
+					transition={{
+						type: mood === "blink" || mood === "sleep" ? "tween" : "spring",
+						stiffness: 380,
+						damping: 22,
+						duration:
+							mood === "blink" ? 0.3 : mood === "sleep" ? 1.4 : undefined,
+						ease: "easeInOut",
+					}}
+				>
+					<PiSquareGlyph />
+				</motion.span>
 			</motion.div>
 			<AnimatePresence>
 				{showThoughtBubble && (
